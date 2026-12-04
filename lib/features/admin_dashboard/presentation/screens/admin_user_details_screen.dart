@@ -1591,81 +1591,77 @@ class _AdminUserDetailsScreenState
   }
 
   Widget _buildTabPillRow(List<_TabDef> tabs) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: tabs.map((t) {
-          final isSelected = _selectedTabIndex == t.targetIndex &&
-              (t.name != 'Patient Logs') &&
-              (_activeSubTab == t.name ||
-                  (_selectedTabIndex == t.targetIndex &&
-                      (_activeSubTab.isEmpty || _activeSubTab == 'Profile')));
-          return Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: InkWell(
-              onTap: () {
-                if (t.name == 'Patient Logs' && _patient != null) {
-                  AdminPatientDatewiseLogsDialog.show(context, patient: _patient!);
-                  return;
-                }
-                setState(() {
-                  _selectedTabIndex = t.targetIndex;
-                  _activeSubTab = t.name;
-                });
-              },
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: tabs.map((t) {
+        final isSelected = _selectedTabIndex == t.targetIndex &&
+            (t.name != 'Patient Logs') &&
+            (_activeSubTab == t.name ||
+                (_selectedTabIndex == t.targetIndex &&
+                    (_activeSubTab.isEmpty || _activeSubTab == 'Profile')));
+        return InkWell(
+          onTap: () {
+            if (t.name == 'Patient Logs' && _patient != null) {
+              AdminPatientDatewiseLogsDialog.show(context, patient: _patient!);
+              return;
+            }
+            setState(() {
+              _selectedTabIndex = t.targetIndex;
+              _activeSubTab = t.name;
+            });
+          },
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: isSelected ? AppColors.primary : AppColors.background,
               borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.primary : AppColors.background,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isSelected ? AppColors.primary : AppColors.border,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      t.name,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.w600,
-                        color: isSelected ? Colors.white : AppColors.textMain,
-                      ),
-                    ),
-                    if (t.badge != null) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? Colors.white.withValues(alpha: 0.25)
-                              : AppColors.peachSurface,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          t.badge!,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color:
-                                isSelected ? Colors.white : AppColors.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+              border: Border.all(
+                color: isSelected ? AppColors.primary : AppColors.border,
               ),
             ),
-          );
-        }).toList(),
-      ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  t.name,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight:
+                        isSelected ? FontWeight.bold : FontWeight.w600,
+                    color: isSelected ? Colors.white : AppColors.textMain,
+                  ),
+                ),
+                if (t.badge != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? Colors.white.withValues(alpha: 0.25)
+                          : AppColors.peachSurface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      t.badge!,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color:
+                            isSelected ? Colors.white : AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 
