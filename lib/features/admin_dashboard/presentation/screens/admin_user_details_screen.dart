@@ -27,8 +27,11 @@ import 'package:nourish/features/meals/models/meal_log_model.dart';
 import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
 import 'package:nourish/features/questionnaires/controllers/questionnaire_controller.dart';
 import 'package:nourish/features/questionnaires/models/submission_model.dart';
+import '../../models/dietitian_model.dart';
+import '../../repositories/admin_portal_repository.dart';
 import '../widgets/admin_log_patient_data_dialog.dart';
 import '../widgets/admin_patient_datewise_logs_dialog.dart';
+import '../widgets/patient_analytics_insights_card.dart';
 
 class _TabDef {
   final String name;
@@ -3198,11 +3201,41 @@ class _AdminUserDetailsScreenState
     AsyncValue<List<WeightLog>>? weightLogsAsync,
   ]) {
     final subs = submissionsAsync.value ?? [];
+    final allPlans = ref.watch(userAllPlansProvider(widget.userId)).value ?? [];
+    final activePlan = allPlans.where((pl) => pl.isPublished).firstOrNull;
+    final allRecentLogs =
+        ref.watch(scopedRecentDailyLogsProvider).value ?? const <DailyLogSummary>[];
+    final patientDailyLogs =
+        allRecentLogs.where((l) => l.userId == p.uid).toList();
+    final bglLogs = ref.watch(patientBglLogsProvider(widget.userId)).value ?? const <BglLog>[];
+    final sleepLog = ref.watch(patientTodaySleepProvider(widget.userId)).value;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildClinicalIntakeApprovalCard(p),
+        PatientAnalyticsInsightsCard(
+          patient: p,
+          activePlan: activePlan,
+          todayMealLogs: mealLogsAsync?.value ?? const {},
+          recentDailyLogs: patientDailyLogs,
+          todayWater: waterAsync?.value,
+          todaySteps: stepsAsync?.value,
+          todaySleep: sleepLog,
+          weightLogs: weightLogsAsync?.value ?? const [],
+          targetWeightKg: _targetWeight,
+          bglLogs: bglLogs,
+          onOpenPatientLogs: () =>
+              AdminPatientDatewiseLogsDialog.show(context, patient: p),
+          onOpenDietEditor: () => context.push(
+            '/admin/plan-editor/${p.uid}?name=${Uri.encodeComponent(p.displayName)}',
+          ),
+          onLogVitalsOrData: () => AdminLogPatientDataDialog.show(
+            context,
+            patient: p,
+          ),
+        ),
+        const SizedBox(height: 16),
         // 1. Live Mobile App Telemetry & Daily Adherence (Real-time synchronization from patient device)
         _buildLiveAppTelemetryCard(
           p,
@@ -3293,9 +3326,9 @@ class _AdminUserDetailsScreenState
     final double waterProgress = (waterGlasses / targetGlasses).clamp(0.0, 1.0);
 
     final stepLog = stepsAsync?.value;
-    final int steps = stepLog?.steps ?? (int.tryParse(_stepsController.text) ?? 4320);
+    final int steps = stepLog?.steps ?? 0;
     final int goalSteps = stepLog?.goalSteps ?? (int.tryParse(_goalStepsController.text) ?? 6000);
-    final double stepProgress = (steps / goalSteps).clamp(0.0, 1.0);
+    final double stepProgress = (steps / (goalSteps > 0 ? goalSteps : 6000)).clamp(0.0, 1.0);
 
     final weightLogs = weightLogsAsync?.value ?? [];
     final double currentKg = weightLogs.isNotEmpty ? weightLogs.first.weightKg : _currentWeight;

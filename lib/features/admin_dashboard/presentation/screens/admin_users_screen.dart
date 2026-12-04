@@ -129,7 +129,6 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   @override
   Widget build(BuildContext context) {
     final patientsAsync = ref.watch(allPatientsProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -139,48 +138,76 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Cockpit Header
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              // Cockpit Header with Editorial Spot Artwork
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: AppColors.cardShadow,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, headerBounds) {
+                    final showArt = headerBounds.maxWidth >= 620;
+                    return Row(
                       children: [
-                        Text(
-                          'Clinical Patient Triage & Cockpit',
-                          style: AppTypography.serifHeading(fontSize: 28),
+                        if (showArt) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.asset(
+                              'assets/images/admin_clinical_care.jpg',
+                              width: 84,
+                              height: 84,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                        ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Clinical Patient Roster & Progress',
+                                style: AppTypography.serifHeading(fontSize: 26),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Spot adherence gaps, review intake readiness, and open visual health charts per patient.',
+                                style: AppTypography.caption(
+                                  fontSize: 14,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Real-time circadian meal compliance, triage alerts, and 1-tap quick patient adjustments.',
-                          style: AppTypography.caption(fontSize: 15),
+                        const SizedBox(width: 14),
+                        ElevatedButton.icon(
+                          onPressed: () => _openUploadDocumentSheet(null),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 13,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(Icons.upload_file_rounded, size: 18),
+                          label: const Text(
+                            'Ingest Clinical File',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  ElevatedButton.icon(
-                    onPressed: () => _openUploadDocumentSheet(null),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 2,
-                    ),
-                    icon: const Icon(Icons.upload_file_rounded, size: 18),
-                    label: const Text(
-                      'Ingest Clinical File',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ),
               const SizedBox(height: 16),
 
@@ -188,11 +215,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E2533) : const Color(0xFFFBF9FD),
+                  color: AppColors.card,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.25),
-                  ),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: Row(
                   children: [
@@ -268,11 +293,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   return Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E2533) : const Color(0xFFF3EDF9),
+                      color: AppColors.card,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isDark ? const Color(0xFF2C3549) : const Color(0xFFE5DAEE),
-                      ),
+                      border: Border.all(color: AppColors.border),
                     ),
                     child: Wrap(
                       spacing: 8,
@@ -319,11 +342,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1A202C) : const Color(0xFFFDFBFE),
+                  color: AppColors.card,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isDark ? const Color(0xFF2D3748) : const Color(0xFFEBE5F2),
-                  ),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: Row(
                   children: [
@@ -791,9 +812,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   }
 
   Widget _buildCockpitPatientCard(UserModel p) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark ? const Color(0xFF1E2533) : Colors.white;
-    final borderColor = isDark ? const Color(0xFF2C3549) : const Color(0xFFEAE2F3);
+    final surfaceColor = AppColors.card;
+    final borderColor = AppColors.border;
 
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
@@ -847,7 +867,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
         border: Border.all(color: borderColor),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -1101,6 +1121,61 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
             targetWaterLiters: 3.0,
             streakDays: streak,
           ),
+
+          const SizedBox(height: 14),
+
+          // Readable Daily Progress Bar & Next Step Summary
+          Builder(builder: (context) {
+            final doneMeals = [bLogged, lLogged, sLogged, dLogged].where((v) => v).length;
+            final mealRatio = (doneMeals / 4.0).clamp(0.0, 1.0);
+            final actionHint = !p.hasActivePlan
+                ? 'Next step: Publish initial diet chart'
+                : (doneMeals < 2
+                    ? 'Next step: Follow up on today\'s meal logs'
+                    : 'Progressing well ($doneMeals/4 meals logged)');
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      actionHint,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: !p.hasActivePlan
+                            ? AppColors.primary
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      '${(mealRatio * 100).round()}% today',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textMain,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: mealRatio,
+                    minHeight: 7,
+                    backgroundColor: AppColors.peachSurface,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      mealRatio >= 0.75
+                          ? const Color(0xFF15803D)
+                          : AppColors.primary,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }),
 
           const SizedBox(height: 14),
 

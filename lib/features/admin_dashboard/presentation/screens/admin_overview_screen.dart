@@ -86,67 +86,129 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              // Editorial Hero Banner with Custom Artwork
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: AppColors.cardShadow,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, heroConstraints) {
+                    final showHeroImage = heroConstraints.maxWidth >= 680;
+                    return Row(
                       children: [
-                        Text(
-                          currentUser?.isSuperAdmin == true
-                              ? 'Clinical Operations Overview'
-                              : 'Dietitian Care Overview',
-                          style: AppTypography.serifHeading(
-                            fontSize: 28,
-                            color: AppColors.textLight,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.peachSurface,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  '${currentUser?.roleLabel ?? "Clinical Staff"} • $todayFormatted',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                currentUser?.isSuperAdmin == true
+                                    ? 'Clinical Operations Overview'
+                                    : 'Dietitian Care Overview',
+                                style: AppTypography.serifHeading(
+                                  fontSize: 30,
+                                  color: AppColors.textLight,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Welcome back, ${currentUser?.displayName ?? "Clinician"}. Track real-time patient meal compliance, identify who needs follow-up, and publish clinical diet charts.',
+                                style: AppTypography.bodyText(
+                                  fontSize: 14.5,
+                                  color: AppColors.secondaryTextLight,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                children: [
+                                  ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.primary,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 11,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    onPressed: () => context.push('/care/users'),
+                                    icon: const Icon(Icons.people_alt_rounded, size: 18),
+                                    label: const Text('Review Patient Roster'),
+                                  ),
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.primary,
+                                      side: const BorderSide(color: AppColors.border),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 11,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    onPressed: () =>
+                                        context.push('/care/plan-builder'),
+                                    icon: const Icon(Icons.edit_calendar_rounded, size: 18),
+                                    label: const Text('Build Diet Plan'),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Welcome, ${currentUser?.displayName ?? "Clinician"} (${currentUser?.roleLabel ?? "Staff"}) • $todayFormatted',
-                          style: AppTypography.caption(
-                            fontSize: 14,
-                            color: AppColors.secondaryTextLight,
+                        if (showHeroImage) ...[
+                          const SizedBox(width: 24),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Image.asset(
+                              'assets/images/admin_hero_nutrition.jpg',
+                              width: 260,
+                              height: 160,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ),
-                  ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.successLight,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: AppColors.success.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.circle, size: 8, color: AppColors.success),
-                        SizedBox(width: 6),
-                        Text(
-                          'Real-Time Firestore Sync',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.success,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ),
               const SizedBox(height: 20),
 
               // Quick Clinical Toolbar
               _buildQuickClinicalToolbar(context, currentUser),
+              const SizedBox(height: 20),
+
+              // Visual Patient Cohort Readiness Breakdown
+              _buildCohortReadinessBar(context, patients, pendingIntakeCount),
               const SizedBox(height: 20),
 
               // 8 Operational KPI Cards (100% Real Data)
@@ -309,6 +371,132 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildCohortReadinessBar(
+    BuildContext context,
+    List<UserModel> patients,
+    int pendingIntakeCount,
+  ) {
+    final total = patients.length;
+    final activeCount = patients.where((p) => p.hasActivePlan).length;
+    final pendingCount = pendingIntakeCount;
+    final needsPlanCount = (total - activeCount).clamp(0, total);
+
+    final activeRatio = total > 0 ? activeCount / total : 0.0;
+    final needsPlanRatio = total > 0 ? needsPlanCount / total : 0.0;
+
+    return NourishCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Patient Care Readiness & Action Breakdown',
+                    style: AppTypography.serifHeading(fontSize: 20),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Visual snapshot showing where staff follow-up is needed across all patients.',
+                    style: AppTypography.caption(fontSize: 13.5),
+                  ),
+                ],
+              ),
+              if (needsPlanCount > 0 || pendingCount > 0)
+                TextButton.icon(
+                  onPressed: () => context.push('/care/users'),
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                  label: const Text('Focus on Pending Patients'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              height: 14,
+              child: total == 0
+                  ? Container(color: AppColors.border)
+                  : Row(
+                      children: [
+                        if (activeCount > 0)
+                          Expanded(
+                            flex: activeCount,
+                            child: Container(color: const Color(0xFF15803D)),
+                          ),
+                        if (needsPlanCount > 0)
+                          Expanded(
+                            flex: needsPlanCount,
+                            child: Container(color: AppColors.primary),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 20,
+            runSpacing: 8,
+            children: [
+              _readinessLegend(
+                'Active Plan Published',
+                '$activeCount (${(activeRatio * 100).round()}%)',
+                const Color(0xFF15803D),
+              ),
+              _readinessLegend(
+                'Needs Plan / Follow-up',
+                '$needsPlanCount (${(needsPlanRatio * 100).round()}%)',
+                AppColors.primary,
+              ),
+              _readinessLegend(
+                'Pending Intake Review',
+                '$pendingCount',
+                const Color(0xFFD97706),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _readinessLegend(String label, String value, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ',
+          style: const TextStyle(
+            fontSize: 13,
+            color: AppColors.secondaryTextLight,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textLight,
+          ),
+        ),
+      ],
     );
   }
 
