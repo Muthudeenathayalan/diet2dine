@@ -1,0 +1,69 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/help_request_model.dart';
+import '../repositories/help_request_repository.dart';
+
+final helpRequestRepositoryProvider = Provider<HelpRequestRepository>((ref) {
+  return HelpRequestRepository();
+});
+
+final userRequestsProvider =
+    StreamProvider.family<List<HelpRequestModel>, String>((ref, userId) {
+      return ref
+          .watch(helpRequestRepositoryProvider)
+          .getUserRequestsStream(userId)
+          .handleError((_) => <HelpRequestModel>[]);
+    });
+
+final allRequestsProvider = StreamProvider<List<HelpRequestModel>>((ref) {
+  return ref
+      .watch(helpRequestRepositoryProvider)
+      .getAllRequestsStream()
+      .handleError((_) => <HelpRequestModel>[]);
+});
+
+class HelpRequestController extends Notifier<AsyncValue<void>> {
+  @override
+  AsyncValue<void> build() {
+    return const AsyncValue.data(null);
+  }
+
+  HelpRequestRepository get _repository =>
+      ref.read(helpRequestRepositoryProvider);
+
+  Future<bool> sendRequest(HelpRequestModel request) async {
+    state = const AsyncValue.loading();
+    try {
+      await _repository.createRequest(request);
+      state = const AsyncValue.data(null);
+      return true;
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+      return false;
+    }
+  }
+
+  Future<bool> reply({
+    required String requestId,
+    required String adminResponse,
+    required String adminId,
+  }) async {
+    state = const AsyncValue.loading();
+    try {
+      await _repository.respondToRequest(
+        requestId: requestId,
+        adminResponse: adminResponse,
+        adminId: adminId,
+      );
+      state = const AsyncValue.data(null);
+      return true;
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+      return false;
+    }
+  }
+}
+
+final helpRequestControllerProvider =
+    NotifierProvider<HelpRequestController, AsyncValue<void>>(
+      HelpRequestController.new,
+    );

@@ -1,0 +1,2246 @@
+{
+  "version": "1.0",
+  "totalRecipes": 46,
+  "recipes": [
+    {
+      "id": "choco_nuts_banana_smoothie",
+      "name": "Choco nuts Banana Smoothie",
+      "category": "Infused-Detox water- Smoothies",
+      "subCategory": "Choco nuts Banana Smoothie.docx",
+      "dietType": "Veg",
+      "calories": 405,
+      "protein": 13,
+      "fat": 16,
+      "carbs": 54,
+      "fiber": 6,
+      "portion": "1 glass",
+      "mealSlots": [
+        "bed_time",
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Ripped Red Banana  1 no",
+        "Boiled milk  1 cup",
+        "Soaked almonds  2 nos"
+      ],
+      "preparationSteps": [
+        "Soaked walnut  1 no",
+        "Soaked dates  2 nos",
+        "Soaked black Raisins  45 nos",
+        "Soaked pumpkin seeds  1 tsp",
+        "Soaked sunflower seeds  1 tsp",
+        "Coco powder  ½ tbsp / Dark chocolate (min 70%)  1 piece",
+        "Preparation",
+        "Soak almonds, walnuts, dates, raisins, pumpkin seeds and sunflower seeds separately for a few hours. Drain the water before using.",
+        "Add red banana, boiled and cooled milk, soaked nuts, seeds, dates, raisins and cocoa powder or dark chocolate to a blender. Blend until smooth and creamy. If using dark chocolate, add 1 small piece and blend well. Serve fresh."
+      ],
+      "tags": [
+        "Veg",
+        "High Protein",
+        "High Fiber"
+      ]
+    },
+    {
+      "id": "detox_water",
+      "name": "Detox water",
+      "category": "Infused-Detox water- Smoothies",
+      "subCategory": "Detox Water.docx",
+      "dietType": "Veg",
+      "calories": 160,
+      "protein": 5,
+      "fat": 4,
+      "carbs": 25,
+      "fiber": 3,
+      "portion": "1 serving",
+      "mealSlots": [
+        "bed_time",
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Water – 500 ml",
+        "Turmeric powder – pinch",
+        "Curry leaves – 1012 leaves"
+      ],
+      "preparationSteps": [
+        "Fenugreek seeds – 1 teaspoon",
+        "Ajwain (carom seeds) – ½ teaspoon",
+        "Ginger – small crushed pieces",
+        "Lemon juice – from ½ lemon",
+        "Mint leaves – 5–6 leaves",
+        "Chia seeds – ½ teaspoon",
+        "In a saucepan, combine 250 ml water, turmeric powder, curry leaves, fenugreek seeds, ajwain, and crushed ginger.",
+        "Boil until the water reduces to about 250 ml.",
+        "Let it cool slightly.",
+        "Add the remaining 250 ml water, lemon juice, chia seeds, and mint leaves.",
+        "Stir well and let the chia seeds soak for at least 3040 minutes before drinking.",
+        "Enjoy this detox water postbreakfast to lunch"
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "ginger_ajwain_detox_water",
+      "name": "Ginger Ajwain Detox Water",
+      "category": "Infused-Detox water- Smoothies",
+      "subCategory": "Ginger Ajwain Detox Water.docx",
+      "dietType": "Veg",
+      "calories": 160,
+      "protein": 5,
+      "fat": 4,
+      "carbs": 25,
+      "fiber": 3,
+      "portion": "for 1 glass / 250 ml",
+      "mealSlots": [
+        "bed_time",
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Ingredients (for 1 glass / 250 ml):",
+        "Water – 250 ml",
+        "Jeera (cumin seeds) – ½  tsp",
+        "Ginger – 1 small piece, crushed"
+      ],
+      "preparationSteps": [
+        "Curry leaves – 5–6 leaves",
+        "Turmeric – a pinch",
+        "Ajwain (carom seeds) – 1/2 tsp",
+        "Boil 250 ml water in a small saucepan.",
+        "Add jeera, crushed ginger, curry leaves, turmeric, and ajwain.",
+        "Let it simmer for 3–5 minutes.",
+        "Turn off the heat and strain into a cup.",
+        "Drink warm"
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "ginger_jeera_detox_water",
+      "name": "Ginger Jeera Detox Water",
+      "category": "Infused-Detox water- Smoothies",
+      "subCategory": "Ginger Jeera Detox Water.docx",
+      "dietType": "Veg",
+      "calories": 160,
+      "protein": 5,
+      "fat": 4,
+      "carbs": 25,
+      "fiber": 3,
+      "portion": "for 1 glass / 250 ml",
+      "mealSlots": [
+        "bed_time",
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Ingredients (for 1 glass / 250 ml):",
+        "Water – 250 ml",
+        "Jeera (cumin seeds) – ½  tsp",
+        "Ginger – 1 small piece, crushed"
+      ],
+      "preparationSteps": [
+        "Curry leaves – 5–6 leaves",
+        "Turmeric – a pinch",
+        "Boil 250 ml water in a small saucepan.",
+        "Add jeera, crushed ginger, curry leaves, and turmeric",
+        "Let it simmer for 3–5 minutes.",
+        "Turn off the heat and strain into a cup.",
+        "Drink warm"
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "white_pumpkin_ash_gourd_smoothie",
+      "name": "White Pumpkin Ash Gourd Smoothie",
+      "category": "Infused-Detox water- Smoothies",
+      "subCategory": "White Pumpkin (Ash Gourd) Smoothie_.docx",
+      "dietType": "Veg",
+      "calories": 55,
+      "protein": 2,
+      "fat": 3,
+      "carbs": 6,
+      "fiber": 7,
+      "portion": "1 glass",
+      "mealSlots": [
+        "bed_time",
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "White pumpkin (ash gourd) – 1½ cups (250g) (peeled, deseeded, chopped)",
+        "Mint leaves – 8–10 nos",
+        "Pepper balls – 2–3 (optional)"
+      ],
+      "preparationSteps": [
+        "Badam pisin – 1 tbsp (optional) (soaked & bloomed)",
+        "Water – ½ to 1 cup (as needed)",
+        "Lemon juice – 1 tsp (optional)",
+        "Soak badam pisin in water for 6–8 hours until it blooms and turns jellylike.",
+        "Peel the white pumpkin and remove the seeds.",
+        "Cut into small cubes.",
+        "Put the pumpkin pieces in hot water for 30 seconds (quick blanch).",
+        "Drain and allow it to cool slightly.",
+        "Add pumpkin pieces, mint leaves and pepper balls, into a blender.",
+        "Add a little water and blend until smooth.",
+        "Add lemon juice and a Badam pisin if preferred.",
+        "Serve fresh."
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie",
+        "High Fiber"
+      ]
+    },
+    {
+      "id": "pumpkin_pasta",
+      "name": "Pumpkin millet pasta",
+      "category": "Pasta-Noodles",
+      "subCategory": "Pumpkin pasta.docx",
+      "dietType": "Veg",
+      "calories": 480,
+      "protein": 12,
+      "fat": 20,
+      "carbs": 65,
+      "fiber": 8,
+      "portion": "1 bowl",
+      "mealSlots": [
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Millet pasta – 40 g (raw)",
+        "Butter – 2 tsp",
+        "Garlic – 2 cloves, finely chopped"
+      ],
+      "preparationSteps": [
+        "Capsicum – ½, chopped",
+        "Boiled sweet corn – 60 g",
+        "Milk – 80 ml",
+        "Cheese – 1 slice/ Grated cheese  2 tbsp",
+        "Salt & pepper – as needed",
+        "Italian herbs – 1 tsp",
+        "For the Pumpkin Sauce",
+        "Yellow pumpkin – 75 g, chopped",
+        "Garlic – 2 cloves",
+        "Onion – 1 small, chopped",
+        "Butter – 1 tsp",
+        "Prepare the sauce: Heat 2 tsp butter and sauté onion, garlic and yellow pumpkin until soft. Add a little water if needed. Cool slightly, blend into a smooth sauce and keep aside.",
+        "Cook the pasta: Boil 40 g millet pasta according to the package instructions. Drain and keep aside.",
+        "Prepare the pasta: Heat 3 tsp butter, sauté garlic and capsicum. Add boiled sweet corn and cook for 1–2 minutes.",
+        "Add the prepared pumpkin sauce and 80 ml milk. Mix well and simmer on low heat until slightly creamy.",
+        "Add the cooked millet pasta, salt, pepper and Italian herbs. Mix gently and finally add 1 cheese slice/ grated cheese. Cook until the cheese melts and the sauce coats the pasta well.",
+        "Tip: If the sauce becomes too thick, add a small amount of pasta cooking water or milk to adjust the consistency."
+      ],
+      "tags": [
+        "Veg",
+        "High Protein",
+        "High Fiber",
+        "Millet Superfood"
+      ]
+    },
+    {
+      "id": "peas_paneer_pulao",
+      "name": "Peas Paneer Pulao",
+      "category": "Rice Varieties",
+      "subCategory": "Veg / Peas Paneer Pulao.docx",
+      "dietType": "Veg",
+      "calories": 300,
+      "protein": 16.5,
+      "fat": 12.5,
+      "carbs": 34,
+      "fiber": 0,
+      "portion": "1 bowl",
+      "mealSlots": [
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "(1 bowl  300 kcal,  P  16.5g,  F  12.5g, C  34g)",
+        "Basmati Rice – 40 g (raw)",
+        "Low fat Paneer (cubed) – 50 g"
+      ],
+      "preparationSteps": [
+        "Green Peas – 25 g (fresh or frozen)",
+        "Onion – 15–20 g (thinly sliced)",
+        "Oil – 1 tsp",
+        "Cumin seeds – ¼ tsp",
+        "Bay leaf – 1 small",
+        "Clove – 1",
+        "Cinnamon – small piece",
+        "Ginger (grated or paste) – ½ tsp",
+        "Green chili – 1 small",
+        "Salt – to taste",
+        "Water – 90–100 ml",
+        "Rinse 40g basmati rice thoroughly and soak it in water for 15–20 minutes. Drain before cooking.",
+        "Cube the paneer into small pieces (bitesized).",
+        "Slice the onion thinly.",
+        "If using fresh peas, have them shelled and ready. If frozen, rinse under water to thaw.",
+        "Cooking:",
+        "Step 1: Sauté Spices and Aromatics",
+        "Heat 1 tsp oil in a small saucepan or kadai over medium heat.",
+        "Add:",
+        "¼ tsp cumin seeds",
+        "1 small bay leaf, 1 clove, a small piece of cinnamon",
+        "Let them sizzle for a few seconds.",
+        "Add sliced onion, sauté until soft and lightly golden.",
+        "Add ½ tsp grated ginger and 1 slit green chili, sauté briefly.",
+        "Step 2: Add Veggies and Paneer",
+        "Add 25g green peas, stir and cook for 1–2 minutes.",
+        "Add the 50g cubed paneer and sauté gently for 1 more minute (don’t overfry, or it will become hard).",
+        "Step 3: Add Rice and Cook",
+        "Add the soaked and drained rice (40g). Stir gently to combine.",
+        "Add 90–100 ml water and salt to taste.",
+        "Bring to a boil, then cover with a lid and simmer on low heat for 10–12 minutes, or until rice is cooked and water is fully absorbed.",
+        "Step 4: Rest and Serve",
+        "Turn off the heat. Let it sit covered for 5 minutes.",
+        "Fluff gently with a fork and serve warm.",
+        "Storage Instructions:",
+        "✅ Refrigeration (ShortTerm Use):",
+        "Cool the pulao completely before storing to avoid moisture buildup.",
+        "Transfer to an airtight container.",
+        "Store in the refrigerator for up to 2 days.",
+        "❌ Avoid:",
+        "Reheating more than once.",
+        "Reheating Instructions:",
+        "1. On the Stovetop (Best Option):",
+        "Add 1–2 tsp of water or a few drops of ghee/oil to prevent dryness.",
+        "Reheat in a covered pan on low to medium heat for 5–7 minutes, stirring occasionally.",
+        "2. In the Microwave:",
+        "Transfer to a microwavesafe bowl.",
+        "Sprinkle a bit of water and cover with a lid or damp paper towel.",
+        "Microwave on medium heat for 1.5–2 minutes, stirring halfway.",
+        "Tip:",
+        "Avoid overcooking paneer during reheating — it can become hard or rubbery.",
+        "If needed, you can remove paneer cubes before reheating and add them back after warming."
+      ],
+      "tags": [
+        "Veg",
+        "High Protein"
+      ]
+    },
+    {
+      "id": "soya_biriyani",
+      "name": "Soya Biriyani",
+      "category": "Rice Varieties",
+      "subCategory": "Veg / Soya Biriyani.docx",
+      "dietType": "Veg",
+      "calories": 452,
+      "protein": 35,
+      "fat": 10,
+      "carbs": 57.5,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Basmati rice – 50 g (¼ cup, raw)",
+        "Soya chunks – 40 g (dry)"
+      ],
+      "preparationSteps": [
+        "Mixed vegetables (carrot, beans, green peas) – 50 g total",
+        "Onion – 40 g (½ small), thinly sliced",
+        "Tomato – 40 g (½ small), chopped",
+        "Curd / Yogurt – 25 ml (2 tbsp)",
+        "Gingergarlic paste – 5 g (1 tsp)",
+        "Green/ Red chilli – 1 small, slit",
+        "Mint leaves – 5 g (1 tbsp chopped)",
+        "Coriander leaves – 5 g (1 tbsp chopped)",
+        "Oil / Ghee – 5 ml (1 tsp)",
+        "Water – 100–110 ml (for rice cooking)",
+        "Salt – ¼ tsp or to taste",
+        "Whole Spices (optional but recommended)",
+        "Bay leaf – 1 small",
+        "Cinnamon stick – 1 small piece (~1 cm)",
+        "Cloves – 2",
+        "Cardamom – 1 pod",
+        "Spice Powders",
+        "Turmeric powder – ¼ tsp",
+        "Kashmiri red chilli powder – ½ tsp",
+        "Coriander powder – ½ tsp",
+        "Garam masala – ¼ tsp",
+        "Biryani masala – ½ tsp",
+        "Preparation",
+        "Prep the Soya:",
+        "Boil 1 cup water with a pinch of salt.",
+        "Add soya chunks, cook 5–7 min till soft.",
+        "Drain, rinse with cool water, and squeeze out excess water.",
+        "Marinate the Soya:",
+        "In a bowl mix: curd, turmeric, chilli powder, biryani masala, salt, and half of mint & coriander.",
+        "Add the squeezed soya chunks and let sit for 10–15 min.",
+        "Sauté in Pressure Cooker:",
+        "Heat oil/ghee in the cooker.",
+        "Add bay leaf, cinnamon, cloves, and cardamom. Sauté till aromatic.",
+        "Add sliced onions → sauté until golden.",
+        "Add tomato and gingergarlic paste → cook till tomato softens and oil separates.",
+        "Add Vegetables & Marinated Soya:",
+        "Add chopped carrot, beans, and peas.",
+        "Add marinated soya chunks → sauté 2–3 min.",
+        "Add Rice & Water:",
+        "Add drained soaked basmati rice (soak 15–20 min before).",
+        "Mix gently.",
+        "Add 100–110 ml water (just enough to submerge rice).",
+        "Add remaining mint & coriander. Adjust salt.",
+        "Pressure Cook:",
+        "Close the lid. Cook for 1 whistle on medium flame.",
+        "Turn off heat and let pressure release naturally (≈10 min).",
+        "Fluff & Serve:",
+        "Gently fluff with a fork.",
+        "Serve hot with onion raita or plain curd.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "High Protein"
+      ]
+    },
+    {
+      "id": "paneer_salad_with_mint_sauce",
+      "name": "Paneer Salad with Mint Sauce",
+      "category": "Salads",
+      "subCategory": "Paneer Salad with Mint Sauce.docx",
+      "dietType": "Veg",
+      "calories": 325,
+      "protein": 21,
+      "fat": 12,
+      "carbs": 33,
+      "fiber": 9,
+      "portion": "1 cup",
+      "mealSlots": [
+        "dinner",
+        "others",
+        "lunch"
+      ],
+      "ingredients": [
+        "(1 cup  325 kcal, P  21g, F  12g, C  33g, Fib  9g)",
+        "Low fat Paneer – 75 g, cubed",
+        "Onion – ½, sliced"
+      ],
+      "preparationSteps": [
+        "Capsicum – ½, sliced",
+        "Carrot – ½, thinly sliced",
+        "Cucumber – ½, chopped",
+        "Oil – 1 tsp",
+        "Italian herbs – ½ tsp",
+        "Black pepper & salt – as needed",
+        "For Mint Sauce:",
+        "Mint leaves – ¼ cup",
+        "Coriander leaves  ¼ cup",
+        "Curd – 3 tbsp",
+        "Lemon juice – 1 tsp",
+        "Green chilli – ½  1 no",
+        "Salt – as needed",
+        "Heat 1 tsp oil and sauté onion, capsicum and carrot for 2–3 minutes. Add paneer, Italian herbs, pepper and salt; sauté until lightly golden.",
+        "Add the sautéed paneer and vegetables to a bowl with cucumber. Mix with the mintcurd sauce and serve fresh."
+      ],
+      "tags": [
+        "Veg",
+        "High Protein",
+        "High Fiber"
+      ]
+    },
+    {
+      "id": "tofu_salad_with_capsicum_dressing",
+      "name": "Tofu salad with capsicum dressing",
+      "category": "Salads",
+      "subCategory": "Tofu salad with capsicum dressing_.docx",
+      "dietType": "Veg",
+      "calories": 480,
+      "protein": 26,
+      "fat": 25,
+      "carbs": 49,
+      "fiber": 13,
+      "portion": "1 bowl",
+      "mealSlots": [
+        "dinner",
+        "others",
+        "lunch"
+      ],
+      "ingredients": [
+        "(1 bowl  480 kcal, P  26g, F  25g, C  49g, Fib  13g)",
+        "Cucumber  1 no",
+        "Carrot  1 no"
+      ],
+      "preparationSteps": [
+        "Onion  1 no",
+        "Tofu  100g",
+        "Pomegranate  75g",
+        "Coriander leaves  1 tbsp",
+        "Roasted peanuts  10g",
+        "Oil  1 tsp",
+        "Salt",
+        "Pepper  pinch",
+        "Italian herbs  pinch",
+        "For dressing:",
+        "Red bell pepper – ½ large, roasted",
+        "Thick curd/ yogurt – 2 tbsp",
+        "Garlic – 1 small clove",
+        "Lemon juice – 1 tsp",
+        "Olive oil – 1 tsp",
+        "Salt – to taste",
+        "Black pepper – ¼ tsp",
+        "Italian herbs – ½ tsp",
+        "Prepare the tofu: Cut tofu into small cubes. Lightly sauté with a little oil, salt, black pepper and Italian herbs until slightly golden.",
+        "Prepare the dressing: Roast the red bell pepper until soft and lightly charred in the flame. Cool, then blend with curd, garlic, lemon juice, olive oil, salt, pepper and Italian herbs until smooth.",
+        "Assemble the salad: Chop cucumber, carrot and onion. Add them to a bowl along with pomegranate, coriander leaves and roasted peanuts. Add the sautéed tofu and pour the red bell pepper dressing over the salad. Toss well and serve fresh."
+      ],
+      "tags": [
+        "Veg",
+        "High Protein",
+        "High Fiber"
+      ]
+    },
+    {
+      "id": "white_chana_salad_with_mint_sauce",
+      "name": "White chana salad with mint sauce",
+      "category": "Salads",
+      "subCategory": "White chana salad with mint sauce_.docx",
+      "dietType": "Veg",
+      "calories": 485,
+      "protein": 20,
+      "fat": 11,
+      "carbs": 76,
+      "fiber": 13,
+      "portion": "1 bowl",
+      "mealSlots": [
+        "dinner",
+        "others",
+        "lunch"
+      ],
+      "ingredients": [
+        "Boiled white chana – 150 g",
+        "Grated carrot – 100 g",
+        "Cucumber – 100 g"
+      ],
+      "preparationSteps": [
+        "Pomegranate – 100 g",
+        "Chaat masala – a pinch",
+        "Salt – as needed",
+        "Pepper – as needed",
+        "For mint sauce:",
+        "Fresh mint leaves – ½ cup",
+        "Coriander leaves – ½ cup",
+        "Curd – ½ cup",
+        "Green chilli – ½–1 no. (optional)",
+        "Lemon juice – 1 tsp",
+        "Roasted cumin powder – ½ tsp",
+        "Mint sauce:",
+        "Add mint leaves, coriander leaves, green chilli, lemon juice, cumin powder and salt, 2 tbsp curd to a blender. Blend into a smooth paste.",
+        "Mix the prepared green paste with curd and mix well until creamy. Adjust the consistency with a little water if needed.",
+        "Salad:",
+        "In a large bowl, add the boiled white chana, grated carrot, chopped cucumber and pomegranate.",
+        "Add mint dip, chaat masala, salt and pepper.",
+        "Mix everything well until evenly combined.",
+        "Serve fresh."
+      ],
+      "tags": [
+        "Veg",
+        "High Protein",
+        "High Fiber"
+      ]
+    },
+    {
+      "id": "beetroot_chutney",
+      "name": "Beetroot chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 47,
+      "protein": 2,
+      "fat": 3.3,
+      "carbs": 4.3,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Beetroot – 30 g (about ¼ mediumsized beetroot)",
+        "Roasted chana dal (putani) – 10 g",
+        "Coriander leaves – 5 g (a small handful)"
+      ],
+      "preparationSteps": [
+        "Green chili – ½, chopped",
+        "Ginger – ¼ inch piece, chopped",
+        "Lemon juice – 5 ml (Optional)",
+        "Salt – to taste",
+        "Water – 5–10 ml (adjust as needed)",
+        "For Tempering:",
+        "Oil – ½ tsp",
+        "Mustard seeds – ¼ tsp",
+        "Curry leaves – a few",
+        "Preparation",
+        "Cook the beetroot: Peel and chop the beetroot into small cubes. Heat a pan with a little oil and sauté the beetroot until it softens, about 5–7 minutes.",
+        "Blend the chutney base: In a blender, combine the sautéed beetroot, roasted chana dal, coriander leaves, green chili, ginger, lemon juice, and salt. Add water gradually to achieve a smooth or slightly coarse paste.",
+        "Prepare the tempering: Heat oil in a small pan. Add mustard seeds and let them splutter. Add curry leaves and sauté for a few seconds.",
+        "Combine: Pour the tempering over the blended chutney and mix well.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "carrot_chutney",
+      "name": "Carrot chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 47,
+      "protein": 2,
+      "fat": 3.3,
+      "carbs": 4.3,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Carrot (grated) – 20 g (about ½ mediumsized carrot)",
+        "Pearl onions – 2–3, finely chopped",
+        "Garlic cloves – 2, minced"
+      ],
+      "preparationSteps": [
+        "Green chilies – 1, chopped",
+        "Ginger – ½ inch piece, chopped",
+        "Tamarind paste – ¼ tsp (or a small piece)",
+        "Salt – to taste",
+        "Water – 1–2 tbsp (adjust as needed)",
+        "Oil – ½ tsp",
+        "Mustard seeds – ½ tsp",
+        "Urad dal – ½ tsp",
+        "Curry leaves – a few",
+        "Asafoetida (hing) – a pinch",
+        "Preparation",
+        "Sauté the ingredients: Heat oil in a pan. Add mustard seeds and let them splutter. Add urad dal and fry until golden. Add curry leaves and a pinch of asafoetida. Sauté briefly.",
+        "Cook the chutney base: Add chopped onions, garlic, green chilies, and ginger to the pan. Sauté until the onions become translucent. Add grated carrots and sauté for 2–3 minutes until they soften slightly.",
+        "Add tamarind and salt: Incorporate tamarind paste and salt into the mixture. Cook for another minute, allowing the flavors to meld.",
+        "Cool and grind: Remove from heat and let the mixture cool slightly. Transfer to a blender, add water as needed, and blend to a smooth or slightly coarse paste.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "cholesterol_cutting_chutney",
+      "name": "Cholesterol cutting chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 51,
+      "protein": 2.6,
+      "fat": 2,
+      "carbs": 5,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Coriander leaves – 17 g",
+        "Mint leaves – 7 g",
+        "Red/green chili – ~2 g (about ⅓ small chili)"
+      ],
+      "preparationSteps": [
+        "Garlic – 7 g (about ⅓–½ clove depending on size)",
+        "Flaxseeds – 5 g",
+        "Isabgol (psyllium husk) – 2 g",
+        "Lemon juice – 3–4 ml",
+        "Salt – to taste (~0.3–0.5 g)",
+        "Water – 7–10 ml (adjust for desired consistency)",
+        "Preparation",
+        "Add all ingredients into a small blender.",
+        "Blend into a smooth paste.",
+        "Add water gradually to reach your desired consistency.",
+        "Serve immediately or refrigerate for 1–2 days.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "coconut_chutney",
+      "name": "Coconut Chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 217,
+      "protein": 3,
+      "fat": 19.4,
+      "carbs": 7.6,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Fresh grated coconut – 3 tbsp (~ 40g loosely packed)",
+        "Green chilli – ½ to 1 small chilli (as per spice preference)",
+        "Grated ginger – ¼ tsp (small piece)",
+        "Roasted chana dal – 1 tsp"
+      ],
+      "preparationSteps": [
+        "Salt – a small pinch (to taste)",
+        "Water – 1 tbsp (adjust slightly for smooth blending)",
+        "For tempering:",
+        "Oil – ½ tsp",
+        "Mustard seeds – ⅛ tsp (a small pinch)",
+        "Dried red chilli – ¼ small chilli or few flakes",
+        "Curry leaf – 23 small leaf",
+        "In a blender, add grated coconut, green chilli, ginger, roasted chana dal, salt, and water.",
+        "Grind to a smooth paste. Add a few drops more water if needed for consistency.",
+        "Heat oil, splutter mustard seeds, then add red chilli and curry leaf; sauté briefly.",
+        "Pour this tempering over the chutney and mix well.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "coriander_chutney",
+      "name": "Coriander Chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 50,
+      "protein": 2,
+      "fat": 2.3,
+      "carbs": 4.6,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Fresh coriander leaves (with tender stems) – 25 g",
+        "Onion, chopped – 15 g",
+        "Garlic – 2 g (1 clove)"
+      ],
+      "preparationSteps": [
+        "Green chili – 2 g (1 small chili)",
+        "Urad dal – 2 g",
+        "Chana dal (kadala paruppu) – 2 g",
+        "Oil – 2 g",
+        "Salt – 1 g",
+        "Water – 5 g (adjust as needed for blending)",
+        "Lime juice  ½ tsp (optional)",
+        "Preparation",
+        "Heat oil in a pan and roast the urad dal and chana dal until golden and aromatic.",
+        "Add chopped onion, garlic, and green chili; sauté until the onion softens and lightly browns.",
+        "Add coriander leaves and sauté briefly until wilted.",
+        "Let the mixture cool slightly.",
+        "Blend with salt and water, lime juice to a smooth or coarse paste, as preferred.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "curry_leaves_coconut_chutney",
+      "name": "Curry leaves Coconut Chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 163,
+      "protein": 4.5,
+      "fat": 13.5,
+      "carbs": 5.5,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Oil – ½ tsp (2.5 g)",
+        "Garlic – ½ small clove",
+        "Ginger – small piece (¼ inch)"
+      ],
+      "preparationSteps": [
+        "Green chilli – ⅓ small chilli (or a small piece)",
+        "Curry leaves – 2 tbsp (~ 30g loosely packed)",
+        "Grated coconut – 1 tbsp (about 15 g)",
+        "Tamarind – small piece (about 1½ g, peasized)",
+        "Roasted peanuts – 1 tsp",
+        "Salt – 1 pinch (to taste)",
+        "Water – 1 tbsp (about 25–27 g, adjust for smooth blending)",
+        "For tempering:",
+        "Oil – ½ tsp (2.5 g)",
+        "Mustard seeds – ¼ tsp",
+        "Urad dal – ⅙ tsp (a small pinch)",
+        "Curry leaf – 1 small leaf",
+        "Heat ½ tsp oil in a small pan. Roast garlic, ginger, and green chilli until golden.",
+        "Add curry leaves and roast until crisp; cool slightly.",
+        "Transfer to a blender, add grated coconut, tamarind, roasted peanuts, salt, and water, then grind to a smooth paste.",
+        "For tempering, heat ½ tsp oil, splutter mustard seeds, add urad dal and curry leaf, sauté briefly.",
+        "Pour tempering over the chutney and mix well.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "mint_chutney",
+      "name": "Mint Chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 48,
+      "protein": 2.2,
+      "fat": 2,
+      "carbs": 4.4,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Fresh mint leaves – 25 g",
+        "Onion (chopped) – 16 g",
+        "Garlic – 2 g (about ⅓ clove)"
+      ],
+      "preparationSteps": [
+        "Green / red chili – 1 small piece (or half a medium chili, ~1.5 g)",
+        "Urad dal – 1.5 g (≈ ¼ tsp)",
+        "Chana dal – 1.5 g (≈ ¼ tsp)",
+        "Oil – 2 g (≈ ⅓ tsp)",
+        "Salt – to taste",
+        "Water – 5–10 ml (adjust while grinding)",
+        "Preparation",
+        "Roast the dals: Heat oil in a pan. Add urad dal and chana dal; roast till golden.",
+        "Sauté aromatics: Add onion, garlic, and chili; sauté until onion is soft.",
+        "Add mint: Add mint leaves; sauté 1–2 minutes until just wilted.",
+        "Cool & grind: Let cool slightly. Transfer to a blender, add salt and a little water. Grind to smooth or coarse paste as preferred.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "mint_coconut_chutney",
+      "name": "Mint Coconut Chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 114,
+      "protein": 1,
+      "fat": 10,
+      "carbs": 5,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Oil – 2 g (~½ tsp)",
+        "Urad dal – 1 g",
+        "Garlic – 2 cloves",
+        "Onion (sliced) – 7 g (small piece)"
+      ],
+      "preparationSteps": [
+        "Ginger – small piece (~1 g)",
+        "Green chilli – 1 small",
+        "Mint leaves – 3 g (a small handful)",
+        "Coriander leaves – 2 g (1 tbsp loosely packed)",
+        "Grated coconut – 12 g (~2½ tbsp)",
+        "Lemon juice – 4 g (~1 tsp)",
+        "Salt – ¼ tsp",
+        "Water – 20g (~1 tbsp + 1 tsp, adjust for blending)",
+        "Tempering:",
+        "Oil – 2 g (~½ tsp)",
+        "Mustard seeds – ⅓ tsp",
+        "Split urad dal – ⅓ tsp",
+        "Dried red chilli – ¼ small chilli or few flakes",
+        "Curry leaves – 2–3 small leaves",
+        "Preparation",
+        "Sauté urad dal in oil until golden. Add garlic, onion, ginger, and green chilli; cook until onion softens.",
+        "Add mint and coriander leaves, sauté 1 minute until wilted, then cool.",
+        "Blend with coconut, lemon juice, salt, and water until smooth.",
+        "Heat oil for tempering, splutter mustard seeds, add split urad dal, dried red chilli, and curry leaves, sauté briefly.",
+        "Pour tempering over the chutney, mix, and serve fresh.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "onion_tomato_coconut_chutney",
+      "name": "Onion  Tomato coconut chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 86,
+      "protein": 1,
+      "fat": 7.2,
+      "carbs": 3.9,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Onion (roughly chopped) – 2 tbsp (about 17 g)",
+        "Tomato (roughly chopped) – 2 tbsp (about 33 g)",
+        "Fresh grated coconut – 1 tsp (5g)",
+        "Green chilli – a small piece (about ⅓ of a small chilli)"
+      ],
+      "preparationSteps": [
+        "Dry red chilli – small piece (about ⅓ of one)",
+        "Kashmiri dry red chilli – ⅓ small chilli",
+        "Chana dal – ⅓ tsp",
+        "Coriander leaves (with stem), chopped – ½ tsp",
+        "Oil (for roasting & cooking) – ½ tsp",
+        "Salt – 1 pinch (or to taste)",
+        "Water – 1 tbsp (adjust slightly for smooth blending)",
+        "Tempering:",
+        "Oil – ½ tsp",
+        "Mustard seeds – 1 pinch",
+        "Asafoetida (hing) – a tiny pinch",
+        "Curry leaf – 1 small leaf",
+        "Roast chana dal and both chillies in oil until golden and aromatic.",
+        "In the same pan, sauté onion and tomato until soft; let cool slightly.",
+        "Blend roasted ingredients with coconut, onion–tomato, salt, and water into a smooth paste.",
+        "Stir in chopped coriander leaves.",
+        "For tempering, heat oil, splutter mustard seeds, add hing, curry leaf, and dry red chilli; sauté briefly.",
+        "Pour the tempering over the chutney, mix well, and serve.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "tomato_coriander_chutney",
+      "name": "Tomato Coriander Chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 63,
+      "protein": 2,
+      "fat": 4,
+      "carbs": 5,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "3 g oil",
+        "1 g Whole urad dal",
+        "2 g Chana dal"
+      ],
+      "preparationSteps": [
+        "1 clove Garlic (≈ 1 g)",
+        "1 small piece Ginger (~ 1 g)",
+        "1 small Green chillies (~ 2 g)",
+        "1 small Dry red chilli (~ 1 g)",
+        "25 g Tomato (small piece)",
+        "1 pinch Salt (~0.25 g)",
+        "1 pinch Asafoetida (hing, ~0.02 g)",
+        "7 g Fresh coriander leaves (~¼ cup loosely packed)",
+        "1 g Sunflower oil (for tempering, ~¼ tsp)",
+        "1 pinch Mustard seeds (~0.25 g)",
+        "1 pinch Split urad dal (~0.25 g)",
+        "1–2 Curry leaves (~0.1 g)",
+        "~ 15g water (1.5 tbsp)",
+        "Heat 3 g oil and saute the dals until golden.",
+        "Add garlic, ginger, chillies, tomato, salt, and asafoetida. Saute until soft.",
+        "Turn off the flame, add coriander leaves, cool slightly, and blend into a smooth paste with some water.",
+        "For tempering, heat 1 g oil, splutter mustard seeds, add split urad dal and curry leaves, cook for 20 seconds.",
+        "Mix the tempering into the chutney paste and serve.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "tomato_mint_chutney",
+      "name": "Tomato Mint Chutney",
+      "category": "Sides",
+      "subCategory": "Chutney",
+      "dietType": "Veg",
+      "calories": 75,
+      "protein": 2,
+      "fat": 5,
+      "carbs": 4.4,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Oil – ½  tsp (≈2.5 g)",
+        "Urad dal (split black gram) – ¼ tsp (≈ 0.5 g)",
+        "Chana dal (Bengal gram) – ¼ tsp (≈ 0.5 g)"
+      ],
+      "preparationSteps": [
+        "Garlic – 1 small clove (≈ 2 g)",
+        "Ginger – 1 small piece (≈ 1 g)",
+        "Green chili – 1 small (≈ 3 g)",
+        "Dry red chili – 1 small (≈ 1 g)",
+        "Onion (chopped) – 15 g (≈ 1 tbsp)",
+        "Tomato (chopped) – 10 g (≈ 1 small piece)",
+        "Fresh mint leaves – 15 g (≈ ½ cup loosely packed)",
+        "Fresh coriander leaves – 10 g (≈ ¼ cup loosely packed)",
+        "Tamarind paste – ¼ tsp (≈ 1 g) or small peasized piece",
+        "Salt – to taste (~1 g)",
+        "Water – 5–10 ml (as needed to grind)",
+        "Tempering (tadka)",
+        "Oil – ½  tsp (≈ 2.5 g)",
+        "Mustard seeds – ¼ tsp (≈ 0.5 g)",
+        "Urad dal – ¼ tsp (≈ 0.5 g)",
+        "Dry red chili – 1 small, broken",
+        "Curry leaves – 3–4 leaves",
+        "Asafoetida (hing) – 1 pinch (≈ 0.02 g)",
+        "Preparation",
+        "Sauté dals & spices: Heat oil, fry urad dal and chana dal till golden. Add garlic, ginger, green chili, and dry red chili — sauté briefly.",
+        "Cook onion & tomato: Add chopped onion and tomato, cook until soft and raw smell disappears.",
+        "Add herbs & tamarind: Stir in mint and coriander leaves, sauté 20–30 seconds, then add tamarind paste and let it cool slightly.",
+        "Grind chutney: Transfer to a blender, add salt and a little water, and grind to a smooth or slightly coarse chutney.",
+        "Prepare tadka: Heat oil, splutter mustard seeds, fry urad dal, add dry red chili, curry leaves, and hing.",
+        "Combine & serve: Pour hot tadka over the chutney, mix well, and serve fresh.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "goat_spleen_fry",
+      "name": "Goat Spleen fry",
+      "category": "Sides",
+      "subCategory": "Gravies",
+      "dietType": "Non-Veg",
+      "calories": 170,
+      "protein": 15.5,
+      "fat": 7.5,
+      "carbs": 10,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Goat spleen – 70 g (raw, cleaned)",
+        "Onion – 1 small (50 g), finely sliced",
+        "Tomato – 1 small (50 g), chopped"
+      ],
+      "preparationSteps": [
+        "Gingergarlic paste – 1 tsp (5 g)",
+        "Green/red chilli – 1 small, slit",
+        "Lemon juice – 1 tsp (5 ml) (adds vitamin C for better iron absorption)",
+        "Curry leaves – 6–8 leaves",
+        "Oil – 1 tsp (5 ml)",
+        "Water – 2–3 tbsp (30–45 ml)",
+        "Salt – ¼ tsp or to taste",
+        "Spice Powders",
+        "Turmeric powder – ¼ tsp",
+        "Red chilli powder – ½ tsp",
+        "Coriander powder – ½ tsp",
+        "Garam masala – ¼ tsp",
+        "Black pepper powder – ¼ tsp",
+        "Preparation",
+        "Clean the spleen: Rinse under running water and remove any visible membranes or veins. Cut into small bitesized pieces.",
+        "Boil: Boil the spleen pieces in a small pan with a pinch of salt and turmeric for 5–7 minutes. Drain and discard the water (this helps reduce the strong odour and removes excess impurities).",
+        "Prepare the masala:",
+        "Heat oil in a pan or iron kadai.",
+        "Add curry leaves and onion → sauté until golden brown.",
+        "Add gingergarlic paste and green chilli → sauté till the raw smell disappears.",
+        "Add tomato → cook till soft and oil starts to separate.",
+        "Add spices: Stir in red chilli powder, coriander powder, garam masala, and black pepper. Sauté for 30 seconds.",
+        "Add spleen pieces: Mix well with the masala and cook on medium flame for 3–4 minutes. Sprinkle 2–3 tbsp of water to prevent sticking. Cover and cook for another 5 minutes till tender and wellcoated with spices.",
+        "Finish: Squeeze lemon juice over it, mix gently, and switch off the flame. Garnish with coriander leaves if desired.",
+        "Image:"
+      ],
+      "tags": [
+        "Non-Veg",
+        "High Protein"
+      ]
+    },
+    {
+      "id": "chicken_marinades",
+      "name": "Tandoori Chicken",
+      "category": "Sides",
+      "subCategory": "Marinations & dressing",
+      "dietType": "Non-Veg",
+      "calories": 450,
+      "protein": 64,
+      "fat": 15,
+      "carbs": 12,
+      "fiber": 1,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "(450 kcal, P  64g, F  15g, C  12g, Fib  1g)",
+        "Chicken breast  250g",
+        "Thick Curd / yogurt  ½ cup (200g)",
+        "Ginger garlic paste  1 tbsp"
+      ],
+      "preparationSteps": [
+        "Kashmiri chili powder  ½ tbsp (optional for colour)",
+        "Garam masala  ½ tsp",
+        "Chilli powder  ½ tsp",
+        "Lemon juice  ½ tbsp",
+        "Salt  ½ tsp",
+        "Kauri methi/ chopped coriander  ½ tsp",
+        "Butter Chicken",
+        "(425 kcal, P  60g, F  17g, C  5g, Fib  0g)",
+        "Chicken breast  250g",
+        "Thick Curd / yogurt  ¼  cup (100g)",
+        "Ginger garlic paste  ½  tbsp",
+        "Turmeric  pinch",
+        "Butter  ½ tbsp",
+        "Lemon juice  1 tbsp",
+        "Chicken tikka",
+        "(430 kcal, P  60g, F  17g, C  5g, Fib  1g)",
+        "Thick Curd / yogurt  ½ cup (100g)",
+        "Mustard oil/ sunflower oil  ½ tbsp",
+        "Chat masala  ½ tsp",
+        "Cumin powder  ½ tsp",
+        "Red chilli flakes  ½ tsp",
+        "Coriander leaves  ½ 1 tbsp",
+        "Black salt/ table salt  ½ tsp",
+        "Hariyali chicken",
+        "(420 kcal, P  60g, F  15g, C  7g, Fib  3g)",
+        "Coriander mint paste  ½ cup (150g)",
+        "Thick Curd / yogurt  1 tbsp",
+        "(Grind mint & coriander with curd  make a paste)",
+        "Ginger garlic paste  2 tsp",
+        "Garam masala  ¼ tsp",
+        "Oil  ½ tbsp",
+        "Chettinad chicken",
+        "(475 kcal, P  59g, F  22g, C  9g, Fib  1g)",
+        "Shallot paste  3 tbsp",
+        "Ginger garlic paste  1 tbsp",
+        "Chettinad masala powder  1 tbsp",
+        "Coconut milk  30 ml",
+        "Curry leaves (chopped)  1 tbsp",
+        "Malai Kebab (Slightly high in calories)",
+        "(665 kcal, P  60g, F  42g, C  9g, Fib  1g)",
+        "Fresh cream  ¼ cup (120 ml)",
+        "Cream cheese  1 tbsp",
+        "White pepper powder  ½ tsp",
+        "Green chili paste  ½ tsp",
+        "Corn flour  ½ tbsp",
+        "Cardamom powder  pinch",
+        "Salt  to taste"
+      ],
+      "tags": [
+        "Non-Veg",
+        "High Protein"
+      ]
+    },
+    {
+      "id": "dressing",
+      "name": "1. Mint Yogurt Dressing",
+      "category": "Sides",
+      "subCategory": "Marinations & dressing",
+      "dietType": "Veg",
+      "calories": 160,
+      "protein": 5,
+      "fat": 4,
+      "carbs": 25,
+      "fiber": 3,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Thick curd – 3 tbsp",
+        "Fresh mint leaves – 2 tbsp",
+        "Lemon juice – 1 tsp",
+        "Garlic – ½ clove"
+      ],
+      "preparationSteps": [
+        "Salt + pepper – to taste",
+        "Water – 1–2 tsp, if needed",
+        "Preparation: Blend everything until smooth. Add water to adjust the consistency.",
+        "2. Roasted Red Bell Pepper Dressing",
+        "Roasted red bell pepper – ½ large",
+        "Thick curd – 2 tbsp",
+        "Lemon juice – 1 tsp",
+        "Garlic – 1 small clove",
+        "Olive oil – 1 tsp",
+        "Italian herbs – ½ tsp",
+        "Preparation: Blend all ingredients until smooth.",
+        "3. Cucumber Yogurt Dressing",
+        "Thick curd – 3 tbsp",
+        "Grated cucumber – 2 tbsp",
+        "Garlic – ½ clove",
+        "Black pepper – ¼ tsp",
+        "Salt – to taste",
+        "Preparation: Mix everything well and refrigerate for 10–15 minutes before using.",
+        "4. Lemon Herb Dressing",
+        "Lemon juice – 1 tbsp",
+        "Garlic – ½ clove, finely chopped",
+        "Preparation: Whisk everything together until well combined.",
+        "5. PeanutLime Dressing",
+        "Roasted peanut powder – 1 tbsp",
+        "Lemon/lime juice – 1 tsp",
+        "Chilli flakes – a pinch",
+        "Water – as needed",
+        "Preparation: Mix or blend everything until creamy. Add a little water to make it pourable.",
+        "6. Beetroot Yogurt Dressing",
+        "Steamed/cooked beetroot – ½ small",
+        "Thick curd/Greek yogurt – 3 tbsp",
+        "Garlic – ½ small clove",
+        "Preparation: Blend the cooked beetroot, curd, lemon juice, garlic, olive oil, salt, pepper and Italian herbs until smooth. Add a little water if needed to get a pourable consistency."
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "beetroot_poriyal",
+      "name": "Beetroot Poriyal",
+      "category": "Sides",
+      "subCategory": "Poriyal",
+      "dietType": "Veg",
+      "calories": 125,
+      "protein": 4,
+      "fat": 6,
+      "carbs": 16.5,
+      "fiber": 0,
+      "portion": "1 katorie (150g",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Beetroot – 180g (grated or finely chopped)",
+        "Oil – 1 tsp"
+      ],
+      "preparationSteps": [
+        "Mustard seeds – ¼ tsp",
+        "Urad dal – ½ tsp",
+        "Green/Red chili – 1 2 (slit) (Increase or decrease based on taste)",
+        "Curry leaves – few",
+        "Onion  15g",
+        "Garlic   1 piece (medium)",
+        "Salt – to taste",
+        "Turmeric – a pinch",
+        "Water – 2 tbsp",
+        "Heat oil, temper mustard, urad dal, chili, curry leaves.",
+        "Add beetroot, turmeric, salt. Sprinkle water.",
+        "Cover and cook for 8–10 mins till soft.",
+        "Stir and sauté till dry.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "fermented_veggies_carrot_cucumber",
+      "name": "Fermented veggies",
+      "category": "Sides",
+      "subCategory": "Pro - biotics",
+      "dietType": "Eggetarian",
+      "calories": 160,
+      "protein": 5,
+      "fat": 4,
+      "carbs": 25,
+      "fiber": 3,
+      "portion": "small piece",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Cucumber – 150 g",
+        "Carrot – 120 g",
+        "Water – 300 ml (boiled & cooled)"
+      ],
+      "preparationSteps": [
+        "Salt – 6 g",
+        "Ginger – 4 g",
+        "Bay leaf – 1 small leaf",
+        "Ceylon cinnamon – 1 g (small piece)",
+        "Stepbystep preparation",
+        "1. Prepare water",
+        "Boil 300 ml water",
+        "Cool completely to room temperature",
+        "2. Prepare vegetables",
+        "Wash cucumber and carrot thoroughly",
+        "Cut into even sticks (same size helps even fermentation)",
+        "Peel and slice ginger",
+        "3. Make brine",
+        "Add 6 g salt into cooled water",
+        "Mix until fully dissolved",
+        "4. Pack jar",
+        "In a glass jar tightly pack the:",
+        "cucumber",
+        "carrot",
+        "ginger",
+        "bay leaf",
+        "cinnamon",
+        "5. Add brine",
+        "Pour salt water until everything is fully submerged",
+        "Keep 1.5–2 cm empty space at top",
+        "6. Fermentation",
+        "Cover loosely (lid not fully tight or cloth cover with band)",
+        "Keep at room temperature",
+        "Time:",
+        "Warm climate: 2–3 days",
+        "7. Check daily",
+        "Day 2:",
+        "Slight sour smell starts",
+        "Taste test: mild tang, still crunchy",
+        "Day 3:",
+        "Light sour pickle taste",
+        "Best time to refrigerate",
+        "8. Refrigeration",
+        "Move to fridge when:",
+        "mild sour taste appears",
+        "crunch is still good",
+        "Important safety rules",
+        "✔ Always keep veggies fully submerged ✔ Use only glass jar ✔ Don’t overferment at room temperature ✔ Refrigerate early",
+        "Safe consumption period:  10 to 14 days"
+      ],
+      "tags": [
+        "Eggetarian",
+        "Gut Friendly"
+      ]
+    },
+    {
+      "id": "yellow_moong_dal_sambar_pasi_paruppu_sambar",
+      "name": "Yellow Moong Dal Sambar",
+      "category": "Sides",
+      "subCategory": "Sambar",
+      "dietType": "Veg",
+      "calories": 143,
+      "protein": 7,
+      "fat": 6,
+      "carbs": 15.7,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner",
+        "lunch"
+      ],
+      "ingredients": [
+        "For the Pressure Cooker:",
+        "25 grams yellow moong dal (approx. 1.5 tablespoons)"
+      ],
+      "preparationSteps": [
+        "1 small onion, chopped",
+        "1 small tomato, chopped",
+        "2–3 garlic cloves, crushed",
+        "1 small green chili, sliced",
+        "1 cup water (adjust as needed)",
+        "For Tempering:",
+        "1 teaspoon oil/ghee (preferably sesame oil)",
+        "¼ teaspoon mustard seeds",
+        "¼ teaspoon cumin seeds",
+        "1 dry red chili, broken into pieces",
+        "A pinch of asafoetida (hing)",
+        "A few fresh curry leaves",
+        "½ teaspoon sambar powder",
+        "⅛ teaspoon turmeric powder",
+        "Salt to taste",
+        "Fresh coriander leaves, chopped (for garnish)",
+        "Cook the Moong Dal:",
+        "In a pressure cooker, combine the moong dal, chopped onion, chopped tomato, crushed garlic, sliced green chili, and water.",
+        "Pressure cook on high heat for 2 whistles. Allow the pressure to release naturally.",
+        "Prepare the Tempering:",
+        "Heat oil in a pan over medium heat.",
+        "Add mustard seeds and cumin seeds. Once they splutter, add the broken dry red chili pieces, asafoetida, and curry leaves. Sauté briefly.",
+        "Combine and Cook:",
+        "Add the cooked moong dal mixture to the pan.",
+        "Stir in the sambar powder, turmeric powder, and salt.Simmer on low heat for 5–7 minutes, allowing the flavors to meld.",
+        "Garnish and Serve:",
+        "Garnish with freshly chopped coriander leaves.",
+        "Serve hot with idli, dosa, or steamed rice.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "karuppukavuni_khool_black_rice",
+      "name": "Karuppukavuni Khool",
+      "category": "Snacks",
+      "subCategory": "Beverages / Cold Beverages",
+      "dietType": "Veg",
+      "calories": 138,
+      "protein": 4,
+      "fat": 5,
+      "carbs": 20,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Ingredients :",
+        "Karuppu Kavuni rice – 25g",
+        "Water (for cooking) – 250 ml",
+        "Curd (thick, fresh) – 60 g"
+      ],
+      "preparationSteps": [
+        "Water (to mix with curd) – 60 ml",
+        "Salt – 1.5 g (¼ tsp or to taste)",
+        "Cumin seeds – 0.5 g (¼ tsp, optional)",
+        "Small onion (shallot) – 10 g (1 small, finely chopped)",
+        "Curry leaves – 3–4 leaves (optional)",
+        "Gingelly oil (sesame oil) – 2.5 ml (½ tsp)",
+        "Preparation Steps:",
+        "Soak: Rinse and soak 25 g Karuppu Kavuni rice in water overnight or at least 6–8 hours.",
+        "Cook:",
+        "Add the soaked rice with 250 ml water to a pressure cooker.",
+        "Cook for 4–5 whistles until the rice turns soft and mashable.",
+        "Once pressure releases, mash the rice lightly using a ladle.",
+        "Prepare curd mix:",
+        "Whisk 50 g curd with 60 ml water to make thin curdwater (like buttermilk consistency).",
+        "Tempering (optional but recommended):",
+        "Heat 2.5 ml (½ tsp) gingelly oil in a small pan.",
+        "Add 0.5 g cumin seeds, 3–4 curry leaves, and 10 g chopped onion.",
+        "Sauté until onions turn soft and slightly golden.",
+        "Combine:",
+        "Let the cooked rice cool to lukewarm temperature (don’t add curd when hot).",
+        "Mix in salt, tempered ingredients, and curdwater mixture.",
+        "Stir until it forms a smooth, slightly pourable porridge.",
+        "Add a little more water (10–20 ml) if too thick."
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "strawberry_smoothie_bowl",
+      "name": "Strawberry Smoothie Bowl",
+      "category": "Snacks",
+      "subCategory": "Beverages / Cold Beverages",
+      "dietType": "Veg",
+      "calories": 310,
+      "protein": 10,
+      "fat": 17,
+      "carbs": 30,
+      "fiber": 7,
+      "portion": "1 bowl",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "(1 bowl  310 kcal, P  10g, F 17g, C  30g, Fib  7g)",
+        "Ingredients",
+        "For Smoothie:",
+        "Strawberries – 1 cup (100 g)"
+      ],
+      "preparationSteps": [
+        "Greek yogurt – ½ cup (100 g)",
+        "Dates – 2 nos (soaked 10 mins if hard)",
+        "Cold water – 2–3 tbsp (just enough to blend)",
+        "Toppings:",
+        "chia seeds – 2 tsp (soak it)",
+        "Badam pisin (soaked overnight) – 1 tbsp",
+        "Chopped almonds – 1 tbsp",
+        "Chopped walnuts – 1 tbsp",
+        "Add strawberries, Greek yogurt, and dates into a blender.",
+        "Add 2–3 tbsp cold water (very little).",
+        "Blend thick and smooth. Avoid adding too much water.",
+        "Pour into a bowl (keep consistency thick like soft ice cream).",
+        "Add toppings: chia seeds, badam pisin, almonds, and walnuts.",
+        "Serve immediately."
+      ],
+      "tags": [
+        "Veg",
+        "High Fiber"
+      ]
+    },
+    {
+      "id": "peas_soup",
+      "name": "Peas soup",
+      "category": "Snacks",
+      "subCategory": "Beverages / Hot Beverages",
+      "dietType": "Veg",
+      "calories": 110,
+      "protein": 7,
+      "fat": 2,
+      "carbs": 16,
+      "fiber": 0,
+      "portion": "1 cup",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Green peas – 100 g (≈ 1 cup)",
+        "Cumin seeds (jeera) – 0.5 g (¼  tsp)",
+        "Crushed pepper – 0.5 g (¼  tsp)",
+        "Garlic – 3 g (1 cloves)"
+      ],
+      "preparationSteps": [
+        "Curry leaves – 2–3 g (8–10 leaves)",
+        "Ghee/oil  – 2.5 g (½  tsp)",
+        "Salt – to taste",
+        "Water – 300 ml",
+        "Heat  ½ tsp ghee/oil in a pan.",
+        "Add cumin seeds, garlic, and curry leaves; sauté until aromatic.",
+        "Add green peas and 300 ml water.",
+        "Cook for 10 minutes until peas soften/pressure cook it",
+        "Blend lightly or mash.",
+        "Add crushed pepper and simmer for 2 minutes before serving."
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "mushroom_capsicum_egg_white_omelette",
+      "name": "Mushroom Capsicum Egg White Omelette",
+      "category": "Snacks",
+      "subCategory": "Eggs / Mushroom Capsicum Egg White Omelette.docx",
+      "dietType": "Eggetarian",
+      "calories": 135,
+      "protein": 15,
+      "fat": 5,
+      "carbs": 9,
+      "fiber": 0,
+      "portion": "1 omelette",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Mushroom – 100 g (finely chopped or sliced)",
+        "Capsicum – 100 g (chopped)",
+        "Egg whites – 3 nos"
+      ],
+      "preparationSteps": [
+        "Black pepper – as needed",
+        "Salt – as needed",
+        "Oil – 1 tsp (optional, for cooking)",
+        "Heat a pan and add oil.",
+        "Sauté mushrooms and capsicum for 2–3 minutes until soft and moisture reduces.",
+        "In a bowl, whisk the egg whites with salt and pepper.",
+        "Pour the egg white mixture over the vegetables.",
+        "Cook on low flame until set, flip if needed, and cook both sides evenly.",
+        "Serve hot."
+      ],
+      "tags": [
+        "Eggetarian",
+        "Low Calorie",
+        "High Protein"
+      ]
+    },
+    {
+      "id": "butter_garlic_mushroom",
+      "name": "Butter garlic mushroom",
+      "category": "Snacks",
+      "subCategory": "Healthy Savouries / Butter garlic mushroom.docx",
+      "dietType": "Veg",
+      "calories": 116,
+      "protein": 7,
+      "fat": 6,
+      "carbs": 11,
+      "fiber": 2,
+      "portion": "1 cup",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Mushroom – 1 packet (button mushrooms ~200g)",
+        "Garlic – 3–4 cloves (chopped)"
+      ],
+      "preparationSteps": [
+        "Butter – 1.5 tsp",
+        "Salt – as needed",
+        "Black pepper – as needed",
+        "Mixed herbs / chilli flakes – optional",
+        "Water – needed",
+        "Kettle Method:",
+        "Clean the mushrooms",
+        "Rinse mushroom packet well and slice them evenly.",
+        "First boiling (important step for proper cooking)",
+        "Add mushrooms into the kettle with enough water to fully submerge.",
+        "Boil for 8–10 minutes until mushrooms become soft and fully cooked.",
+        "Switch off and keep covered for 2–3 minutes.",
+        "Drain",
+        "Remove all water completely from boiled mushrooms.",
+        "Prepare garlic butter base",
+        "In a heatsafe bowl, add butter and chopped garlic.",
+        "Pour a spoon of hot water from the kettle to soften garlic slightly.",
+        "Combine",
+        "Add boiled mushrooms into the bowl.",
+        "Mix well with butter and garlic.",
+        "Seasoning",
+        "Add salt, black pepper, and herbs/chilli flakes.",
+        "Mix again evenly.",
+        "Resting step",
+        "Cover and let it sit for 5 minutes so flavours absorb well.",
+        "Pan Method:",
+        "Clean and cut",
+        "Wash mushrooms well and slice them evenly.",
+        "Heat the pan",
+        "Place a pan on medium flame.",
+        "Add butter and let it melt.",
+        "Sauté garlic",
+        "Add chopped garlic to melted butter.",
+        "Sauté for 30–60 seconds until fragrant (don’t burn it).",
+        "Add mushrooms",
+        "Add sliced mushrooms to the pan.",
+        "Mix well so they get coated with butter and garlic.",
+        "Cook properly (important step)",
+        "Cook on medium flame for 5–7 minutes.",
+        "Mushrooms will release water first — let it cook in its own juice.",
+        "Ensure full cooking",
+        "Add 2–3 tbsp water if needed.",
+        "Cover and cook for another 3–4 minutes until mushrooms turn soft and shrink slightly.",
+        "Add salt, pepper, and herbs/chilli flakes.",
+        "Mix well and cook for 1–2 minutes.",
+        "Turn off the flame and let it rest for 2 minutes before serving."
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "makhana_bhel",
+      "name": "Makhana Bhel",
+      "category": "Snacks",
+      "subCategory": "Healthy Savouries / Makhana bhel_.docx",
+      "dietType": "Veg",
+      "calories": 90,
+      "protein": 2.5,
+      "fat": 0.1,
+      "carbs": 19.3,
+      "fiber": 4,
+      "portion": "1 cup",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Roasted makhana – 20 g",
+        "Chopped cucumber – 2 tbsp",
+        "Chopped tomato – 2 tbsp"
+      ],
+      "preparationSteps": [
+        "Chopped onion – 1 tbsp",
+        "Coriander leaves – few (chopped)",
+        "Lemon juice – 1 tsp",
+        "Salt – to taste",
+        "Pepper  a pinch",
+        "chaat masala – a pinch",
+        "Dry roast makhana until crisp (if not already roasted).",
+        "In a bowl, add roasted makhana, cucumber, tomato, and onion.",
+        "Add salt, pepper, chaat masala.",
+        "Squeeze fresh lemon juice and mix well.",
+        "Garnish with coriander leaves and serve immediately for best crunch."
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "roasted_makhana_kettle",
+      "name": "Roasted Makhana (Electric Kettle)",
+      "category": "Snacks",
+      "subCategory": "Healthy Savouries / Roasted Makhana (Kettle).docx",
+      "dietType": "Veg",
+      "calories": 156,
+      "protein": 3,
+      "fat": 5,
+      "carbs": 24,
+      "fiber": 5,
+      "portion": "1 serving",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Makhana – 1 cup (30g)",
+        "Ghee or coconut oil – 1 tsp"
+      ],
+      "preparationSteps": [
+        "Salt – as needed",
+        "Black pepper – ¼ tsp",
+        "Turmeric – a pinch (optional)",
+        "Method (Using Electric Kettle):",
+        "Preheat the kettle Switch on the kettle and let it heat for 1–2 minutes (empty).",
+        "Add ghee/oil Add 1–1½ tsp ghee. Let it melt completely.",
+        "Add makhana Add 1 cup of makhana. Close the lid.",
+        "Roast with lid open slightly Keep stirring every 1–2 minutes using a wooden spoon. Roast for 5–7 minutes.",
+        "Check crispiness Press one makhana between fingers – if it crushes easily and feels crunchy, it’s done.",
+        "Switch off & season Turn off the kettle. Add salt, pepper, and turmeric. Mix well.",
+        "Cool completely Let it cool before storing in an airtight container."
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "roasted_makhana",
+      "name": "Roasted Makhana (Pan Roasted)",
+      "category": "Snacks",
+      "subCategory": "Healthy Savouries / Roasted Makhana.docx",
+      "dietType": "Veg",
+      "calories": 156,
+      "protein": 3,
+      "fat": 5,
+      "carbs": 24,
+      "fiber": 5,
+      "portion": "1 serving",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Makhana – 1 cup (30g)",
+        "Ghee or coconut oil – 1 tsp"
+      ],
+      "preparationSteps": [
+        "Salt – as needed",
+        "Black pepper – ¼ tsp",
+        "Turmeric – a pinch (optional)",
+        "Heat the oil/ghee",
+        "Place a  pan on medium heat.",
+        "Add 1 tsp ghee or coconut oil and let it warm.",
+        "Add makhana",
+        "Toss the 1 cup of makhana into the pan.",
+        "Roast them on mediumlow heat for 8–10 minutes, stirring frequently.",
+        "Season",
+        "Add a pinch of turmeric (optional), salt to taste, and ¼ tsp black pepper.",
+        "Keep roasting for another 2–3 minutes until the makhana turns slightly golden and crunchy.",
+        "Cool and serve",
+        "Let it cool for a minute or two.",
+        "Serve as a healthy snack or store in an airtight container once fully cooled."
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "sweet_potato_paneer_mash",
+      "name": "Sweet Potato Paneer Mash",
+      "category": "Snacks",
+      "subCategory": "Patties and Balls",
+      "dietType": "Veg",
+      "calories": 280,
+      "protein": 17,
+      "fat": 13,
+      "carbs": 24,
+      "fiber": 0,
+      "portion": "170g",
+      "mealSlots": [
+        "others",
+        "pre_workout"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Sweet Potato – 1 medium (about 100 g)",
+        "Low fat Paneer – 80 g (grated or crumbled)"
+      ],
+      "preparationSteps": [
+        "Ghee – ½ tsp",
+        "Turmeric powder – a pinch",
+        "Jeera (cumin) powder – ¼ tsp",
+        "Salt – a small pinch",
+        "Finely chopped coriander – a few leaves",
+        "Preparation Method",
+        "Boil or Steam Sweet Potato",
+        "Wash and cut into chunks (with skin on if clean).",
+        "Steam or pressure cook for 2–3 whistles until soft.",
+        "Peel and mash it well.",
+        "Prepare the Mix",
+        "In a small pan, heat ½ tsp ghee.",
+        "Add a pinch of turmeric and jeera powder.",
+        "Immediately add the mashed sweet potato and grated paneer.",
+        "Mix well for 2–3 minutes on low flame till it becomes soft and combined."
+      ],
+      "tags": [
+        "Veg",
+        "High Protein"
+      ]
+    },
+    {
+      "id": "broccoli_egg_white_pome_salad_kettle",
+      "name": "Broccoli Egg salad",
+      "category": "Snacks",
+      "subCategory": "Salads",
+      "dietType": "Non-Veg",
+      "calories": 120,
+      "protein": 8,
+      "fat": 5.5,
+      "carbs": 10,
+      "fiber": 2.5,
+      "portion": "1 serving",
+      "mealSlots": [
+        "dinner",
+        "others",
+        "lunch"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Broccoli florets – 1 cup (80–100 g)",
+        "Eggs  – 3 nos"
+      ],
+      "preparationSteps": [
+        "Salt – to taste",
+        "Pepper – ¼ tsp",
+        "Lemon juice – 1 tsp",
+        "Chilli flakes – optional",
+        "Pomegranate  50g",
+        "Walnut  5g",
+        "Almonds  45 nos",
+        "Preparation In kettle",
+        "Step 1: Boil the Eggs",
+        "Place eggs inside the kettle.",
+        "Add enough water to fully cover them.",
+        "Switch on and let water boil.",
+        "Once it switches off, let eggs sit in hot water for 1214 minutes.",
+        "Remove, cool, peel and separate the egg whites.",
+        "Step 2: Steam the Broccoli",
+        "After removing eggs, add broccoli to the kettle.",
+        "Add very little water (just enough to cover the bottom).",
+        "Close the lid and boil for 3–4 minutes only.",
+        "Drain immediately (don’t overcook).",
+        "Step 3:Chop the Nuts",
+        "Chop the Nuts in chopper or with knife",
+        "Step 4: Mix",
+        "In a bowl:",
+        "Add chopped eggs",
+        "Add steamed broccoli",
+        "Add salt, pepper, lemon juice",
+        "Pomegranate and Nuts",
+        "Mix gently"
+      ],
+      "tags": [
+        "Non-Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "chicken_salad",
+      "name": "Chicken salad",
+      "category": "Snacks",
+      "subCategory": "Salads",
+      "dietType": "Non-Veg",
+      "calories": 220,
+      "protein": 27,
+      "fat": 5,
+      "carbs": 16,
+      "fiber": 6,
+      "portion": "1 cup",
+      "mealSlots": [
+        "dinner",
+        "others",
+        "lunch"
+      ],
+      "ingredients": [
+        "(1 cup  220 kcal, P  27g, F  5g, C  16g, Fib  6g)",
+        "Ingredients",
+        "For the salad:",
+        "Chicken breast (raw weight) – 100 g"
+      ],
+      "preparationSteps": [
+        "Broccoli – 50 g",
+        "Capsicum – 50 g",
+        "Carrot – 50 g",
+        "French beans – 50 g",
+        "Olive oil / Gingelly oil – 1 tsp (5 ml)",
+        "Salt – to taste",
+        "Black pepper – ¼ tsp",
+        "Curd Dressing (1 Serving)",
+        "Thick curd / Greek yogurt – 50 g",
+        "Lemon juice – 1 tsp",
+        "Garlic – 1 small clove, finely grated or minced",
+        "Black pepper powder – ¼ tsp",
+        "Mixed herbs / oregano – ¼ tsp",
+        "Salt – a pinch",
+        "Water – 1–2 tsp (optional, to adjust consistency)",
+        "Method",
+        "Dressing:",
+        "Add the curd to a small bowl.",
+        "Whisk until smooth and creamy.",
+        "Add lemon juice, garlic, pepper, mixed herbs, and salt.",
+        "Mix well until everything is combined.",
+        "If the dressing is too thick, add 1–2 tsp water and whisk again.",
+        "Taste and adjust salt, pepper, or lemon juice as needed.",
+        "Salad:",
+        "Season the chicken breast with salt and pepper.",
+        "Grill, pansear, airfry, or cook the chicken until done. Slice into strips.",
+        "Heat 1 tsp oil in a pan.",
+        "Add broccoli, beans, carrot, and capsicum. Sauté for 4–5 minutes on medium flame until tender but slightly crunchy.",
+        "Mix all dressing ingredients in a bowl until smooth.",
+        "Combine the cooked chicken and sautéed vegetables in a bowl.",
+        "Pour the curd dressing over the salad and toss gently.",
+        "Serve warm."
+      ],
+      "tags": [
+        "Non-Veg",
+        "High Protein",
+        "High Fiber"
+      ]
+    },
+    {
+      "id": "sprouted_green_gram_salad_kettle",
+      "name": "Sprouted Green gram salad",
+      "category": "Snacks",
+      "subCategory": "Salads",
+      "dietType": "Veg",
+      "calories": 71,
+      "protein": 5,
+      "fat": 1,
+      "carbs": 16,
+      "fiber": 5,
+      "portion": "1 serving",
+      "mealSlots": [
+        "dinner",
+        "others",
+        "lunch"
+      ],
+      "ingredients": [
+        "Sprouted green gram – 1 cup (100g)",
+        "Cucumber – 100g, chopped"
+      ],
+      "preparationSteps": [
+        "Carrot – 50g, chopped or grated",
+        "Lemon juice – 2 tsp",
+        "Salt – as needed",
+        "Black pepper – ¼ tsp",
+        "Chaat masala – ¼ tsp",
+        "Boil the Sprouts",
+        "Boil 1 cup water in the kettle.",
+        "Pour hot water over the sprouts in a heatproof bowl.",
+        "Cover and let sit for 5 minutes.",
+        "Drain the water.",
+        "Mix the Salad",
+        "In a bowl, combine sprouts, cucumber, and carrot.",
+        "Add lemon juice, salt, black pepper, and chaat masala.",
+        "Mix gently but thoroughly.",
+        "Serve",
+        "Can eat immediately or chill for 5–10 minutes for a refreshing salad."
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie"
+      ]
+    },
+    {
+      "id": "ragi_idiyappam",
+      "name": "Ragi Idiyappam",
+      "category": "Tiffin Items",
+      "subCategory": "Appam - Idiyappam",
+      "dietType": "Veg",
+      "calories": 270,
+      "protein": 5,
+      "fat": 3,
+      "carbs": 54,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Idiyappam rice flour – 45 g",
+        "Ragi flour – 25 g"
+      ],
+      "preparationSteps": [
+        "Water – 130–150 ml (as needed)",
+        "Salt",
+        "Oil  – ½ tsp",
+        "Dry roast flours Mix rice idiyappam flour + ragi flour. Dry roast on low flame for 4–5 minutes until light aroma (no colour change).",
+        "Boil water Boil water with salt and oil.",
+        "Make dough Switch off the flame. Add flour mix slowly, mix well. Cover and rest for 5 minutes.",
+        "Knead While warm, knead into a smooth, soft dough.  (If tight → sprinkle hot water little by little)",
+        "Press & steam Press using idiyappam press onto greased plates. Steam 7–9 minutes on medium flame.",
+        "Rest & serve Cool for 2 minutes and remove gently."
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "green_gram_dosa",
+      "name": "Green gram dosa",
+      "category": "Tiffin Items",
+      "subCategory": "Dosa - Adai - Uttapam",
+      "dietType": "Veg",
+      "calories": 166,
+      "protein": 8,
+      "fat": 6,
+      "carbs": 20,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner"
+      ],
+      "ingredients": [
+        "Ingredients (raw weights in grams/ml):",
+        "Moong dal (split green gram) – 50 g",
+        "Chana dal – 10 g",
+        "Rice – 15 g"
+      ],
+      "preparationSteps": [
+        "Green chilies – 1 no (optional)",
+        "Ginger – 1.5 g (small piece)",
+        "Cumin seeds – 2 g",
+        "Salt – 1 g (a pinch, adjust to taste)",
+        "Water – ~7080 ml (for grinding and batter consistency)",
+        "Oil – ½ tsp (for cooking)",
+        "Soak: In a large bowl, combine moong dal, chana dal, and rice. Soak in water for 6 hours or until the dals soften.",
+        "Grind: Drain the soaked mixture. In a blender, grind the moong dal, chana dal, rice, green chilies, ginger, and cumin seeds into a smooth batter, adding water as needed to achieve a slightly thick consistency.",
+        "Ferment: Transfer the batter to a bowl, cover, and let it ferment in a warm place for 8 hours or overnight.",
+        "Prepare Dosa: Heat a nonstick or cast iron tawa over medium heat. Pour a ladleful of the batter onto the tawa and spread it in a circular motion to form a thin dosa.",
+        "Cook: Drizzle a few drops of oil around the edges and on top. Cook until the underside turns golden brown and crisp.",
+        "Serve: Remove the dosa from the tawa and serve hot with chutney or sambar.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Gut Friendly"
+      ]
+    },
+    {
+      "id": "ragi_drumstick_leaves_adai",
+      "name": "Ragi Drumstick Leaves Adai",
+      "category": "Tiffin Items",
+      "subCategory": "Dosa - Adai - Uttapam",
+      "dietType": "Veg",
+      "calories": 200,
+      "protein": 6,
+      "fat": 6,
+      "carbs": 34,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner"
+      ],
+      "ingredients": [
+        "Ragi flour   40 g",
+        "Drumstick leaves (chopped) = 30 g"
+      ],
+      "preparationSteps": [
+        "Onion (chopped)  = 10 g",
+        "Green chili (chopped)  2 g",
+        "Cumin seeds  1 g",
+        "Salt –  1 g",
+        "Water – 40 ml (adjust as needed to form dough)",
+        "Oil (for cooking)  1 tsp",
+        "Mix ragi flour, drumstick leaves, onion, green chili, cumin, and salt in a bowl.",
+        "Add water gradually to form a soft, pliable dough.",
+        "Heat a tawa and grease it lightly.",
+        "Pat a portion of the dough onto the tawa to form a thin adai.",
+        "Drizzle oil around the edges and cook on medium flame until crisp and brown.",
+        "Flip and cook the other side. Serve hot with chutney or curd."
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "sesame_ragi_adai",
+      "name": "Sesame Ragi Adai",
+      "category": "Tiffin Items",
+      "subCategory": "Dosa - Adai - Uttapam",
+      "dietType": "Veg",
+      "calories": 298,
+      "protein": 7,
+      "fat": 12,
+      "carbs": 40,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Ragi flour – ½ cup (50g)",
+        "Grated carrot  30g",
+        "onion – 30g"
+      ],
+      "preparationSteps": [
+        "Cumin seeds – ½ tsp",
+        "Chopped coriander leaves – 1 tbsp",
+        "Green chilli or pepper – to taste (optional)",
+        "Salt – to taste",
+        "Water – as needed to make a soft dough",
+        "oil – 1 tsp (for cooking)",
+        "Dry Roasted White Sesame  10g",
+        "Preparation",
+        "In a bowl, mix ragi flour, roasted sesame, salt, cumin, coriander, and veggies.",
+        "Slowly add water and knead into a soft dough.",
+        "Divide into 2 equal parts.",
+        "Pat it with wet hands.",
+        "Heat a pan, apply oil, and cook each adai for 34 mins per side until well done.",
+        "Image:"
+      ],
+      "tags": [
+        "Veg"
+      ]
+    },
+    {
+      "id": "ragi_idli",
+      "name": "Ragi Idli",
+      "category": "Tiffin Items",
+      "subCategory": "Idli",
+      "dietType": "Veg",
+      "calories": 140,
+      "protein": 6,
+      "fat": 1,
+      "carbs": 28,
+      "fiber": 0,
+      "portion": "1 serving",
+      "mealSlots": [
+        "breakfast",
+        "dinner"
+      ],
+      "ingredients": [
+        "Ingredients",
+        "Ragi flour – 3 tbsp (≈25 g)",
+        "Urad dal – 1 tbsp (≈12 g)",
+        "Poha (flattened rice) – ½ tbsp (≈5 g)"
+      ],
+      "preparationSteps": [
+        "Salt – a pinch (add after fermentation)",
+        "Water – as required (around 40–50 ml for batter consistency)",
+        "Preparation",
+        "1. Soak",
+        "Soak urad dal + poha together for 3–4 hours.",
+        "2. Grind",
+        "Grind the soaked mixture into a smooth batter using a little water.",
+        "3. Mix",
+        "Add ragi flour to the urad batter.",
+        "Add enough water to make a smooth, mediumthick batter (idli consistency).",
+        "4. Ferment",
+        "Cover and keep in a warm place for 8–10 hours (overnight).",
+        "The batter should rise slightly and become light.",
+        "5. Steam",
+        "Add a pinch of salt, mix gently.",
+        "Pour into greased idli moulds.",
+        "Steam for 10–12 minutes until cooked and fluffy.",
+        "6. Serve",
+        "Serve warm with coconut chutney or curd (avoid spicy or sour dips).",
+        "Image:"
+      ],
+      "tags": [
+        "Veg",
+        "Low Calorie",
+        "Gut Friendly"
+      ]
+    },
+    {
+      "id": "steel_cut_oats_overnight_bowl",
+      "name": "Steel-Cut Oats Overnight Bowl",
+      "category": "Tiffin Items",
+      "subCategory": "Overnight oats",
+      "dietType": "Veg",
+      "calories": 255,
+      "protein": 8,
+      "fat": 10,
+      "carbs": 36,
+      "fiber": 7,
+      "portion": "1 bowl",
+      "mealSlots": [
+        "breakfast",
+        "dinner"
+      ],
+      "ingredients": [
+        "(1 bowl  255 kcal,  P  8g,  F  10g, C  36g, Fib  7g)",
+        "Ingredients",
+        "Steelcut oats – 20 g",
+        "Almonds – 3 nos"
+      ],
+      "preparationSteps": [
+        "Walnut – 1 no",
+        "Pumpkin seeds – 1 tsp",
+        "Sunflower seeds – 1 tsp",
+        "Dark chocolate – a small piece (optional)",
+        "Curd – 2–3 tbsp",
+        "Pomegranate – 100 g",
+        "Water – as required",
+        "Preparation",
+        "Add 20 g of steelcut oats to water and cook for 20–25 minutes or until soft.",
+        "While cooking, add the almonds, walnut, pumpkin seeds, sunflower seeds and dark chocolate (if desired).",
+        "Allow the cooked oats to cool completely and store them in the refrigerator in a covered container.",
+        "While eating, mix in 2–3 tbsp of curd and top with 100 g of fresh pomegranate."
+      ],
+      "tags": [
+        "Veg",
+        "High Fiber"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="diet2dine - A personalized diet and care plan for older adults and parents. A little care, every day.">
+  <meta name="theme-color" content="#09111E">
+  <meta name="google-signin-client_id" content="948573777227-lmpaleg2ldsgcsg9ienq6jpct75qb0m2.apps.googleusercontent.com">
+
+  <!-- Preconnect to Google Fonts and CDNs for high-speed download -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preload" href="favicon.png" as="image">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="diet2dine">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>diet2dine — A little care, every day.</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    /* Instant dark luxury background - eliminates white screen flash */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #09111E;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #d2d-preloader {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #111E36 0%, #080F1D 70%, #040710 100%);
+      z-index: 999999;
+      transition: opacity 0.4s ease-out;
+    }
+
+    .preloader-logo-wrap {
+      position: relative;
+      width: 104px;
+      height: 104px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .preloader-glow-ring {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      border-top-color: #DFBA63;
+      border-right-color: rgba(223, 186, 99, 0.4);
+      animation: spinRing 1.5s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+      box-shadow: 0 0 24px rgba(223, 186, 99, 0.25);
+    }
+
+    .preloader-pulse-circle {
+      position: absolute;
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      border: 1px solid rgba(223, 186, 99, 0.35);
+      animation: pulseGlow 2s ease-in-out infinite;
+    }
+
+    .preloader-logo {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      object-fit: cover;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 2;
+    }
+
+    .brand-title {
+      margin-top: 22px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #FFFFFF;
+      text-align: center;
+    }
+
+    .brand-title span {
+      color: #DFBA63;
+    }
+
+    .brand-tagline {
+      margin-top: 6px;
+      font-size: 13px;
+      color: #94A3B8;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      font-weight: 600;
+      opacity: 0.85;
+    }
+
+    .loader-bar-wrap {
+      margin-top: 24px;
+      width: 140px;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .loader-bar-active {
+      width: 50%;
+      height: 100%;
+      background: linear-gradient(90deg, #DFBA63, #FFF2C2, #DFBA63);
+      border-radius: 4px;
+      position: absolute;
+      animation: moveBar 1.4s ease-in-out infinite;
+    }
+
+    @keyframes spinRing {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1.0); opacity: 0.4; }
+      50% { transform: scale(1.08); opacity: 0.8; }
+    }
+
+    @keyframes moveBar {
+      0% { left: -50%; }
+      100% { left: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Instant Preloader Displayed < 50ms from URL request -->
+  <div id="d2d-preloader">
+    <div class="preloader-logo-wrap">
+      <div class="preloader-glow-ring"></div>
+      <div class="preloader-pulse-circle"></div>
+      <img src="favicon.png" alt="Diet2Dine Logo" class="preloader-logo" />
+    </div>
+    <div class="brand-title">diet<span>2</span>dine</div>
+    <div class="brand-tagline">A little care, every day.</div>
+    <div class="loader-bar-wrap">
+      <div class="loader-bar-active"></div>
+    </div>
+  </div>
+
+  <script>
+    // Smooth transition: fade out preloader once Flutter renders first frame
+    window.addEventListener('flutter-first-frame', function() {
+      var el = document.getElementById('d2d-preloader');
+      if (el) {
+        el.style.opacity = '0';
+        setTimeout(function() {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, 400);
+      }
+    });
+  </script>
+
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

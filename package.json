@@ -1,0 +1,12 @@
+{
+  "name": "diet2dine-workspace",
+  "version": "1.0.0",
+  "scripts": {
+    "bootstrap:admin": "node scripts/bootstrap_admin.js",
+    "seed": "node scripts/seed_emulator.js",
+    "emulators": "firebase emulators:start"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.0.0"
+  }
+}

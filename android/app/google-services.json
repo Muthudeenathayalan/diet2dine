@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "948573777227",
+    "project_id": "dietitian-67654",
+    "storage_bucket": "dietitian-67654.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:948573777227:android:5eb141f748e1ea0a050cce",
+        "android_client_info": {
+          "package_name": "com.diet2dine.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "948573777227-lmpaleg2ldsgcsg9ienq6jpct75qb0m2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC-Qb0jd7gaVJ-VKI70hIIZL9yDPxRs8ec"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "948573777227-lmpaleg2ldsgcsg9ienq6jpct75qb0m2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

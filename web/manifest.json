@@ -1,0 +1,35 @@
+{
+    "name": "diet2dine",
+    "short_name": "diet2dine",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#F7F3FF",
+    "theme_color": "#6E4792",
+    "description": "diet2dine - A personalized diet and care plan for older adults and parents. A little care, every day.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

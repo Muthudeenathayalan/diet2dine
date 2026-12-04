@@ -1,0 +1,244 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:nourish/features/auth/controllers/auth_controller.dart';
+import 'package:nourish/features/auth/models/user_model.dart';
+import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
+import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
+
+String get _todayDateString {
+  final now = DateTime.now();
+  return DateFormat('yyyy-MM-dd').format(now);
+}
+
+final _demoWeightLogs = [
+  WeightLog(
+    id: 'w_1',
+    userId: 'demo_martha_72',
+    weightKg: 68.2,
+    targetWeightKg: 65.0,
+    date: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+    timestamp: DateTime.now(),
+  ),
+  WeightLog(
+    id: 'w_2',
+    userId: 'demo_martha_72',
+    weightKg: 68.5,
+    targetWeightKg: 65.0,
+    date: DateFormat(
+      'yyyy-MM-dd',
+    ).format(DateTime.now().subtract(const Duration(days: 3))),
+    timestamp: DateTime.now().subtract(const Duration(days: 3)),
+  ),
+  WeightLog(
+    id: 'w_3',
+    userId: 'demo_martha_72',
+    weightKg: 69.1,
+    targetWeightKg: 65.0,
+    date: DateFormat(
+      'yyyy-MM-dd',
+    ).format(DateTime.now().subtract(const Duration(days: 7))),
+    timestamp: DateTime.now().subtract(const Duration(days: 7)),
+  ),
+];
+
+final _demoWaterLog = WaterLog(
+  id: 'water_today',
+  userId: 'demo_martha_72',
+  date: _todayDateString,
+  glasses: 5,
+  targetGlasses: 8,
+);
+
+final _demoStepLog = StepLog(
+  id: 'steps_today',
+  userId: 'demo_martha_72',
+  date: _todayDateString,
+  steps: 4320,
+  goalSteps: 6000,
+);
+
+final _demoSleepLog = SleepLog(
+  id: 'sleep_today',
+  userId: 'demo_martha_72',
+  date: _todayDateString,
+  hours: 7.5,
+  bedtime: '10:15 PM',
+  wakeTime: '06:00 AM',
+  quality: 'Good',
+);
+
+final _demoBglLogs = [
+  BglLog(
+    id: 'bgl_1',
+    userId: 'demo_martha_72',
+    levelMgDl: 104.0,
+    context: 'Fasting',
+    date: _todayDateString,
+    timestamp: DateTime.now().subtract(const Duration(hours: 5)),
+  ),
+  BglLog(
+    id: 'bgl_2',
+    userId: 'demo_martha_72',
+    levelMgDl: 126.0,
+    context: 'Post-Meal',
+    date: _todayDateString,
+    timestamp: DateTime.now().subtract(const Duration(hours: 3)),
+  ),
+];
+
+final _demoMedications = [
+  MedicationItem(
+    id: 'med_1',
+    userId: 'demo_martha_72',
+    name: 'Multivitamin & Zinc Vitality',
+    dosage: '1 Capsule',
+    timing: 'Morning',
+    isTakenToday: true,
+  ),
+  MedicationItem(
+    id: 'med_2',
+    userId: 'demo_martha_72',
+    name: 'Calcium & Vitamin D3 Care',
+    dosage: '1 Tablet',
+    timing: 'Afternoon',
+    isTakenToday: false,
+  ),
+];
+
+bool _isDemoSession(Ref ref, UserModel? user) {
+  if (user == null) return false;
+  return user.uid.startsWith('demo_');
+}
+
+// Weight Stream
+final weightLogsProvider = StreamProvider<List<WeightLog>>((ref) {
+  final user = ref.watch(currentUserModelProvider).value;
+  if (user == null) return Stream.value(const <WeightLog>[]);
+  final isDemo = _isDemoSession(ref, user);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamWeightLogs(user.uid)
+      .map((list) => list.isNotEmpty ? list : (isDemo ? _demoWeightLogs : const <WeightLog>[]))
+      .handleError((_) => isDemo ? _demoWeightLogs : const <WeightLog>[]);
+});
+
+// Water Stream
+final todayWaterProvider = StreamProvider<WaterLog?>((ref) {
+  final user = ref.watch(currentUserModelProvider).value;
+  if (user == null) return Stream.value(null);
+  final isDemo = _isDemoSession(ref, user);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamTodayWater(user.uid, _todayDateString)
+      .map((log) => log ?? (isDemo ? _demoWaterLog : null))
+      .handleError((_) => isDemo ? _demoWaterLog : null);
+});
+
+// Steps Stream
+final todayStepsProvider = StreamProvider<StepLog?>((ref) {
+  final user = ref.watch(currentUserModelProvider).value;
+  if (user == null) return Stream.value(null);
+  final isDemo = _isDemoSession(ref, user);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamTodaySteps(user.uid, _todayDateString)
+      .map((log) => log ?? (isDemo ? _demoStepLog : null))
+      .handleError((_) => isDemo ? _demoStepLog : null);
+});
+
+// Sleep Stream
+final todaySleepProvider = StreamProvider<SleepLog?>((ref) {
+  final user = ref.watch(currentUserModelProvider).value;
+  if (user == null) return Stream.value(null);
+  final isDemo = _isDemoSession(ref, user);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamTodaySleep(user.uid, _todayDateString)
+      .map((log) => log ?? (isDemo ? _demoSleepLog : null))
+      .handleError((_) => isDemo ? _demoSleepLog : null);
+});
+
+// BGL Stream
+final bglLogsProvider = StreamProvider<List<BglLog>>((ref) {
+  final user = ref.watch(currentUserModelProvider).value;
+  if (user == null) return Stream.value(const <BglLog>[]);
+  final isDemo = _isDemoSession(ref, user);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamBglLogs(user.uid)
+      .map((list) => list.isNotEmpty ? list : (isDemo ? _demoBglLogs : const <BglLog>[]))
+      .handleError((_) => isDemo ? _demoBglLogs : const <BglLog>[]);
+});
+
+// Medications Stream
+final medicationsProvider = StreamProvider<List<MedicationItem>>((ref) {
+  final user = ref.watch(currentUserModelProvider).value;
+  if (user == null) return Stream.value(const <MedicationItem>[]);
+  final isDemo = _isDemoSession(ref, user);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamMedications(user.uid)
+      .map((list) => list.isNotEmpty ? list : (isDemo ? _demoMedications : const <MedicationItem>[]))
+      .handleError((_) => isDemo ? _demoMedications : const <MedicationItem>[]);
+});
+
+// User Consultation Bookings Stream
+final userConsultationsProvider = StreamProvider<List<ConsultationBooking>>((
+  ref,
+) {
+  final user = ref.watch(currentUserModelProvider).value;
+  if (user == null) return const Stream.empty();
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamUserBookings(user.uid)
+      .handleError((_) => <ConsultationBooking>[]);
+});
+
+// Patient-Specific Stream Providers (For Clinical Admin & Real-Time Sync)
+final patientTodayWaterProvider =
+    StreamProvider.family<WaterLog?, String>((ref, userId) {
+      return ref
+          .watch(healthTrackerRepositoryProvider)
+          .streamTodayWater(userId, _todayDateString)
+          .handleError((_) => null);
+    });
+
+final patientTodayStepsProvider =
+    StreamProvider.family<StepLog?, String>((ref, userId) {
+      return ref
+          .watch(healthTrackerRepositoryProvider)
+          .streamTodaySteps(userId, _todayDateString)
+          .handleError((_) => null);
+    });
+
+final patientWeightLogsProvider =
+    StreamProvider.family<List<WeightLog>, String>((ref, userId) {
+      return ref
+          .watch(healthTrackerRepositoryProvider)
+          .streamWeightLogs(userId)
+          .handleError((_) => const <WeightLog>[]);
+    });
+
+final patientBglLogsProvider =
+    StreamProvider.family<List<BglLog>, String>((ref, userId) {
+      return ref
+          .watch(healthTrackerRepositoryProvider)
+          .streamBglLogs(userId)
+          .handleError((_) => const <BglLog>[]);
+    });
+
+final patientTodaySleepProvider =
+    StreamProvider.family<SleepLog?, String>((ref, userId) {
+      return ref
+          .watch(healthTrackerRepositoryProvider)
+          .streamTodaySleep(userId, _todayDateString)
+          .handleError((_) => null);
+    });
+
+final patientMedicationsProvider =
+    StreamProvider.family<List<MedicationItem>, String>((ref, userId) {
+      return ref
+          .watch(healthTrackerRepositoryProvider)
+          .streamMedications(userId)
+          .handleError((_) => const <MedicationItem>[]);
+    });
