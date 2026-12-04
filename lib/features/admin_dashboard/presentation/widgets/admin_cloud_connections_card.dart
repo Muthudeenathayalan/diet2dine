@@ -26,12 +26,12 @@ class _AdminCloudConnectionsCardState
     {
       'title': '1. Care Assignment & Security Binding',
       'icon': Icons.lock_person_rounded,
-      'color': Color(0xFF6B4E71),
+      'color': Color(0xFFA63E27),
       'firestorePath': '/careAssignments/{uid} & /users/{uid}',
       'summary':
-          'Each registered patient record in Firestore is strictly tagged with assignedAdminId: "7nmGZSA84VcidAIxmGCuWNh6wa53" (Dr. Ananya Sharma).',
+          'Each registered patient record is strictly linked to an authorized dietitian via server-verified careAssignments.',
       'details':
-          'When patients register via Email or Google OAuth, Firebase Auth generates a cryptographically unique UID. Our cloud care assignment pipeline registers this UID in Dr. Ananya Sharma\'s clinical practice, enforcing end-to-end patient privacy and HIPAA-aligned role-based access control.',
+          'When patients register via Email or Google OAuth, Firebase Auth assigns a unique UID and strict patient custom claims, enforcing tenant isolation across Firestore and Storage.',
     },
     {
       'title': '2. Circadian Routine & Meal Windows',

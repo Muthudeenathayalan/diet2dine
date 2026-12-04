@@ -1,5 +1,6 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/constants/app_constants.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 
@@ -7,9 +8,15 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository();
 });
 
-
 final authStateProvider = StreamProvider<User?>((ref) {
   return ref.watch(authRepositoryProvider).authStateChanges;
+});
+
+/// Authoritative custom-claims role extracted strictly from Firebase Auth ID token.
+final authTokenRoleProvider = FutureProvider<String>((ref) async {
+  final user = ref.watch(authStateProvider).value;
+  if (user == null) return AppConstants.roleUser;
+  return ref.watch(authRepositoryProvider).fetchAuthoritativeRole(user);
 });
 
 final currentUserModelProvider = StreamProvider<UserModel?>((ref) {
@@ -18,50 +25,60 @@ final currentUserModelProvider = StreamProvider<UserModel?>((ref) {
   if (user == null) {
     return Stream.value(null);
   }
-  final emailLower = user.email?.toLowerCase().trim() ?? '';
-  final isUserAdmin = emailLower.contains('admin') ||
-      emailLower.contains('dietitian') ||
-      emailLower.contains('ananya') ||
-      emailLower == 'sarah.patel@diet2dine.app' ||
-      emailLower == 'ananya.rao@diet2dine.app' ||
-      emailLower == 'ananya@diet2dine.app';
 
+  final claimRoleAsync = ref.watch(authTokenRoleProvider);
+  if (claimRoleAsync.isLoading) {
+    return const Stream.empty();
+  }
+  final claimRole = claimRoleAsync.value ?? AppConstants.roleUser;
+
+  final emailLower = user.email?.toLowerCase().trim() ?? '';
   String defaultDisplayName;
   if (user.displayName != null && user.displayName!.trim().isNotEmpty) {
     defaultDisplayName = user.displayName!.trim();
-  } else if (isUserAdmin) {
-    defaultDisplayName = 'Dr. Ananya Sharma (Lead Dietitian & Admin)';
   } else if (emailLower.isNotEmpty) {
     final prefix = emailLower.split('@').first;
     defaultDisplayName = prefix.isNotEmpty
         ? prefix[0].toUpperCase() + prefix.substring(1)
-        : 'Patient';
+        : 'Member';
   } else {
-    defaultDisplayName = 'Patient';
+    defaultDisplayName = 'Member';
   }
 
   final fallback = UserModel(
     uid: user.uid,
     email: user.email ?? '',
     displayName: defaultDisplayName,
-    role: isUserAdmin ? 'admin' : 'user',
-    hasActivePlan: true,
+    role: claimRole,
+    hasActivePlan: false,
   );
+
   return ref
       .watch(authRepositoryProvider)
       .userModelStream(user.uid)
       .map((u) {
         if (u == null) return fallback;
-        if (isUserAdmin && u.role != 'admin') {
-          return u.copyWith(role: 'admin');
-        }
-        return u;
+        // Authoritative role comes from Firebase Auth custom claims, not client Firestore tampering.
+        final effectiveRole = claimRole != AppConstants.roleUser
+            ? claimRole
+            : AppConstants.roleUser;
+        return u.copyWith(role: effectiveRole);
       })
-      .handleError((err) => fallback);
+      .handleError((_) => fallback);
 });
 
+/// Automatically scoped patient list:
+/// - Super Admins see all registered patients
+/// - Dietitians see only patients assigned to their UID
 final allPatientsProvider = StreamProvider<List<UserModel>>((ref) {
-  return ref.watch(authRepositoryProvider).getAllUsersStream();
+  final currentUser = ref.watch(currentUserModelProvider).value;
+  if (currentUser == null || !currentUser.isStaff) {
+    return Stream.value(const []);
+  }
+  return ref.watch(authRepositoryProvider).getPatientsStream(
+        isSuperAdmin: currentUser.isSuperAdmin,
+        staffUid: currentUser.uid,
+      );
 });
 
 final patientUserModelProvider =
@@ -84,6 +101,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
         email: email,
         password: password,
       );
+      ref.invalidate(authTokenRoleProvider);
       state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
@@ -103,30 +121,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
         state = const AsyncValue.data(null);
         return false;
       }
-      state = const AsyncValue.data(null);
-      return true;
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
-      return false;
-    }
-  }
-
-  Future<bool> fastSignIn({
-    String email = 'martha@diet2dine.app',
-    String password = 'MarthaPassword123!',
-    String displayName = 'Martha Jenkins',
-    String role = 'user',
-    int? age = 72,
-  }) async {
-    state = const AsyncValue.loading();
-    try {
-      await _repository.fastSignIn(
-        email: email,
-        password: password,
-        displayName: displayName,
-        role: role,
-        age: age,
-      );
+      ref.invalidate(authTokenRoleProvider);
       state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
@@ -149,11 +144,20 @@ class AuthController extends Notifier<AsyncValue<void>> {
         displayName: displayName,
         age: age,
       );
+      ref.invalidate(authTokenRoleProvider);
       state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
       state = AsyncValue.error(e, st);
       return false;
+    }
+  }
+
+  Future<void> refreshSessionClaims() async {
+    final user = _repository.currentUser;
+    if (user != null) {
+      await _repository.fetchAuthoritativeRole(user, forceRefresh: true);
+      ref.invalidate(authTokenRoleProvider);
     }
   }
 
@@ -171,6 +175,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
     state = const AsyncValue.loading();
     try {
       await _repository.signOut();
+      ref.invalidate(authTokenRoleProvider);
       state = const AsyncValue.data(null);
     } catch (e, st) {
       state = AsyncValue.error(e, st);

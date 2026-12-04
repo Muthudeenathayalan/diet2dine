@@ -1,23 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../diet_plans/data/clinical_recipes_data.dart';
 import '../../../diet_plans/models/clinical_recipe_model.dart';
+import '../../../diet_plans/repositories/recipe_repository.dart';
 import '../../../diet_plans/presentation/widgets/clinical_recipe_details_sheet.dart';
 import '../../../diet_plans/presentation/widgets/no_fire_booklets_sheet.dart';
 
-class RecipesScreen extends StatefulWidget {
+class RecipesScreen extends ConsumerStatefulWidget {
   const RecipesScreen({super.key});
 
   @override
-  State<RecipesScreen> createState() => _RecipesScreenState();
+  ConsumerState<RecipesScreen> createState() => _RecipesScreenState();
 }
 
-class _RecipesScreenState extends State<RecipesScreen> {
+class _RecipesScreenState extends ConsumerState<RecipesScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedCategory = 'All';
   String _dietFilter = 'All'; // 'All', 'Veg', 'High Protein'
-  List<ClinicalRecipeModel> _displayedRecipes = [];
 
   final List<String> _categories = [
     'All',
@@ -27,13 +28,15 @@ class _RecipesScreenState extends State<RecipesScreen> {
     'Snacks & Savouries',
     'Rice & Pasta',
     'Salads',
+    'Custom Clinical Formulations',
   ];
 
   @override
   void initState() {
     super.initState();
-    _displayedRecipes = ClinicalRecipesData.recipes;
-    _searchController.addListener(_applyFilter);
+    _searchController.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -42,66 +45,75 @@ class _RecipesScreenState extends State<RecipesScreen> {
     super.dispose();
   }
 
-  void _applyFilter() {
+  List<ClinicalRecipeModel> _filterRecipes(List<ClinicalRecipeModel> source) {
     final query = _searchController.text.trim().toLowerCase();
-    setState(() {
-      _displayedRecipes = ClinicalRecipesData.recipes.where((r) {
-        if (query.isNotEmpty) {
-          final matchesName = r.name.toLowerCase().contains(query);
-          final matchesCat = r.category.toLowerCase().contains(query);
-          final matchesSub = r.subCategory.toLowerCase().contains(query);
-          final matchesTag = r.tags.any((t) => t.toLowerCase().contains(query));
-          final matchesIng =
-              r.ingredients.any((i) => i.toLowerCase().contains(query));
-          if (!matchesName &&
-              !matchesCat &&
-              !matchesSub &&
-              !matchesTag &&
-              !matchesIng) {
-            return false;
-          }
+    return source.where((r) {
+      if (query.isNotEmpty) {
+        final matchesName = r.name.toLowerCase().contains(query);
+        final matchesCat = r.category.toLowerCase().contains(query);
+        final matchesSub = r.subCategory.toLowerCase().contains(query);
+        final matchesTag = r.tags.any((t) => t.toLowerCase().contains(query));
+        final matchesIng =
+            r.ingredients.any((i) => i.toLowerCase().contains(query));
+        if (!matchesName &&
+            !matchesCat &&
+            !matchesSub &&
+            !matchesTag &&
+            !matchesIng) {
+          return false;
         }
+      }
 
-        if (_selectedCategory != 'All') {
-          final cat = r.category.toLowerCase();
-          final sub = r.subCategory.toLowerCase();
-          if (_selectedCategory == 'Chutneys & Sides' && !cat.contains('side')) {
-            return false;
-          }
-          if (_selectedCategory == 'Tiffin Items' && !cat.contains('tiffin')) {
-            return false;
-          }
-          if (_selectedCategory == 'Infused & Smoothies' &&
-              !cat.contains('infused') &&
-              !cat.contains('detox')) {
-            return false;
-          }
-          if (_selectedCategory == 'Snacks & Savouries' &&
-              !cat.contains('snack')) {
-            return false;
-          }
-          if (_selectedCategory == 'Rice & Pasta' &&
-              !cat.contains('rice') &&
-              !cat.contains('pasta')) {
-            return false;
-          }
-          if (_selectedCategory == 'Salads' &&
-              !cat.contains('salad') &&
-              !sub.contains('salad')) {
-            return false;
-          }
+      if (_selectedCategory != 'All') {
+        final cat = r.category.toLowerCase();
+        final sub = r.subCategory.toLowerCase();
+        if (_selectedCategory == 'Chutneys & Sides' && !cat.contains('side')) {
+          return false;
         }
+        if (_selectedCategory == 'Tiffin Items' && !cat.contains('tiffin')) {
+          return false;
+        }
+        if (_selectedCategory == 'Infused & Smoothies' &&
+            !cat.contains('infused') &&
+            !cat.contains('detox')) {
+          return false;
+        }
+        if (_selectedCategory == 'Snacks & Savouries' &&
+            !cat.contains('snack')) {
+          return false;
+        }
+        if (_selectedCategory == 'Rice & Pasta' &&
+            !cat.contains('rice') &&
+            !cat.contains('pasta')) {
+          return false;
+        }
+        if (_selectedCategory == 'Salads' &&
+            !cat.contains('salad') &&
+            !sub.contains('salad')) {
+          return false;
+        }
+        if (_selectedCategory == 'Custom Clinical Formulations' &&
+            !cat.contains('custom')) {
+          return false;
+        }
+      }
 
-        if (_dietFilter == 'Veg' && r.dietType != 'Veg') return false;
-        if (_dietFilter == 'High Protein' && r.protein < 10) return false;
+      if (_dietFilter == 'Veg' && r.dietType != 'Veg') return false;
+      if (_dietFilter == 'High Protein' && r.protein < 10) return false;
 
-        return true;
-      }).toList();
-    });
+      return true;
+    }).toList();
+  }
+
+  void _applyFilter() {
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    final sourceRecipes =
+        ref.watch(clinicalRecipesProvider).value ?? ClinicalRecipesData.recipes;
+    final displayedRecipes = _filterRecipes(sourceRecipes);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
     final textColor = isDark ? AppColors.textDark : AppColors.textLight;
@@ -221,7 +233,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     _buildDietFilter('High Protein', Colors.amber[800]!),
                     const Spacer(),
                     Text(
-                      '${_displayedRecipes.length} recipes',
+                      '${displayedRecipes.length} recipes',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -236,7 +248,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
 
               // Recipes list
               Expanded(
-                child: _displayedRecipes.isEmpty
+                child: displayedRecipes.isEmpty
                     ? Center(
                         child: Text(
                           'No recipes found matching your filter.',
@@ -246,10 +258,10 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
                         physics: const BouncingScrollPhysics(),
-                        itemCount: _displayedRecipes.length,
+                        itemCount: displayedRecipes.length,
                         separatorBuilder: (_, index) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
-                          final recipe = _displayedRecipes[index];
+                          final recipe = displayedRecipes[index];
                           return _buildRecipeListItem(
                             context: context,
                             recipe: recipe,

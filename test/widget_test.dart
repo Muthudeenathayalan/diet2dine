@@ -17,64 +17,30 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = true;
   });
 
-  group('diet2dine Focus Plate Approved Brand Palette Tokens', () {
-    test('Light tokens conform strictly to Focus Plate specifications', () {
-      expect(
-        AppColors.backgroundLight,
-        const Color(0xFFF7F3FF),
-      ); // Pale lavender
-      expect(AppColors.surfaceLight, const Color(0xFFFFFDFF)); // Soft white
-      expect(AppColors.textLight, const Color(0xFF382E4B)); // Text
-      expect(
-        AppColors.secondaryTextLight,
-        const Color(0xFF70617F),
-      ); // Secondary text
-      expect(AppColors.borderLight, const Color(0xFFE3D8EF)); // Border
-      expect(
-        AppColors.selectedSurfaceLight,
-        const Color(0xFFEADDF7),
-      ); // Selected surface
-      expect(AppColors.primaryLight, const Color(0xFF6E4792)); // Primary purple
-      expect(AppColors.onPrimaryLight, const Color(0xFFFFFAFF)); // On-primary
-      expect(
-        AppColors.decorativeTintLight,
-        const Color(0xFFCAB0E2),
-      ); // Decorative tint
+  group('diet2dine Brand Palette Tokens', () {
+    test('Light tokens conform strictly to Diet2Dine Warm Cream & Terracotta specs', () {
+      expect(AppColors.backgroundLight, const Color(0xFFFFF8F1)); // Warm cream
+      expect(AppColors.surfaceLight, const Color(0xFFFFFDFA)); // Card surface
+      expect(AppColors.selectedSurfaceLight, const Color(0xFFFAE8DC)); // Peach
+      expect(AppColors.primaryLight, const Color(0xFFA63E27)); // Terracotta
+      expect(AppColors.textLight, const Color(0xFF3C2E27)); // Main text
+      expect(AppColors.secondaryTextLight, const Color(0xFF6E5B50)); // Secondary text
+      expect(AppColors.borderLight, const Color(0xFFE8D9CD)); // Border
+      expect(AppColors.onPrimaryLight, const Color(0xFFFFFDFA));
 
-      // Invariant: Never use green backgrounds or green as primary action
-      expect(AppColors.backgroundLight != Colors.green, true);
-      expect(AppColors.primaryLight != Colors.green, true);
-    });
-
-    test('Dark tokens conform strictly to Focus Plate specifications', () {
-      expect(
-        AppColors.backgroundDark,
-        const Color(0xFF252031),
-      ); // Dark background
-      expect(AppColors.surfaceDark, const Color(0xFF342C41)); // Dark surface
-      expect(AppColors.textDark, const Color(0xFFF7EDFF)); // Dark text
-      expect(
-        AppColors.secondaryTextDark,
-        const Color(0xFFCCB8DC),
-      ); // Dark secondary text
-      expect(AppColors.borderDark, const Color(0xFF5C4C6E)); // Dark border
-      expect(
-        AppColors.selectedSurfaceDark,
-        const Color(0xFF4C3963),
-      ); // Dark selected surface
-      expect(AppColors.primaryDark, const Color(0xFFE3C2FF)); // Dark primary
-      expect(
-        AppColors.onPrimaryDark,
-        const Color(0xFF3D205A),
-      ); // Dark on-primary
+      // Dark tokens are removed and aliased to light palette
+      expect(AppColors.backgroundDark, AppColors.backgroundLight);
+      expect(AppColors.surfaceDark, AppColors.surfaceLight);
+      expect(AppColors.primaryDark, AppColors.primaryLight);
     });
 
     test(
-      'Theme provides accessible font scaling multiplier without clamping',
+      'Theme provides light-only mode and accessible font scaling without clamping',
       () {
         final defaultTheme = AppTheme.lightTheme(fontScale: 1.0);
         final largerTheme = AppTheme.lightTheme(fontScale: 1.25);
 
+        expect(defaultTheme.brightness, Brightness.light);
         expect(defaultTheme.scaffoldBackgroundColor, AppColors.backgroundLight);
         expect(largerTheme.scaffoldBackgroundColor, AppColors.backgroundLight);
       },

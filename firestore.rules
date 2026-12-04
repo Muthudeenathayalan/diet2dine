@@ -1,33 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
     // Deny all by default
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Helper functions
+    // =========================================================================
+    // Role & Assignment Helpers (Trusted Custom Claims Only)
+    // Never trust email substrings, display names, or self-reported role fields.
+    // =========================================================================
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    function isAdmin() {
+    function isSuperAdmin() {
       return isAuthenticated() && (
+        request.auth.token.get('super_admin', false) == true ||
+        request.auth.token.get('role', '') == 'super_admin' ||
         request.auth.token.get('admin', false) == true ||
-        request.auth.token.get('role', '') == 'admin' ||
-        request.auth.token.get('email', '') in [
-          'admin@diet2dine.app',
-          'dietitian@diet2dine.app',
-          'disadeena7@gmail.com', 
-          'disadeena77@gmail.com', 
-          'muthudeenathayalan369@gmail.com', 
-          'ananya@diet2dine.app', 
-          'sarah.patel@diet2dine.app'
-        ] ||
-        (request.auth.token.get('email_verified', false) == true &&
-         request.auth.token.get('email', '').matches('.*@(diet2dine\\.app|nourish\\.care)$'))
+        request.auth.token.get('role', '') == 'admin'
       );
+    }
+
+    function isDietitian() {
+      return isAuthenticated() && (
+        request.auth.token.get('dietitian', false) == true ||
+        request.auth.token.get('role', '') == 'dietitian'
+      );
+    }
+
+    function isStaff() {
+      return isSuperAdmin() || isDietitian();
     }
 
     function isOwner(userId) {
@@ -35,121 +40,153 @@ service cloud.firestore {
     }
 
     function isAssignedDietitian(userId) {
-      return isAdmin() && (
-        !exists(/databases/$(database)/documents/careAssignments/$(userId)) ||
-        get(/databases/$(database)/documents/careAssignments/$(userId)).data.dietitianId == request.auth.uid ||
-        (exists(/databases/$(database)/documents/users/$(userId)) &&
-         get(/databases/$(database)/documents/users/$(userId)).data.get('assignedAdminId', '') == request.auth.uid)
+      return isSuperAdmin() || (
+        isDietitian() && (
+          (exists(/databases/$(database)/documents/careAssignments/$(userId)) &&
+           get(/databases/$(database)/documents/careAssignments/$(userId)).data.dietitianId == request.auth.uid) ||
+          (exists(/databases/$(database)/documents/users/$(userId)) &&
+           get(/databases/$(database)/documents/users/$(userId)).data.get('assignedAdminId', '') == request.auth.uid)
+        )
       );
     }
 
     // =========================================================================
-    // 1. Users Hierarchy (Profiles, Clinical Intakes, Notifications)
+    // 1. Users Hierarchy (Profiles, Intakes, Logs, Notes, Notifications)
     // =========================================================================
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      
-      // User can create their initial record (role must default to 'user') or Admin can provision
+      allow read: if isOwner(userId) || isAssignedDietitian(userId);
+
+      // Patient creates own profile (strictly role: 'user', no assignedAdminId) or Super Admin provisions
       allow create: if (isOwner(userId) &&
         (!request.resource.data.keys().hasAny(['role', 'assignedAdminId']) ||
           request.resource.data.role == 'user')) ||
-        isAdmin();
-          
-      // User can update preferences and clinical intake, but cannot self-promote to admin
-      allow update: if (isOwner(userId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'assignedAdminId'])) ||
-        isAdmin();
+        isSuperAdmin();
 
-      // Clinical Intake Subcollection
+      // Patient updates own non-privileged fields; Assigned Dietitian updates clinical/plan pointers;
+      // Super Admin can update any profile/assignment field.
+      allow update: if (isOwner(userId) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'assignedAdminId'])) ||
+        (isAssignedDietitian(userId) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'assignedAdminId'])) ||
+        isSuperAdmin();
+
+      allow delete: if isSuperAdmin();
+
       match /clinical_intake/{docId} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow create, update: if isOwner(userId) || isAdmin();
+        allow read, create, update: if isOwner(userId) || isAssignedDietitian(userId);
+        allow delete: if isSuperAdmin();
       }
 
-      // Meal logs subcollection
       match /meal_logs/{logId} {
         allow read: if isOwner(userId) || isAssignedDietitian(userId);
         allow create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
-      // Daily aggregated logs subcollection
       match /daily_logs/{dateId} {
-        allow read: if isOwner(userId) || isAssignedDietitian(userId);
-        allow create, update: if isOwner(userId) || isAssignedDietitian(userId);
+        allow read, create, update: if isOwner(userId) || isAssignedDietitian(userId);
+        allow delete: if isSuperAdmin();
       }
 
-      // Streak stats subcollection
       match /streak_stats/{statId} {
         allow read: if isOwner(userId) || isAssignedDietitian(userId);
-        allow write: if isOwner(userId) || isAdmin();
+        allow write: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
-      // Hydration subcollection
       match /water_logs/{logId} {
-        allow read: if isOwner(userId) || isAssignedDietitian(userId);
-        allow create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
+        allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
-      // Steps subcollection
       match /step_logs/{logId} {
-        allow read: if isOwner(userId) || isAssignedDietitian(userId);
-        allow create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
+        allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
-      // Weight subcollection
       match /weight_logs/{logId} {
-        allow read: if isOwner(userId) || isAssignedDietitian(userId);
-        allow create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
+        allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
-      // Audit logs subcollection (Append-only immutable audit trail)
+      match /sleep_logs/{logId} {
+        allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
+      }
+
+      match /bgl_logs/{logId} {
+        allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
+      }
+
+      match /vitals_logs/{logId} {
+        allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
+      }
+
       match /audit_logs/{logId} {
-        allow read: if isOwner(userId) || isAssignedDietitian(userId);
-        allow create: if isOwner(userId) || isAssignedDietitian(userId);
+        allow read, create: if isOwner(userId) || isAssignedDietitian(userId);
         allow update, delete: if false; // Immutable once logged
       }
 
-      // Notifications
       match /notifications/{notifId} {
-        allow read: if isOwner(userId);
-        allow write: if isAdmin() || isOwner(userId);
+        allow read: if isOwner(userId) || isAssignedDietitian(userId);
+        allow create, update: if isOwner(userId) || isAssignedDietitian(userId);
+        allow delete: if isOwner(userId) || isSuperAdmin();
       }
 
-      // Admin clinical private notes
       match /admin_notes/{noteId} {
-        allow read, write: if isAdmin();
+        // Confidential clinical notes: patients cannot read or alter
+        allow read, write: if isAssignedDietitian(userId);
       }
     }
 
     // =========================================================================
-    // 2. Published & Draft Diet Plans
+    // 2. Dietitian Directory & Assignments
+    // =========================================================================
+    match /dietitians/{dietitianId} {
+      allow read: if isAuthenticated();
+      allow create, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin() || (
+        isOwner(dietitianId) && isDietitian() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'uid', 'assignedPatientCount'])
+      );
+    }
+
+    match /careAssignments/{userId} {
+      allow read: if isOwner(userId) || isAssignedDietitian(userId);
+      allow write: if isSuperAdmin();
+    }
+
+    // =========================================================================
+    // 3. Published & Draft Diet Plans (Patient-Scoped + Dietitian Assignment)
     // =========================================================================
     match /diet_plans/{planId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isAdmin();
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        isAssignedDietitian(resource.data.userId)
+      );
+      allow create: if isStaff() && isAssignedDietitian(request.resource.data.userId);
+      allow update, delete: if isStaff() && isAssignedDietitian(resource.data.userId);
     }
 
     // =========================================================================
-    // 3. Daily Aggregated Logs (Spark Free Tier High Performance)
+    // 4. Daily Aggregated Logs & Meal Swaps
     // =========================================================================
     match /daily_logs/{logId} {
       allow read: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
-      allow create, update: if isAuthenticated() && (
-        request.resource.data.userId == request.auth.uid || isAdmin()
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        isAssignedDietitian(resource.data.userId)
       );
     }
 
-    // =========================================================================
-    // 4. Meal Swaps (Clinical Alternatives Audit)
-    // =========================================================================
     match /meal_swaps/{swapId} {
       allow read: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
-      allow create, update, delete: if isAuthenticated() && (
-        request.resource.data.userId == request.auth.uid || isAdmin()
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
 
@@ -158,92 +195,155 @@ service cloud.firestore {
     // =========================================================================
     match /consultation_bookings/{bookingId} {
       allow read: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
       allow create: if isAuthenticated() && (
-        request.resource.data.userId == request.auth.uid || isAdmin()
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
       allow update: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
-    }
-
-    match /consultations/{consId} {
-      allow read: if isAuthenticated() && (
-        resource.data.patientId == request.auth.uid || isAdmin()
-      );
-      allow write: if isAuthenticated();
+      allow delete: if isSuperAdmin();
     }
 
     // =========================================================================
-    // 6. Help Requests & Intake Review Workflow
+    // 6. Help Requests & Intake Review Communication
     // =========================================================================
     match /help_requests/{requestId} {
       allow read: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
-      allow create: if isAuthenticated();
-      allow update, delete: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        isAssignedDietitian(resource.data.userId)
+      );
+      allow delete: if isSuperAdmin();
     }
 
     // =========================================================================
-    // 7. Health Trackers (Water, Weight, Medications, Sleep, Steps, BGL)
+    // 7. Health Trackers, Workout Logs, Medical Reports & Billing Invoices
     // =========================================================================
     match /water_logs/{logId} {
       allow read: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
-      allow write: if isAuthenticated() && (
-        request.resource.data.userId == request.auth.uid || isAdmin()
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
 
     match /weight_logs/{logId} {
       allow read: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
-      allow write: if isAuthenticated() && (
-        request.resource.data.userId == request.auth.uid || isAdmin()
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-    }
-
-    match /medications/{medId} {
-      allow read: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
-      );
-      allow write: if isAuthenticated() && (
-        request.resource.data.userId == request.auth.uid || isAdmin()
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
 
     match /step_logs/{logId} {
       allow read: if isAuthenticated() && (
-        resource.data.userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
-      allow write: if isAuthenticated() && (
-        request.resource.data.userId == request.auth.uid || isAdmin()
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
 
-    match /health_trackers/{trackerId} {
-      allow read, write: if isAuthenticated();
+    match /sleep_logs/{logId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+    }
+
+    match /bgl_logs/{logId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+    }
+
+    match /medications/{medId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+    }
+
+    match /workout_logs/{logId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+    }
+
+    match /vitals_logs/{logId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+    }
+
+    match /medical_reports/{reportId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+    }
+
+    match /invoices/{invoiceId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+      allow write: if isSuperAdmin();
     }
 
     // =========================================================================
-    // 8. Care Assignments & Patient Triage
+    // 8. Patient Care Mirror (Circadian Schedule, Intakes, Plan Days, Care Thread)
     // =========================================================================
-    match /careAssignments/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow write: if isAdmin();
-    }
-
-    match /intakeTemplates/{templateId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
-    }
-
     match /patients/{userId} {
       allow read, write: if isOwner(userId) || isAssignedDietitian(userId);
 
@@ -253,42 +353,55 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 9. Master Recipes & Food Knowledgebase (Public Read, Admin Write)
+    // 9. Clinical Knowledgebase, Questionnaires & Submissions
     // =========================================================================
+    match /intakeTemplates/{templateId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     match /master_recipes/{recipeId} {
       allow read: if isAuthenticated();
-      allow write: if isAdmin();
+      allow write: if isStaff();
     }
 
     match /foods/{foodId} {
       allow read: if isAuthenticated();
-      allow write: if isAdmin();
+      allow write: if isStaff();
     }
 
     match /questionnaires/{qId} {
       allow read: if isAuthenticated();
-      allow write: if isAdmin();
+      allow write: if isStaff();
+    }
+
+    match /questionnaire_assignments/{assignId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
+      allow create, update: if isStaff() && isAssignedDietitian(request.resource.data.userId);
+      allow delete: if isSuperAdmin();
     }
 
     match /questionnaire_submissions/{subId} {
-      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
-      allow update: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
-      allow delete: if isAdmin();
-    }
-
-    match /vitals_logs/{logId} {
-      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
-      allow write: if isAuthenticated() && (request.resource.data.userId == request.auth.uid || isAdmin());
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        isAssignedDietitian(resource.data.userId)
+      );
+      allow delete: if isSuperAdmin();
     }
 
     // =========================================================================
-    // 10. Audit Logs
+    // 10. Platform Audit Logs (Append-only)
     // =========================================================================
     match /audit_logs/{logId} {
-      allow read: if isAdmin();
-      allow create: if isAdmin();
-      allow update, delete: if false; // Append-only immutable audit trail
+      allow read: if isSuperAdmin();
+      allow create: if isStaff();
+      allow update, delete: if false;
     }
   }
 }

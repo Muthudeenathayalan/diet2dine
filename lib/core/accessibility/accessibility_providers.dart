@@ -5,9 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 // Keys for persistence
 const String _keyLargerText = 'pref_larger_text';
 const String _keyMotionEnabled = 'pref_motion_enabled';
-const String _keyThemeMode = 'pref_theme_mode';
 
-enum AppThemeMode { system, light, dark }
+enum AppThemeMode { light }
 
 class AccessibilityPreferences {
   final bool largerText;
@@ -17,7 +16,7 @@ class AccessibilityPreferences {
   const AccessibilityPreferences({
     this.largerText = false,
     this.motionEnabled = true,
-    this.themeMode = AppThemeMode.system,
+    this.themeMode = AppThemeMode.light,
   });
 
   AccessibilityPreferences copyWith({
@@ -28,23 +27,14 @@ class AccessibilityPreferences {
     return AccessibilityPreferences(
       largerText: largerText ?? this.largerText,
       motionEnabled: motionEnabled ?? this.motionEnabled,
-      themeMode: themeMode ?? this.themeMode,
+      themeMode: AppThemeMode.light,
     );
   }
 
   /// Scale factor based on user preference: 1.0 (default 18px body) or 1.25 (larger text)
   double get fontScaleMultiplier => largerText ? 1.25 : 1.0;
 
-  ThemeMode get flutterThemeMode {
-    switch (themeMode) {
-      case AppThemeMode.light:
-        return ThemeMode.light;
-      case AppThemeMode.dark:
-        return ThemeMode.dark;
-      case AppThemeMode.system:
-        return ThemeMode.system;
-    }
-  }
+  ThemeMode get flutterThemeMode => ThemeMode.light;
 }
 
 class AccessibilityNotifier extends Notifier<AccessibilityPreferences> {
@@ -53,15 +43,11 @@ class AccessibilityNotifier extends Notifier<AccessibilityPreferences> {
   @override
   AccessibilityPreferences build() {
     final prefs = ref.watch(sharedPreferencesProvider);
-    final themeStr = prefs?.getString(_keyThemeMode);
-    AppThemeMode mode = AppThemeMode.system;
-    if (themeStr == 'light') mode = AppThemeMode.light;
-    if (themeStr == 'dark') mode = AppThemeMode.dark;
 
     return AccessibilityPreferences(
       largerText: prefs?.getBool(_keyLargerText) ?? false,
       motionEnabled: prefs?.getBool(_keyMotionEnabled) ?? true,
-      themeMode: mode,
+      themeMode: AppThemeMode.light,
     );
   }
 
@@ -85,14 +71,6 @@ class AccessibilityNotifier extends Notifier<AccessibilityPreferences> {
   Future<void> setMotion(bool value) async {
     state = state.copyWith(motionEnabled: value);
     await _prefs?.setBool(_keyMotionEnabled, value);
-  }
-
-  Future<void> setThemeMode(AppThemeMode mode) async {
-    state = state.copyWith(themeMode: mode);
-    String str = 'system';
-    if (mode == AppThemeMode.light) str = 'light';
-    if (mode == AppThemeMode.dark) str = 'dark';
-    await _prefs?.setString(_keyThemeMode, str);
   }
 }
 

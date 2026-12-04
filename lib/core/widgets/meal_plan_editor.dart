@@ -3,8 +3,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
 class PlanSlotDraft {
-  final String slotId; // 'breakfast', 'lunch', 'dinner'
-  final String label; // 'Breakfast', 'Lunch', 'Dinner'
+  final String slotId; // 'breakfast', 'lunch', 'evening_snack', 'dinner'
+  final String label; // 'Breakfast', 'Lunch', 'Snack', 'Dinner'
   String foodId;
   String name;
   String portion;
@@ -12,6 +12,10 @@ class PlanSlotDraft {
   String dietitianNote;
   String? imageUrl;
   String? videoUrl;
+  int? calories;
+  double? proteinGrams;
+  double? carbsGrams;
+  double? fatsGrams;
   bool isCompletedAndProtected;
 
   PlanSlotDraft({
@@ -24,6 +28,10 @@ class PlanSlotDraft {
     required this.dietitianNote,
     this.imageUrl,
     this.videoUrl,
+    this.calories,
+    this.proteinGrams,
+    this.carbsGrams,
+    this.fatsGrams,
     this.isCompletedAndProtected = false,
   });
 
@@ -38,6 +46,10 @@ class PlanSlotDraft {
       'dietitianNote': dietitianNote,
       if (imageUrl != null) 'imageUrl': imageUrl,
       if (videoUrl != null) 'videoUrl': videoUrl,
+      if (calories != null) 'calories': calories,
+      if (proteinGrams != null) 'proteinGrams': proteinGrams,
+      if (carbsGrams != null) 'carbsGrams': carbsGrams,
+      if (fatsGrams != null) 'fatsGrams': fatsGrams,
     };
   }
 }
@@ -124,6 +136,19 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   void initState() {
     super.initState();
     _slots = widget.slots;
+  }
+
+  @override
+  void didUpdateWidget(covariant MealPlanEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.slots != widget.slots ||
+        oldWidget.patientName != widget.patientName ||
+        oldWidget.dateString != widget.dateString) {
+      _slots = widget.slots;
+      if (_activeSlotIndex >= _slots.length) {
+        _activeSlotIndex = 0;
+      }
+    }
   }
 
   void _applyLibraryFood(int slotIndex, StandardFoodItem food) {
@@ -462,6 +487,83 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                     hintText:
                         'e.g. Gentle on digestion, rich in fiber and warm digestive spices.',
                   ),
+                ),
+                const SizedBox(height: 16),
+
+                // Food Image URL
+                Text(
+                  'Food Photograph URL (Optional)',
+                  style: AppTypography.title(fontSize: 15, color: textColor),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: ValueKey('img_${activeSlot.slotId}'),
+                  initialValue: activeSlot.imageUrl ?? '',
+                  enabled: !activeSlot.isCompletedAndProtected,
+                  onChanged: (val) =>
+                      activeSlot.imageUrl = val.trim().isEmpty ? null : val.trim(),
+                  decoration: const InputDecoration(
+                    hintText: 'assets/images/idli.jpg or https://...',
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Optional Nutrition Targets
+                Text(
+                  'Nutrition Breakdown (Optional)',
+                  style: AppTypography.title(fontSize: 15, color: textColor),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('cal_${activeSlot.slotId}'),
+                        initialValue: activeSlot.calories?.toString() ?? '',
+                        enabled: !activeSlot.isCompletedAndProtected,
+                        keyboardType: TextInputType.number,
+                        onChanged: (val) =>
+                            activeSlot.calories = int.tryParse(val.trim()),
+                        decoration: const InputDecoration(labelText: 'kcal'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('pro_${activeSlot.slotId}'),
+                        initialValue: activeSlot.proteinGrams?.toString() ?? '',
+                        enabled: !activeSlot.isCompletedAndProtected,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (val) =>
+                            activeSlot.proteinGrams = double.tryParse(val.trim()),
+                        decoration: const InputDecoration(labelText: 'Protein (g)'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('carb_${activeSlot.slotId}'),
+                        initialValue: activeSlot.carbsGrams?.toString() ?? '',
+                        enabled: !activeSlot.isCompletedAndProtected,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (val) =>
+                            activeSlot.carbsGrams = double.tryParse(val.trim()),
+                        decoration: const InputDecoration(labelText: 'Carbs (g)'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('fat_${activeSlot.slotId}'),
+                        initialValue: activeSlot.fatsGrams?.toString() ?? '',
+                        enabled: !activeSlot.isCompletedAndProtected,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (val) =>
+                            activeSlot.fatsGrams = double.tryParse(val.trim()),
+                        decoration: const InputDecoration(labelText: 'Fat (g)'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

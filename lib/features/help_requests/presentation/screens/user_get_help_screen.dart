@@ -474,14 +474,29 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                                               size: 18,
                                             ),
                                             const SizedBox(width: 8),
-                                            Text(
-                                              'Dr. Ananya Sharma, RD',
-                                              style: AppTypography.title(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                                color: primaryColor,
+                                            Expanded(
+                                              child: Text(
+                                                user.assignedAdminName ??
+                                                    'Assigned Dietitian',
+                                                style: AppTypography.title(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: primaryColor,
+                                                ),
                                               ),
                                             ),
+                                            if (req.unreadByPatient)
+                                              TextButton(
+                                                onPressed: () => ref
+                                                    .read(
+                                                      helpRequestRepositoryProvider,
+                                                    )
+                                                    .markReadByPatient(req.id),
+                                                child: const Text(
+                                                  'Mark Read',
+                                                  style: TextStyle(fontSize: 12),
+                                                ),
+                                              ),
                                           ],
                                         ),
                                         const SizedBox(height: 6),

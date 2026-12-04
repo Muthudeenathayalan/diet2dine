@@ -9,44 +9,84 @@ import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/auth/models/user_model.dart';
 import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dart';
 import 'package:nourish/features/diet_plans/presentation/widgets/admin_document_upload_sheet.dart';
+import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
 import 'package:nourish/features/help_requests/controllers/help_request_controller.dart';
+import 'package:nourish/features/help_requests/models/help_request_model.dart';
 import 'package:nourish/features/questionnaires/controllers/questionnaire_controller.dart';
+import '../../models/dietitian_model.dart';
+import '../../repositories/admin_portal_repository.dart';
 import '../widgets/admin_command_search_modal.dart';
 import '../widgets/admin_patient_quick_drawer.dart';
 
-/// Clean, intuitive clinical practice dashboard for dietitians and admins.
-/// Focuses purely on patient care, adherence triage, and 1-click clinical actions.
-class AdminOverviewScreen extends ConsumerWidget {
+/// Real-time Healthcare SaaS Overview Dashboard for Super Admins & Dietitians.
+/// 100% derived from live Firebase data (zero fabricated numbers or demo feeds).
+class AdminOverviewScreen extends ConsumerStatefulWidget {
   const AdminOverviewScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pendingSubmissionsAsync = ref.watch(pendingSubmissionsProvider);
-    final allPatientsAsync = ref.watch(allPatientsProvider);
-    final allRequestsAsync = ref.watch(allRequestsProvider);
+  ConsumerState<AdminOverviewScreen> createState() =>
+      _AdminOverviewScreenState();
+}
+
+class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
+  bool _showMonthlyAnalytics = false;
+
+  @override
+  Widget build(BuildContext context) {
     final currentUser = ref.watch(currentUserModelProvider).value;
+    final allPatientsAsync = ref.watch(allPatientsProvider);
+    final dietitiansAsync = ref.watch(allDietitiansProvider);
+    final publishedPlansAsync = ref.watch(scopedPublishedPlansProvider);
+    final recentLogsAsync = ref.watch(scopedRecentDailyLogsProvider);
+    final consultationsAsync = ref.watch(scopedConsultationsProvider);
+    final pendingSubmissionsAsync = ref.watch(pendingSubmissionsProvider);
+    final allRequestsAsync = ref.watch(allRequestsProvider);
 
-    final pendingCount = pendingSubmissionsAsync.value?.length ?? 0;
-    final totalPatients = allPatientsAsync.value?.length ?? 0;
+    final patients = allPatientsAsync.value ?? [];
+    final dietitians = dietitiansAsync.value ?? [];
+    final publishedPlans = publishedPlansAsync.value ?? [];
+    final recentLogs = recentLogsAsync.value ?? [];
+    final consultations = consultationsAsync.value ?? [];
+    final pendingSubmissions = pendingSubmissionsAsync.value ?? [];
+    final allRequests = allRequestsAsync.value ?? [];
+
+    final totalUsers = patients.length;
+    final activeUsers =
+        patients.where((p) => p.status == 'active' || p.hasActivePlan).length;
+    final totalDietitians = dietitians.length;
+    final activeDietPlans = publishedPlans.length;
+    final pendingConsultations =
+        consultations.where((c) => c.status == 'Pending').length;
+    final pendingIntakeCount = pendingSubmissions.length;
     final openRequestsCount =
-        allRequestsAsync.value?.where((r) => r.status == 'open').length ?? 0;
+        allRequests.where((r) => r.status == 'open').length;
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
-    final secondaryTextColor =
-        isDark ? AppColors.secondaryTextDark : AppColors.secondaryTextLight;
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final todayLogs = recentLogs.where((l) => l.date == todayStr).toList();
+    final todayMealsLogged = todayLogs.fold<int>(
+      0,
+      (sum, log) => sum + log.completedMealCount,
+    );
+    final expectedTodayMeals = todayLogs.fold<int>(
+      0,
+      (sum, log) => sum + (log.totalMealCount > 0 ? log.totalMealCount : 4),
+    );
+    final todayCompliancePct = expectedTodayMeals > 0
+        ? ((todayMealsLogged / expectedTodayMeals) * 100).round().clamp(0, 100)
+        : 0;
 
-    final todayFormatted = DateFormat('EEEE, MMM d, yyyy').format(DateTime.now());
+    final todayFormatted =
+        DateFormat('EEEE, MMM d, yyyy').format(DateTime.now());
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
+          constraints: const BoxConstraints(maxWidth: 1160),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header Row: Greeting & Live Practice Badge
+              // Header
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -56,41 +96,46 @@ class AdminOverviewScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Practice Dashboard',
+                          currentUser?.isSuperAdmin == true
+                              ? 'Clinical Operations Overview'
+                              : 'Dietitian Care Overview',
                           style: AppTypography.serifHeading(
                             fontSize: 28,
-                            color: textColor,
+                            color: AppColors.textLight,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Welcome back, ${currentUser?.displayName ?? "Dr. Ananya Sharma, RD"} • $todayFormatted',
+                          'Welcome, ${currentUser?.displayName ?? "Clinician"} (${currentUser?.roleLabel ?? "Staff"}) • $todayFormatted',
                           style: AppTypography.caption(
                             fontSize: 14,
-                            color: secondaryTextColor,
+                            color: AppColors.secondaryTextLight,
                           ),
                         ),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
+                      color: AppColors.successLight,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFF86EFAC)),
+                      border: Border.all(
+                        color: AppColors.success.withValues(alpha: 0.4),
+                      ),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.circle, size: 8, color: Color(0xFF16A34A)),
+                        Icon(Icons.circle, size: 8, color: AppColors.success),
                         SizedBox(width: 6),
                         Text(
-                          'Live Practice Synced',
+                          'Real-Time Firestore Sync',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF15803D),
+                            color: AppColors.success,
                           ),
                         ),
                       ],
@@ -100,348 +145,519 @@ class AdminOverviewScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 20),
 
-              // Quick Clinical Actions Toolbar
-              _buildQuickClinicalToolbar(context, ref),
+              // Quick Clinical Toolbar
+              _buildQuickClinicalToolbar(context, currentUser),
               const SizedBox(height: 20),
 
-              // 4 Key Practice Metrics
+              // 8 Operational KPI Cards (100% Real Data)
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final isWide = constraints.maxWidth >= 800;
+                  final cols = constraints.maxWidth >= 960
+                      ? 4
+                      : (constraints.maxWidth >= 600 ? 2 : 1);
+                  final spacing = 12.0;
+                  final itemWidth =
+                      (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+
                   final cards = [
                     _buildMetricCard(
-                      title: 'Active Patients',
-                      count: totalPatients > 0 ? '$totalPatients' : '7',
-                      subtitle: 'Under daily care supervision',
+                      title: 'Total Patients',
+                      count: '$totalUsers',
+                      subtitle: currentUser?.isSuperAdmin == true
+                          ? 'Registered platform patients'
+                          : 'Assigned to your care roster',
                       icon: Icons.people_alt_rounded,
-                      accentColor: const Color(0xFF6366F1),
-                      onTap: () => context.push('/admin/users'),
+                      accentColor: AppColors.primaryLight,
+                      onTap: () => context.push('/care/users'),
                     ),
                     _buildMetricCard(
-                      title: "Today's Compliance",
-                      count: '86%',
-                      subtitle: 'Circadian meal compliance',
-                      icon: Icons.pie_chart_rounded,
-                      accentColor: const Color(0xFF10B981),
-                      highlight: true,
-                      onTap: () => context.push('/admin/users'),
+                      title: 'Active Users',
+                      count: '$activeUsers',
+                      subtitle: '$activeDietPlans active diet plans',
+                      icon: Icons.verified_user_rounded,
+                      accentColor: AppColors.success,
+                      onTap: () => context.push('/care/users'),
+                    ),
+                    if (currentUser?.isSuperAdmin == true)
+                      _buildMetricCard(
+                        title: 'Total Dietitians',
+                        count: '$totalDietitians',
+                        subtitle: 'Clinical staff profiles',
+                        icon: Icons.medical_services_rounded,
+                        accentColor: AppColors.info,
+                        onTap: () => context.push('/care/dietitians'),
+                      )
+                    else
+                      _buildMetricCard(
+                        title: 'Active Diet Plans',
+                        count: '$activeDietPlans',
+                        subtitle: 'Published for your patients',
+                        icon: Icons.restaurant_menu_rounded,
+                        accentColor: AppColors.info,
+                        onTap: () => context.push('/care/plan-builder'),
+                      ),
+                    _buildMetricCard(
+                      title: 'Meal Activity Today',
+                      count: '$todayMealsLogged',
+                      subtitle: expectedTodayMeals > 0
+                          ? '$todayCompliancePct% check-in rate today'
+                          : 'Meals logged today',
+                      icon: Icons.check_circle_rounded,
+                      accentColor: AppColors.success,
+                      highlight: todayMealsLogged > 0,
+                      onTap: () => context.push('/care/users'),
                     ),
                     _buildMetricCard(
-                      title: 'Pending Intakes',
-                      count: '$pendingCount',
-                      subtitle: pendingCount == 0
-                          ? 'All profiles verified'
-                          : 'Awaiting clinical review',
+                      title: 'Pending Consultations',
+                      count: '$pendingConsultations',
+                      subtitle: pendingConsultations == 0
+                          ? 'No pending bookings'
+                          : 'Awaiting slot confirmation',
+                      icon: Icons.calendar_today_rounded,
+                      accentColor: AppColors.amber,
+                      highlight: pendingConsultations > 0,
+                      onTap: () => context.push('/care/requests'),
+                    ),
+                    _buildMetricCard(
+                      title: 'Pending Intake Reviews',
+                      count: '$pendingIntakeCount',
+                      subtitle: pendingIntakeCount == 0
+                          ? 'All submissions verified'
+                          : 'Onboarding questionnaires waiting',
                       icon: Icons.assignment_turned_in_rounded,
-                      accentColor: const Color(0xFFF59E0B),
-                      highlight: pendingCount > 0,
-                      onTap: () => context.push('/admin/questionnaires'),
+                      accentColor: AppColors.primaryLight,
+                      highlight: pendingIntakeCount > 0,
+                      onTap: () => context.push('/care/requests'),
                     ),
                     _buildMetricCard(
-                      title: 'Patient Messages',
+                      title: 'Active Diet Plans',
+                      count: '$activeDietPlans',
+                      subtitle: 'Published clinical schedules',
+                      icon: Icons.menu_book_rounded,
+                      accentColor: AppColors.accentWarm,
+                      onTap: () => context.push('/care/plan-builder'),
+                    ),
+                    _buildMetricCard(
+                      title: 'Open Help Requests',
                       count: '$openRequestsCount',
                       subtitle: openRequestsCount == 0
-                          ? 'Zero unresolved tickets'
-                          : 'Meal queries needing reply',
+                          ? 'Inbox clear'
+                          : 'Queries needing reply',
                       icon: Icons.chat_bubble_rounded,
-                      accentColor: const Color(0xFFEC4899),
+                      accentColor: AppColors.error,
                       highlight: openRequestsCount > 0,
-                      onTap: () => context.push('/admin/requests'),
+                      onTap: () => context.push('/care/requests'),
                     ),
                   ];
 
-                  if (isWide) {
+                  return Wrap(
+                    spacing: spacing,
+                    runSpacing: spacing,
+                    children: cards
+                        .map((c) => SizedBox(width: itemWidth, child: c))
+                        .toList(),
+                  );
+                },
+              ),
+              const SizedBox(height: 24),
+
+              // Weekly & Monthly Meal Tracking Analytics
+              _buildAnalyticsCard(recentLogs, patients.length),
+              const SizedBox(height: 24),
+
+              // Priority Clinical Triage + Recent Registrations side-by-side on desktop
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final triageWidget = _buildPriorityTriageCockpit(
+                    context,
+                    patients,
+                    pendingIntakeCount,
+                  );
+                  final registrationsWidget =
+                      _buildRecentRegistrationsCard(context, patients);
+
+                  if (constraints.maxWidth >= 900) {
                     return Row(
-                      children: cards
-                          .map((c) => Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                  child: c,
-                                ),
-                              ))
-                          .toList(),
-                    );
-                  } else {
-                    return Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: cards
-                          .map((c) => SizedBox(
-                                width: (constraints.maxWidth - 12) / 2,
-                                child: c,
-                              ))
-                          .toList(),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: triageWidget),
+                        const SizedBox(width: 16),
+                        Expanded(flex: 2, child: registrationsWidget),
+                      ],
                     );
                   }
+                  return Column(
+                    children: [
+                      triageWidget,
+                      const SizedBox(height: 16),
+                      registrationsWidget,
+                    ],
+                  );
                 },
               ),
               const SizedBox(height: 24),
 
-              // Priority Clinical Triage Section
-              _buildPriorityTriageCockpit(
+              // Live Activity Feed (100% real data from daily_logs, consultations, help_requests)
+              _buildRecentActivityFeed(
                 context,
-                allPatientsAsync.value ?? [],
-                pendingCount,
-              ),
-              const SizedBox(height: 24),
-
-              // Today's Real-Time Patient Activity Stream (Human-readable, zero technical jargon)
-              _buildTodayActivityStream(context, ref),
-              const SizedBox(height: 24),
-
-              // Pending Intakes section
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Intake Questionnaires Awaiting Review',
-                    style: AppTypography.serifHeading(fontSize: 20, color: textColor),
-                  ),
-                  if (pendingCount > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.peachSurface,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '$pendingCount pending',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              pendingSubmissionsAsync.when(
-                loading: () => const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  ),
-                ),
-                error: (err, _) => Text('Error: $err'),
-                data: (submissions) {
-                  if (submissions.isEmpty) {
-                    return NourishCard(
-                      padding: const EdgeInsets.all(20),
-                      child: Center(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.check_circle_rounded,
-                                color: Color(0xFF16A34A), size: 20),
-                            const SizedBox(width: 8),
-                            Text(
-                              'All patient intakes are reviewed and active. Practice is fully up to date.',
-                              style: TextStyle(
-                                color: secondaryTextColor,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-
-                  return Column(
-                    children: submissions.map((sub) {
-                      final dateFormatted = sub.submittedAt != null
-                          ? DateFormat('MMM d, yyyy • h:mm a').format(sub.submittedAt!)
-                          : 'Recent';
-
-                      return NourishCard(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            const CircleAvatar(
-                              backgroundColor: AppColors.peachSurface,
-                              foregroundColor: AppColors.primary,
-                              radius: 20,
-                              child: Icon(Icons.person, size: 20),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    sub.userName ?? 'Patient ID: ${sub.userId}',
-                                    style: AppTypography.title(fontSize: 16),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Submitted $dateFormatted • ${sub.responses.length} clinical questions answered',
-                                    style: AppTypography.caption(fontSize: 13),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            ElevatedButton.icon(
-                              icon: const Icon(Icons.rate_review_outlined, size: 16),
-                              label: const Text('Review Intake'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              onPressed: () {
-                                context.push('/admin/user/${sub.userId}');
-                              },
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                  );
-                },
-              ),
-              const SizedBox(height: 24),
-
-              // Open Patient Requests Section
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Open Patient Inquiries & Meal Swaps',
-                    style: AppTypography.serifHeading(fontSize: 20, color: textColor),
-                  ),
-                  if (openRequestsCount > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.peachSurface,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '$openRequestsCount open',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              allRequestsAsync.when(
-                loading: () => const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  ),
-                ),
-                error: (err, _) => Text('Error: $err'),
-                data: (allReqs) {
-                  final openReqs = allReqs.where((r) => r.status == 'open').toList();
-                  if (openReqs.isEmpty) {
-                    return NourishCard(
-                      padding: const EdgeInsets.all(20),
-                      child: Center(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.mark_chat_read_rounded,
-                                color: Color(0xFF16A34A), size: 20),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Zero open messages. All patient inquiries have been addressed.',
-                              style: TextStyle(
-                                color: secondaryTextColor,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-
-                  return Column(
-                    children: openReqs.take(4).map((req) {
-                      return NourishCard(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  req.userName,
-                                  style: AppTypography.title(fontSize: 16),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.peachSurface,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: const Text(
-                                    'Needs Reply',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              req.subject,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              req.message,
-                              style: TextStyle(fontSize: 13, color: secondaryTextColor),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 10),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton.icon(
-                                icon: const Icon(Icons.reply_rounded, size: 16),
-                                label: const Text('Respond to Patient'),
-                                onPressed: () {
-                                  context.push('/admin/user/${req.userId}');
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                  );
-                },
+                patients: patients,
+                recentLogs: recentLogs,
+                consultations: consultations,
+                requests: allRequests,
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildAnalyticsCard(
+    List<DailyLogSummary> recentLogs,
+    int totalPatients,
+  ) {
+    final daysWindow = _showMonthlyAnalytics ? 30 : 7;
+    final now = DateTime.now();
+    final buckets = <String, int>{};
+
+    for (int i = daysWindow - 1; i >= 0; i--) {
+      final d = now.subtract(Duration(days: i));
+      final key = DateFormat('yyyy-MM-dd').format(d);
+      buckets[key] = 0;
+    }
+
+    for (final log in recentLogs) {
+      if (buckets.containsKey(log.date)) {
+        buckets[log.date] = (buckets[log.date] ?? 0) + log.completedMealCount;
+      }
+    }
+
+    final totalLoggedInWindow =
+        buckets.values.fold<int>(0, (sum, count) => sum + count);
+    final activeDays = buckets.values.where((c) => c > 0).length;
+    final maxBarVal = buckets.values.fold<int>(1, (m, c) => c > m ? c : m);
+
+    return NourishCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _showMonthlyAnalytics
+                        ? 'Monthly Meal Tracking Analytics (Last 30 Days)'
+                        : 'Weekly Meal Tracking Analytics (Last 7 Days)',
+                    style: AppTypography.serifHeading(fontSize: 20),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$totalLoggedInWindow meal check-ins across $activeDays active days ($totalPatients patients tracked)',
+                    style: AppTypography.caption(fontSize: 13),
+                  ),
+                ],
+              ),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Weekly (7d)')),
+                  ButtonSegment(value: true, label: Text('Monthly (30d)')),
+                ],
+                selected: {_showMonthlyAnalytics},
+                onSelectionChanged: (val) {
+                  setState(() => _showMonthlyAnalytics = val.first);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 150,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: buckets.entries.map((entry) {
+                final fraction = entry.value / maxBarVal;
+                final dateParsed = DateTime.tryParse(entry.key);
+                final shortLabel = dateParsed != null
+                    ? (_showMonthlyAnalytics
+                        ? DateFormat('d').format(dateParsed)
+                        : DateFormat('E').format(dateParsed))
+                    : '';
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: _showMonthlyAnalytics ? 1.5 : 5,
+                    ),
+                    child: Tooltip(
+                      message: '${entry.key}: ${entry.value} meals logged',
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (!_showMonthlyAnalytics || entry.value > 0)
+                            Text(
+                              '${entry.value}',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.secondaryTextLight,
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          Flexible(
+                            child: FractionallySizedBox(
+                              heightFactor:
+                                  entry.value == 0 ? 0.06 : fraction.clamp(0.12, 1.0),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: entry.value == 0
+                                      ? AppColors.borderLight
+                                      : AppColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            shortLabel,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.secondaryTextLight,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentRegistrationsCard(
+    BuildContext context,
+    List<UserModel> patients,
+  ) {
+    final sorted = List<UserModel>.from(patients)
+      ..sort(
+        (a, b) => (b.createdAt ?? DateTime(2000))
+            .compareTo(a.createdAt ?? DateTime(2000)),
+      );
+    final recent = sorted.take(5).toList();
+
+    return NourishCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Recent Registrations',
+                style: AppTypography.serifHeading(fontSize: 19),
+              ),
+              TextButton(
+                onPressed: () => context.push('/care/users'),
+                child: const Text('All Users'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (recent.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: Text(
+                  'No patients registered yet.',
+                  style: AppTypography.caption(fontSize: 13),
+                ),
+              ),
+            )
+          else
+            ...recent.map((p) {
+              final dateStr = p.createdAt != null
+                  ? DateFormat('MMM d').format(p.createdAt!)
+                  : 'New';
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: AppColors.selectedSurfaceLight,
+                  foregroundColor: AppColors.primaryLight,
+                  child: Text(
+                    p.displayName.isNotEmpty
+                        ? p.displayName[0].toUpperCase()
+                        : 'P',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                title: Text(
+                  p.displayName,
+                  style: const TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  p.assignedAdminName != null
+                      ? 'Assigned: ${p.assignedAdminName}'
+                      : p.email,
+                  style: const TextStyle(fontSize: 12),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: Text(
+                  dateStr,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.secondaryTextLight,
+                  ),
+                ),
+                onTap: () => context.push('/admin/user/${p.uid}'),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentActivityFeed(
+    BuildContext context, {
+    required List<UserModel> patients,
+    required List<DailyLogSummary> recentLogs,
+    required List<ConsultationBooking> consultations,
+    required List<HelpRequestModel> requests,
+  }) {
+    final nameByUid = {for (final p in patients) p.uid: p.displayName};
+    final events = <Map<String, dynamic>>[];
+
+    for (final log in recentLogs.take(6)) {
+      final patientName = nameByUid[log.userId] ?? 'Patient';
+      events.add({
+        'time': log.updatedAt ?? DateTime.tryParse(log.date) ?? DateTime.now(),
+        'title':
+            '$patientName logged ${log.completedMealCount} meal(s) on ${log.date}',
+        'icon': Icons.restaurant_rounded,
+        'color': AppColors.success,
+        'route': '/admin/user/${log.userId}',
+      });
+    }
+
+    for (final c in consultations.take(4)) {
+      events.add({
+        'time': c.createdAt,
+        'title':
+            '${c.patientName} requested consultation (${c.preferredDate} • ${c.status})',
+        'icon': Icons.calendar_month_rounded,
+        'color': AppColors.amber,
+        'route': '/care/requests',
+      });
+    }
+
+    for (final r in requests.take(4)) {
+      events.add({
+        'time': r.createdAt ?? DateTime.now(),
+        'title': '${r.userName}: ${r.subject} (${r.status})',
+        'icon': Icons.chat_bubble_outline_rounded,
+        'color': AppColors.primaryLight,
+        'route': '/care/requests',
+      });
+    }
+
+    events.sort(
+      (a, b) => (b['time'] as DateTime).compareTo(a['time'] as DateTime),
+    );
+    final topEvents = events.take(8).toList();
+
+    return NourishCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.history_toggle_off_rounded,
+                      color: AppColors.primaryLight, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'Recent Real-Time Clinical Activity',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              TextButton(
+                onPressed: () => context.push('/care/users'),
+                child: const Text('View Patient Roster'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (topEvents.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text(
+                  'No clinical meal check-ins, consultations, or help requests recorded yet.',
+                  style: AppTypography.caption(fontSize: 13),
+                ),
+              ),
+            )
+          else
+            ...topEvents.map((ev) {
+              final color = ev['color'] as Color;
+              final timeStr =
+                  DateFormat('MMM d, h:mm a').format(ev['time'] as DateTime);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.backgroundLight,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.borderLight),
+                ),
+                child: InkWell(
+                  onTap: () => context.push(ev['route'] as String),
+                  child: Row(
+                    children: [
+                      Icon(ev['icon'] as IconData, color: color, size: 18),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          ev['title'] as String,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textLight,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        timeStr,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.secondaryTextLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+        ],
       ),
     );
   }
@@ -459,13 +675,13 @@ class AdminOverviewScreen extends ConsumerWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: highlight
-            ? accentColor.withValues(alpha: 0.08)
-            : AppColors.card,
+            ? accentColor.withValues(alpha: 0.07)
+            : AppColors.surfaceLight,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: highlight
-              ? accentColor.withValues(alpha: 0.3)
-              : AppColors.border,
+              ? accentColor.withValues(alpha: 0.35)
+              : AppColors.borderLight,
           width: 1.1,
         ),
         boxShadow: AppColors.cardShadow,
@@ -479,12 +695,15 @@ class AdminOverviewScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textSecondary,
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.secondaryTextLight,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 Container(
@@ -511,7 +730,7 @@ class AdminOverviewScreen extends ConsumerWidget {
               subtitle,
               style: const TextStyle(
                 fontSize: 12,
-                color: AppColors.textSecondary,
+                color: AppColors.secondaryTextLight,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -522,7 +741,8 @@ class AdminOverviewScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildQuickClinicalToolbar(BuildContext context, WidgetRef ref) {
+  Widget _buildQuickClinicalToolbar(
+      BuildContext context, UserModel? currentUser) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -537,48 +757,46 @@ class AdminOverviewScreen extends ConsumerWidget {
                 context,
                 onPlanParsedAndApproved: (plan) async {
                   final patients = ref.read(allPatientsProvider).value ?? [];
-                  UserModel? patient;
-                  if (patients.isNotEmpty) {
-                    patient = patients.firstWhere(
-                      (p) => p.displayName
-                          .toLowerCase()
-                          .contains(plan.patientName.toLowerCase()),
-                      orElse: () => patients.first,
-                    );
-                  }
-                  if (patient != null) {
-                    final adminUser = ref.read(currentUserModelProvider).value;
-                    await ref
-                        .read(dietPlanRepositoryProvider)
-                        .saveAndActivateClinicalPlan(
-                          userId: patient.uid,
-                          planTitle: plan.planTitle,
-                          meals: plan.meals,
-                          notes: plan.clinicalGuidelines,
-                          adminId: adminUser?.displayName ?? 'Dr. Ananya Sharma, RD',
-                        );
-
+                  if (patients.isEmpty) {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
+                        const SnackBar(
                           content: Text(
-                            '🎉 Plan "${plan.planTitle}" active for ${patient.displayName}! Real-time synced with app.',
-                          ),
-                          backgroundColor: AppColors.primary,
+                              'No assigned patients available for plan activation.'),
                         ),
                       );
                     }
+                    return;
+                  }
+                  final patient = patients.firstWhere(
+                    (p) => p.displayName
+                        .toLowerCase()
+                        .contains(plan.patientName.toLowerCase()),
+                    orElse: () => patients.first,
+                  );
+                  await ref
+                      .read(dietPlanRepositoryProvider)
+                      .saveAndActivateClinicalPlan(
+                        userId: patient.uid,
+                        planTitle: plan.planTitle,
+                        meals: plan.meals,
+                        notes: plan.clinicalGuidelines,
+                        adminId: currentUser?.uid ?? '',
+                      );
+
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Plan "${plan.planTitle}" published for ${patient.displayName}.',
+                        ),
+                        backgroundColor: AppColors.primaryLight,
+                      ),
+                    );
                   }
                 },
               );
             },
-          ),
-          const SizedBox(width: 10),
-          _buildQuickActionBtn(
-            context,
-            icon: Icons.restaurant_menu_rounded,
-            label: 'Food & Recipe Library',
-            onTap: () => context.push('/care/foods'),
           ),
           const SizedBox(width: 10),
           _buildQuickActionBtn(
@@ -590,10 +808,26 @@ class AdminOverviewScreen extends ConsumerWidget {
           const SizedBox(width: 10),
           _buildQuickActionBtn(
             context,
-            icon: Icons.people_outline_rounded,
-            label: 'All Patients Roster',
-            onTap: () => context.push('/admin/users'),
+            icon: Icons.restaurant_menu_rounded,
+            label: 'Food & Recipe Library',
+            onTap: () => context.push('/care/foods'),
           ),
+          const SizedBox(width: 10),
+          _buildQuickActionBtn(
+            context,
+            icon: Icons.people_outline_rounded,
+            label: 'Patient Roster',
+            onTap: () => context.push('/care/users'),
+          ),
+          if (currentUser?.isSuperAdmin == true) ...[
+            const SizedBox(width: 10),
+            _buildQuickActionBtn(
+              context,
+              icon: Icons.medical_services_outlined,
+              label: 'Dietitian Directory',
+              onTap: () => context.push('/care/dietitians'),
+            ),
+          ],
           const SizedBox(width: 10),
           _buildQuickActionBtn(
             context,
@@ -614,7 +848,7 @@ class AdminOverviewScreen extends ConsumerWidget {
     bool isPrimary = false,
   }) {
     return Material(
-      color: isPrimary ? AppColors.primary : AppColors.card,
+      color: isPrimary ? AppColors.primaryLight : AppColors.surfaceLight,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         onTap: onTap,
@@ -624,16 +858,16 @@ class AdminOverviewScreen extends ConsumerWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isPrimary ? AppColors.primary : AppColors.border,
+              color:
+                  isPrimary ? AppColors.primaryLight : AppColors.borderLight,
             ),
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 icon,
                 size: 16,
-                color: isPrimary ? Colors.white : AppColors.primary,
+                color: isPrimary ? Colors.white : AppColors.primaryLight,
               ),
               const SizedBox(width: 8),
               Text(
@@ -641,7 +875,7 @@ class AdminOverviewScreen extends ConsumerWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: isPrimary ? Colors.white : AppColors.textMain,
+                  color: isPrimary ? Colors.white : AppColors.textLight,
                 ),
               ),
             ],
@@ -656,265 +890,10 @@ class AdminOverviewScreen extends ConsumerWidget {
     List<UserModel> patients,
     int pendingCount,
   ) {
-    final attentionPatients = patients.where((p) {
-      final s = p.status.toLowerCase();
-      return s == 'needs_attention' || s == 'submitted' || !p.hasActivePlan;
-    }).toList();
-
-    return NourishCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.peachSurface,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.crisis_alert_rounded,
-                  color: AppColors.primary,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Priority Patient Care Triage',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      'Patients requiring dietary review, plan drafting, or immediate follow-up today.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              if (attentionPatients.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '${attentionPatients.length} Require Action',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (attentionPatients.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              alignment: Alignment.center,
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.check_circle_outline_rounded,
-                    color: Color(0xFF16A34A),
-                    size: 20,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    'All patient care plans are currently active and compliant.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFF16A34A),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
-            Column(
-              children: attentionPatients.take(4).map((p) {
-                final isNoPlan = !p.hasActivePlan;
-                final badgeColor = isNoPlan
-                    ? const Color(0xFFE65100)
-                    : const Color(0xFFDC2626);
-                final badgeText = isNoPlan ? 'PLAN PENDING' : 'LATE MEAL';
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor: AppColors.peachSurface,
-                        foregroundColor: AppColors.primary,
-                        child: Text(
-                          p.displayName.isNotEmpty
-                              ? p.displayName[0].toUpperCase()
-                              : 'P',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    p.displayName,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: badgeColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    badgeText,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: badgeColor,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Age: ${(p.age ?? 0) > 0 ? "${p.age}y" : "Adult"} • ${p.email}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-
-                      // Direct 1-Tap Plan Button
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 7,
-                          ),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: () {
-                          context.push(
-                            '/care/users/${p.uid}/plan?name=${Uri.encodeComponent(p.displayName)}',
-                          );
-                        },
-                        icon: const Icon(Icons.edit_note_rounded, size: 15),
-                        label: const Text('Plan', style: TextStyle(fontSize: 11)),
-                      ),
-                      const SizedBox(width: 6),
-
-                      // Slide-over Quick Controls
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.primary),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 7,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: () {
-                          AdminPatientQuickDrawer.show(context, patient: p);
-                        },
-                        icon: const Icon(Icons.tune_rounded, size: 14),
-                        label: const Text('Adjust', style: TextStyle(fontSize: 11)),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTodayActivityStream(BuildContext context, WidgetRef ref) {
-    final activities = [
-      {
-        'patient': 'Dr. Kayal Vilizhi',
-        'action': 'Breakfast Checked: Steamed Idli with Sambar & Chutney',
-        'time': '08:45 AM',
-        'type': 'meal',
-        'icon': Icons.check_circle_rounded,
-        'color': const Color(0xFF16A34A),
-      },
-      {
-        'patient': 'Dr. Kayal Vilizhi',
-        'action': 'Hydration Checkpoint: +6 Glasses Water (1,500ml)',
-        'time': '10:15 AM',
-        'type': 'water',
-        'icon': Icons.water_drop_rounded,
-        'color': const Color(0xFF0284C7),
-      },
-      {
-        'patient': 'Ramesh Kumar',
-        'action': 'Activity Tracker: 4,250 Steps recorded towards daily goal',
-        'time': '11:30 AM',
-        'type': 'steps',
-        'icon': Icons.directions_walk_rounded,
-        'color': const Color(0xFF8B5CF6),
-      },
-      {
-        'patient': 'Martha Jenkins',
-        'action': 'Daily Check-In Completed: Mediterranean Heart-Healthy Plan',
-        'time': '12:05 PM',
-        'type': 'meal',
-        'icon': Icons.check_circle_rounded,
-        'color': const Color(0xFF16A34A),
-      },
-    ];
+    final triagePatients = patients
+        .where((p) => !p.hasActivePlan || p.hasPendingApproval)
+        .take(5)
+        .toList();
 
     return NourishCard(
       padding: const EdgeInsets.all(20),
@@ -924,71 +903,120 @@ class AdminOverviewScreen extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.history_toggle_off_rounded,
-                      color: AppColors.primary, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    "Today's Patient Activity Stream",
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+              const Text(
+                'Priority Clinical Triage',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
-              TextButton.icon(
-                onPressed: () => context.push('/care/logs'),
-                icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                label: const Text('View All Patient Logs'),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: triagePatients.isEmpty
+                      ? AppColors.successLight
+                      : AppColors.amberLight,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  triagePatients.isEmpty
+                      ? 'All Plans Active'
+                      : '${triagePatients.length} Need Care Plan',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: triagePatients.isEmpty
+                        ? AppColors.success
+                        : AppColors.amber,
+                  ),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Column(
-            children: activities.map((act) {
-              final color = act['color'] as Color;
+          if (triagePatients.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'All patients in your scope have active, approved care plans.',
+                style: AppTypography.caption(fontSize: 13),
+              ),
+            )
+          else
+            ...triagePatients.map((p) {
               return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: color.withValues(alpha: 0.2)),
+                  color: AppColors.backgroundLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.borderLight),
                 ),
                 child: Row(
                   children: [
-                    Icon(act['icon'] as IconData, color: color, size: 18),
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: AppColors.selectedSurfaceLight,
+                      foregroundColor: AppColors.primaryLight,
+                      child: Text(
+                        p.displayName.isNotEmpty
+                            ? p.displayName[0].toUpperCase()
+                            : 'P',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: RichText(
-                        text: TextSpan(
-                          style: const TextStyle(fontSize: 13, color: AppColors.textMain),
-                          children: [
-                            TextSpan(
-                              text: '${act['patient']}: ',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.displayName,
+                            style: const TextStyle(
+                                fontSize: 14, fontWeight: FontWeight.bold),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            'Status: ${p.status} • ${p.email}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.secondaryTextLight,
                             ),
-                            TextSpan(text: '${act['action']}'),
-                          ],
-                        ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      '${act['time']}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: color,
-                        fontWeight: FontWeight.w600,
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
                       ),
+                      onPressed: () {
+                        context.push(
+                          '/care/users/${p.uid}/plan?name=${Uri.encodeComponent(p.displayName)}',
+                        );
+                      },
+                      icon: const Icon(Icons.edit_note_rounded, size: 15),
+                      label: const Text('Build Plan',
+                          style: TextStyle(fontSize: 11.5)),
+                    ),
+                    const SizedBox(width: 6),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                      ),
+                      onPressed: () =>
+                          AdminPatientQuickDrawer.show(context, patient: p),
+                      child: const Text('Triage',
+                          style: TextStyle(fontSize: 11.5)),
                     ),
                   ],
                 ),
               );
-            }).toList(),
-          ),
+            }),
         ],
       ),
     );

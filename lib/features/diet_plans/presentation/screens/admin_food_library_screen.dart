@@ -1,21 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../auth/controllers/auth_controller.dart';
 import '../../data/clinical_recipes_data.dart';
 import '../../models/clinical_recipe_model.dart';
+import '../../repositories/recipe_repository.dart';
 import '../widgets/clinical_recipe_details_sheet.dart';
 
-class AdminFoodLibraryScreen extends StatefulWidget {
+class AdminFoodLibraryScreen extends ConsumerStatefulWidget {
   const AdminFoodLibraryScreen({super.key});
 
   @override
-  State<AdminFoodLibraryScreen> createState() => _AdminFoodLibraryScreenState();
+  ConsumerState<AdminFoodLibraryScreen> createState() =>
+      _AdminFoodLibraryScreenState();
 }
 
-class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
+class _AdminFoodLibraryScreenState
+    extends ConsumerState<AdminFoodLibraryScreen> {
   final TextEditingController _searchController = TextEditingController();
-  late List<ClinicalRecipeModel> _allRecipes;
-  List<ClinicalRecipeModel> _filteredRecipes = [];
 
   String _selectedCategory = 'All';
   String _selectedDiet = 'All';
@@ -27,14 +30,15 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
     'Idli Dosa Batters',
     'South Indian',
     'Snacks & Sides',
+    'Custom Clinical Formulations',
   ];
 
   @override
   void initState() {
     super.initState();
-    _allRecipes = List.from(ClinicalRecipesData.recipes);
-    _filteredRecipes = _allRecipes;
-    _searchController.addListener(_applyFilter);
+    _searchController.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -43,25 +47,27 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
     super.dispose();
   }
 
-  void _applyFilter() {
+  List<ClinicalRecipeModel> _filterRecipes(List<ClinicalRecipeModel> all) {
     final query = _searchController.text.trim().toLowerCase();
-    setState(() {
-      _filteredRecipes = _allRecipes.where((r) {
-        final matchesQuery = query.isEmpty ||
-            r.name.toLowerCase().contains(query) ||
-            r.category.toLowerCase().contains(query) ||
-            r.ingredients.any((i) => i.toLowerCase().contains(query)) ||
-            r.tags.any((t) => t.toLowerCase().contains(query));
+    return all.where((r) {
+      final matchesQuery = query.isEmpty ||
+          r.name.toLowerCase().contains(query) ||
+          r.category.toLowerCase().contains(query) ||
+          r.ingredients.any((i) => i.toLowerCase().contains(query)) ||
+          r.tags.any((t) => t.toLowerCase().contains(query));
 
-        final matchesCategory = _selectedCategory == 'All' ||
-            r.category.toLowerCase().contains(_selectedCategory.toLowerCase());
+      final matchesCategory = _selectedCategory == 'All' ||
+          r.category.toLowerCase().contains(_selectedCategory.toLowerCase());
 
-        final matchesDiet = _selectedDiet == 'All' ||
-            r.dietType.toLowerCase() == _selectedDiet.toLowerCase();
+      final matchesDiet = _selectedDiet == 'All' ||
+          r.dietType.toLowerCase() == _selectedDiet.toLowerCase();
 
-        return matchesQuery && matchesCategory && matchesDiet;
-      }).toList();
-    });
+      return matchesQuery && matchesCategory && matchesDiet;
+    }).toList();
+  }
+
+  void _applyFilter() {
+    if (mounted) setState(() {});
   }
 
   void _showAddFoodDialog() {
@@ -185,7 +191,7 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 if (nameCtrl.text.trim().isNotEmpty) {
                   final newRecipe = ClinicalRecipeModel(
                     id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
@@ -209,17 +215,21 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
                     tags: [dietType, 'Clinical Recipe'],
                   );
 
-                  setState(() {
-                    _allRecipes.insert(0, newRecipe);
-                    _applyFilter();
-                  });
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Added "${newRecipe.name}" to Clinical Library.'),
-                      backgroundColor: AppColors.primary,
-                    ),
-                  );
+                  final uid = ref.read(authStateProvider).value?.uid;
+                  await ref
+                      .read(recipeRepositoryProvider)
+                      .saveRecipe(newRecipe, updatedBy: uid);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Saved "${newRecipe.name}" to Cloud Clinical Library.',
+                        ),
+                        backgroundColor: AppColors.primary,
+                      ),
+                    );
+                  }
                 }
               },
               child: const Text('Save to Library'),
@@ -232,6 +242,9 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final allRecipes =
+        ref.watch(clinicalRecipesProvider).value ?? ClinicalRecipesData.recipes;
+    final filteredRecipes = _filterRecipes(allRecipes);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
     final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
@@ -416,7 +429,7 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Showing ${_filteredRecipes.length} of ${_allRecipes.length} clinical formulations',
+                        'Showing ${filteredRecipes.length} of ${allRecipes.length} clinical formulations',
                         style: AppTypography.caption(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -435,7 +448,7 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
                   const SizedBox(height: 14),
 
                   // Recipes Grid / List
-                  if (_filteredRecipes.isEmpty)
+                  if (filteredRecipes.isEmpty)
                     Container(
                       padding: const EdgeInsets.all(40),
                       alignment: Alignment.center,
@@ -462,7 +475,7 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
                       ),
                     )
                   else
-                    ..._filteredRecipes.map((recipe) {
+                    ...filteredRecipes.map((recipe) {
                       final isVeg = recipe.dietType == 'Veg';
                       final dietColor = isVeg
                           ? const Color(0xFF10B981)
@@ -631,7 +644,21 @@ class _AdminFoodLibraryScreenState extends State<AdminFoodLibraryScreen> {
                                   ),
                                   const SizedBox(width: 10),
 
-                                  // Trailing Arrow
+                                  // Trailing Actions
+                                  if (recipe.id.startsWith('custom_'))
+                                    IconButton(
+                                      tooltip: 'Delete custom recipe',
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: AppColors.error,
+                                        size: 20,
+                                      ),
+                                      onPressed: () async {
+                                        await ref
+                                            .read(recipeRepositoryProvider)
+                                            .deleteRecipe(recipe.id);
+                                      },
+                                    ),
                                   Icon(
                                     Icons.chevron_right_rounded,
                                     color: secondaryTextColor,

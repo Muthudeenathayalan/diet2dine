@@ -38,6 +38,56 @@ class ClinicalRecipeModel {
     this.imageUrl,
   });
 
+  factory ClinicalRecipeModel.fromMap(Map<String, dynamic> map, String docId) {
+    return ClinicalRecipeModel(
+      id: map['id'] as String? ?? docId,
+      name: map['name'] as String? ?? 'Recipe',
+      category: map['category'] as String? ?? 'Custom Clinical Formulations',
+      subCategory: map['subCategory'] as String? ?? '',
+      dietType: map['dietType'] as String? ?? 'Veg',
+      calories: (map['calories'] as num?)?.toInt() ?? 0,
+      protein: (map['protein'] as num?)?.toDouble() ?? 0.0,
+      fat: (map['fat'] as num?)?.toDouble() ?? 0.0,
+      carbs: (map['carbs'] as num?)?.toDouble() ?? 0.0,
+      fiber: (map['fiber'] as num?)?.toDouble() ?? 0.0,
+      portion: map['portion'] as String? ?? '1 serving',
+      mealSlots: (map['mealSlots'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList(),
+      ingredients: (map['ingredients'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList(),
+      preparationSteps: (map['preparationSteps'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList(),
+      tags: (map['tags'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList(),
+      imageUrl: map['imageUrl'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'category': category,
+      'subCategory': subCategory,
+      'dietType': dietType,
+      'calories': calories,
+      'protein': protein,
+      'fat': fat,
+      'carbs': carbs,
+      'fiber': fiber,
+      'portion': portion,
+      'mealSlots': mealSlots,
+      'ingredients': ingredients,
+      'preparationSteps': preparationSteps,
+      'tags': tags,
+      if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
+    };
+  }
+
   bool get isVeg => dietType == 'Veg';
   bool get isEggetarian => dietType == 'Eggetarian';
   bool get isNonVeg => dietType == 'Non-Veg';

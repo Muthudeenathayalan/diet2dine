@@ -19,22 +19,33 @@ class WeightLog {
 
   factory WeightLog.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+    final rawTs = data['timestamp'] ?? data['loggedAt'];
+    DateTime parsedTs = DateTime.now();
+    if (rawTs is Timestamp) {
+      parsedTs = rawTs.toDate();
+    } else if (rawTs is DateTime) {
+      parsedTs = rawTs;
+    } else if (rawTs is String) {
+      parsedTs = DateTime.tryParse(rawTs) ?? DateTime.now();
+    }
     return WeightLog(
       id: doc.id,
       userId: data['userId'] ?? '',
-      weightKg: (data['weightKg'] as num?)?.toDouble() ?? 0.0,
+      weightKg: ((data['weightKg'] ?? data['weight']) as num?)?.toDouble() ?? 0.0,
       targetWeightKg: (data['targetWeightKg'] as num?)?.toDouble(),
       date: data['date'] ?? '',
-      timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      timestamp: parsedTs,
     );
   }
 
   Map<String, dynamic> toMap() => {
     'userId': userId,
     'weightKg': weightKg,
-    'targetWeightKg': targetWeightKg,
+    'weight': weightKg,
+    if (targetWeightKg != null) 'targetWeightKg': targetWeightKg,
     'date': date,
     'timestamp': FieldValue.serverTimestamp(),
+    'loggedAt': FieldValue.serverTimestamp(),
   };
 }
 
@@ -246,6 +257,56 @@ class WorkoutItem {
   });
 }
 
+class WorkoutLogEntry {
+  final String id;
+  final String userId;
+  final String workoutId;
+  final String title;
+  final String duration;
+  final String intensity;
+  final String date;
+  final bool completed;
+  final DateTime timestamp;
+
+  WorkoutLogEntry({
+    required this.id,
+    required this.userId,
+    required this.workoutId,
+    required this.title,
+    required this.duration,
+    required this.intensity,
+    required this.date,
+    required this.completed,
+    required this.timestamp,
+  });
+
+  factory WorkoutLogEntry.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    return WorkoutLogEntry(
+      id: doc.id,
+      userId: data['userId'] as String? ?? '',
+      workoutId: data['workoutId'] as String? ?? '',
+      title: data['title'] as String? ?? 'Workout',
+      duration: data['duration'] as String? ?? '15 Mins',
+      intensity: data['intensity'] as String? ?? 'Moderate',
+      date: data['date'] as String? ?? '',
+      completed: data['completed'] as bool? ?? true,
+      timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+    'userId': userId,
+    'workoutId': workoutId,
+    'title': title,
+    'duration': duration,
+    'intensity': intensity,
+    'date': date,
+    'completed': completed,
+    'timestamp': FieldValue.serverTimestamp(),
+  };
+}
+
 class RecipeItem {
   final String id;
   final String title;
@@ -294,7 +355,10 @@ class ConsultationBooking {
   final String medicalNotes;
   final String preferredDate;
   final String preferredTimeSlot;
-  final String status; // 'Pending', 'Confirmed', 'Completed'
+  final String status; // 'Pending', 'Confirmed', 'Completed', 'Cancelled'
+  final String? assignedDietitianId;
+  final String? assignedDietitianName;
+  final String? dietitianNotes;
   final DateTime createdAt;
 
   ConsultationBooking({
@@ -308,6 +372,9 @@ class ConsultationBooking {
     required this.preferredDate,
     required this.preferredTimeSlot,
     required this.status,
+    this.assignedDietitianId,
+    this.assignedDietitianName,
+    this.dietitianNotes,
     required this.createdAt,
   });
 
@@ -324,6 +391,9 @@ class ConsultationBooking {
       preferredDate: data['preferredDate'] ?? '',
       preferredTimeSlot: data['preferredTimeSlot'] ?? '',
       status: data['status'] ?? 'Pending',
+      assignedDietitianId: data['assignedDietitianId'] as String?,
+      assignedDietitianName: data['assignedDietitianName'] as String?,
+      dietitianNotes: data['dietitianNotes'] as String?,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
@@ -338,6 +408,125 @@ class ConsultationBooking {
     'preferredDate': preferredDate,
     'preferredTimeSlot': preferredTimeSlot,
     'status': status,
+    if (assignedDietitianId != null) 'assignedDietitianId': assignedDietitianId,
+    if (assignedDietitianName != null) 'assignedDietitianName': assignedDietitianName,
+    if (dietitianNotes != null) 'dietitianNotes': dietitianNotes,
+    'createdAt': FieldValue.serverTimestamp(),
+  };
+}
+
+class MedicalReportItem {
+  final String id;
+  final String userId;
+  final String title;
+  final String category; // 'Lab Report', 'Prescription', 'Scan'
+  final String fileName;
+  final String fileUrl;
+  final String storagePath;
+  final String uploadedBy;
+  final String status; // 'Pending Review', 'Reviewed'
+  final String? clinicalNotes;
+  final DateTime createdAt;
+
+  MedicalReportItem({
+    required this.id,
+    required this.userId,
+    required this.title,
+    required this.category,
+    required this.fileName,
+    required this.fileUrl,
+    required this.storagePath,
+    required this.uploadedBy,
+    this.status = 'Pending Review',
+    this.clinicalNotes,
+    required this.createdAt,
+  });
+
+  factory MedicalReportItem.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    return MedicalReportItem(
+      id: doc.id,
+      userId: data['userId'] as String? ?? '',
+      title: data['title'] as String? ?? 'Medical Report',
+      category: data['category'] as String? ?? 'Lab Report',
+      fileName: data['fileName'] as String? ?? 'report.pdf',
+      fileUrl: data['fileUrl'] as String? ?? '',
+      storagePath: data['storagePath'] as String? ?? '',
+      uploadedBy: data['uploadedBy'] as String? ?? '',
+      status: data['status'] as String? ?? 'Pending Review',
+      clinicalNotes: data['clinicalNotes'] as String?,
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+    'userId': userId,
+    'title': title,
+    'category': category,
+    'fileName': fileName,
+    'fileUrl': fileUrl,
+    'storagePath': storagePath,
+    'uploadedBy': uploadedBy,
+    'status': status,
+    if (clinicalNotes != null) 'clinicalNotes': clinicalNotes,
+    'createdAt': FieldValue.serverTimestamp(),
+  };
+}
+
+class InvoiceItem {
+  final String id;
+  final String userId;
+  final String patientName;
+  final String invoiceNo;
+  final String serviceName;
+  final double amount;
+  final String currency;
+  final String date;
+  final String status; // 'Paid', 'Pending', 'Overdue'
+  final String? notes;
+  final DateTime createdAt;
+
+  InvoiceItem({
+    required this.id,
+    required this.userId,
+    required this.patientName,
+    required this.invoiceNo,
+    required this.serviceName,
+    required this.amount,
+    this.currency = 'INR',
+    required this.date,
+    required this.status,
+    this.notes,
+    required this.createdAt,
+  });
+
+  factory InvoiceItem.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    return InvoiceItem(
+      id: doc.id,
+      userId: data['userId'] as String? ?? '',
+      patientName: data['patientName'] as String? ?? 'Patient',
+      invoiceNo: data['invoiceNo'] as String? ?? doc.id,
+      serviceName: data['serviceName'] as String? ?? 'Clinical Nutrition Plan',
+      amount: (data['amount'] as num?)?.toDouble() ?? 0.0,
+      currency: data['currency'] as String? ?? 'INR',
+      date: data['date'] as String? ?? '',
+      status: data['status'] as String? ?? 'Pending',
+      notes: data['notes'] as String?,
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+    'userId': userId,
+    'patientName': patientName,
+    'invoiceNo': invoiceNo,
+    'serviceName': serviceName,
+    'amount': amount,
+    'currency': currency,
+    'date': date,
+    'status': status,
+    if (notes != null) 'notes': notes,
     'createdAt': FieldValue.serverTimestamp(),
   };
 }

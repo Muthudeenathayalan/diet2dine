@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
-import '../../../core/demo/demo_data.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/firebase/firebase_config.dart';
 import '../models/user_model.dart';
 
@@ -30,77 +30,72 @@ class AuthRepository {
 
   User? get currentUser => _auth.currentUser;
 
-  Stream<UserModel?> userModelStream(String uid) async* {
-    UserModel? initial;
-    final user = _auth.currentUser;
-    final emailLower = (user?.email ?? '').toLowerCase().trim();
-    final isAdmin = emailLower.contains('admin') ||
-        emailLower.contains('dietitian') ||
-        emailLower.contains('ananya');
-
-    String displayName = 'Dr. Kayal Vilizhi';
-    if (user != null && user.displayName != null && user.displayName!.trim().isNotEmpty) {
-      displayName = user.displayName!.trim();
-    } else if (isAdmin) {
-      displayName = 'Dr. Ananya Sharma (Lead Dietitian & Admin)';
+  /// Resolves the authoritative role purely from Firebase Auth custom claims.
+  /// Never trusts client email strings, display names, or self-reported Firestore fields.
+  static String resolveRoleFromClaims(Map<String, dynamic>? claims) {
+    if (claims == null) return AppConstants.roleUser;
+    final claimRole = (claims['role'] as String?)?.trim().toLowerCase();
+    if (claims['super_admin'] == true || claimRole == 'super_admin') {
+      return AppConstants.roleSuperAdmin;
     }
-
-    initial = UserModel(
-      uid: uid,
-      email: user?.email ?? 'kayal.vilizhi@diet2dine.app',
-      displayName: displayName,
-      role: isAdmin ? 'admin' : 'user',
-      status: 'active',
-      hasActivePlan: true,
-      age: 37,
-    );
-
-    yield initial;
-
-    yield* _firestore
-        .collection('users')
-        .doc(uid)
-        .snapshots()
-        .map((snapshot) {
-          if (!snapshot.exists || snapshot.data() == null) {
-            return initial;
-          }
-          final loaded = UserModel.fromMap(snapshot.data()!, snapshot.id);
-          return loaded.copyWith(
-            displayName: loaded.displayName.isNotEmpty ? loaded.displayName : displayName,
-          );
-        })
-        .handleError((_) => initial);
+    if (claims['admin'] == true || claimRole == 'admin') {
+      return AppConstants.roleSuperAdmin;
+    }
+    if (claims['dietitian'] == true || claimRole == 'dietitian') {
+      return AppConstants.roleDietitian;
+    }
+    return AppConstants.roleUser;
   }
 
-  Stream<List<UserModel>> getAllUsersStream() async* {
-    yield demoPatientsList;
+  Future<String> fetchAuthoritativeRole(User user, {bool forceRefresh = false}) async {
     try {
-      await for (final snapshot in _firestore.collection('users').snapshots()) {
-        final list = <UserModel>[];
-        for (final doc in snapshot.docs) {
-          try {
-            final u = UserModel.fromMap(doc.data(), doc.id);
-            if (u.role != 'admin') {
-              list.add(u);
-            }
-          } catch (_) {}
-        }
-        if (list.isEmpty) {
-          yield demoPatientsList;
-        } else {
-          final merged = List<UserModel>.from(list);
-          for (final demo in demoPatientsList) {
-            if (!merged.any((u) => u.uid == demo.uid || u.email == demo.email)) {
-              merged.add(demo);
-            }
-          }
-          yield merged;
-        }
+      final tokenResult = await user.getIdTokenResult(forceRefresh);
+      final claimRole = resolveRoleFromClaims(tokenResult.claims);
+      if (claimRole != AppConstants.roleUser) {
+        return claimRole;
       }
-    } catch (_) {
-      yield demoPatientsList;
+    } catch (_) {}
+    return AppConstants.roleUser;
+  }
+
+  Stream<UserModel?> userModelStream(String uid) {
+    return _firestore.collection('users').doc(uid).snapshots().map((snapshot) {
+      if (!snapshot.exists || snapshot.data() == null) {
+        return null;
+      }
+      return UserModel.fromMap(snapshot.data()!, snapshot.id);
+    });
+  }
+
+  /// Streams patients strictly from Cloud Firestore (no demo patient injection).
+  /// Super Admins receive all patients; Dietitians receive only their assigned patients.
+  Stream<List<UserModel>> getPatientsStream({
+    required bool isSuperAdmin,
+    required String staffUid,
+  }) {
+    Query<Map<String, dynamic>> query = _firestore.collection('users');
+    if (!isSuperAdmin) {
+      query = query.where('assignedAdminId', isEqualTo: staffUid);
     }
+
+    return query.snapshots().map((snapshot) {
+      final list = <UserModel>[];
+      for (final doc in snapshot.docs) {
+        try {
+          final u = UserModel.fromMap(doc.data(), doc.id);
+          if (!u.isStaff) {
+            list.add(u);
+          }
+        } catch (_) {}
+      }
+      list.sort(
+        (a, b) =>
+            (b.updatedAt ?? b.createdAt ?? DateTime(2020)).compareTo(
+              a.updatedAt ?? a.createdAt ?? DateTime(2020),
+            ),
+      );
+      return list;
+    });
   }
 
   Future<UserModel?> getUserModel(String uid) async {
@@ -124,23 +119,26 @@ class AuthRepository {
 
     final user = credential.user;
     if (user != null) {
+      // Force refresh ID token so server-issued custom claims are immediately up to date.
+      try {
+        await user.getIdTokenResult(true);
+      } catch (_) {}
+
       try {
         final docRef = _firestore.collection('users').doc(user.uid);
         final doc = await docRef.get();
         if (!doc.exists) {
-          final emailLower = (user.email ?? email).toLowerCase().trim();
-          final isAdmin = emailLower.contains('admin') ||
-              emailLower.contains('dietitian') ||
-              emailLower.contains('ananya');
+          // Never auto-promote a client-created profile to admin/dietitian.
           final newUser = UserModel(
             uid: user.uid,
             email: user.email ?? email.trim(),
-            displayName: (user.displayName != null && user.displayName!.trim().isNotEmpty)
+            displayName: (user.displayName != null &&
+                    user.displayName!.trim().isNotEmpty)
                 ? user.displayName!.trim()
-                : (isAdmin ? 'Dr. Ananya Sharma, RD' : 'Patient'),
-            role: isAdmin ? 'admin' : 'user',
-            timezone: 'Asia/Kolkata',
-            status: isAdmin ? 'active' : 'pending_approval',
+                : 'Patient',
+            role: AppConstants.roleUser,
+            timezone: AppConstants.defaultTimezone,
+            status: 'pending_approval',
             hasActivePlan: false,
           );
           await docRef.set({
@@ -150,68 +148,6 @@ class AuthRepository {
           });
         }
       } catch (_) {}
-    }
-
-    // Refresh token in background without blocking immediate login navigation
-    credential.user?.getIdTokenResult(false).ignore();
-    return credential;
-  }
-
-  /// 1-Tap Fast Login: signs in immediately or auto-provisions a demo account if not created yet.
-  Future<UserCredential> fastSignIn({
-    String email = 'martha@diet2dine.app',
-    String password = 'MarthaPassword123!',
-    String displayName = 'Martha Jenkins',
-    String role = 'user',
-    int? age = 72,
-  }) async {
-    UserCredential credential;
-    try {
-      credential = await _auth.signInWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
-      );
-    } catch (_) {
-      try {
-        credential = await _auth.createUserWithEmailAndPassword(
-          email: email.trim(),
-          password: password,
-        );
-      } catch (_) {
-        credential = await _auth.signInWithEmailAndPassword(
-          email: email.trim(),
-          password: password,
-        );
-      }
-    }
-
-    final user = credential.user;
-    if (user != null) {
-      if (user.displayName == null || user.displayName!.isEmpty) {
-        await user.updateDisplayName(displayName);
-      }
-
-      try {
-        final doc = await _firestore.collection('users').doc(user.uid).get();
-        if (!doc.exists) {
-          final newUser = UserModel(
-            uid: user.uid,
-            email: email.trim(),
-            displayName: displayName,
-            role: role,
-            timezone: 'Asia/Kolkata',
-            age: age,
-            status: 'active',
-            hasActivePlan: role == 'user',
-          );
-          await _firestore.collection('users').doc(user.uid).set({
-            ...newUser.toMap(),
-            'createdAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-        }
-      } catch (_) {}
-      await user.getIdTokenResult();
     }
 
     return credential;
@@ -230,13 +166,13 @@ class AuthRepository {
 
     await credential.user?.updateDisplayName(displayName.trim());
 
-    // Public registration creates user account ONLY with role: 'user'
+    // Public registration creates a patient account ONLY with role: 'user'
     final newUser = UserModel(
       uid: credential.user!.uid,
       email: email.trim(),
       displayName: displayName.trim(),
-      role: 'user', // Enforced client-side and in security rules
-      timezone: 'Asia/Kolkata',
+      role: AppConstants.roleUser,
+      timezone: AppConstants.defaultTimezone,
       age: age,
       status: 'active',
       hasActivePlan: false,
@@ -280,21 +216,25 @@ class AuthRepository {
 
     final user = userCredential.user;
     if (user != null) {
-      // Check if user record exists in Firestore, otherwise create one
+      try {
+        await user.getIdTokenResult(true);
+      } catch (_) {}
+
       final doc = await _firestore.collection('users').doc(user.uid).get();
       if (!doc.exists) {
         final finalDisplayName =
             (displayName != null && displayName.trim().isNotEmpty)
                 ? displayName.trim()
-                : ((user.displayName != null && user.displayName!.trim().isNotEmpty)
+                : ((user.displayName != null &&
+                        user.displayName!.trim().isNotEmpty)
                     ? user.displayName!.trim()
                     : 'diet2dine Member');
         final newUser = UserModel(
           uid: user.uid,
           email: user.email ?? '',
           displayName: finalDisplayName,
-          role: 'user',
-          timezone: 'Asia/Kolkata',
+          role: AppConstants.roleUser,
+          timezone: AppConstants.defaultTimezone,
           age: age,
           status: 'active',
           hasActivePlan: false,
@@ -304,18 +244,18 @@ class AuthRepository {
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
         });
-      } else if (age != null || (displayName != null && displayName.trim().isNotEmpty)) {
+      } else if (age != null ||
+          (displayName != null && displayName.trim().isNotEmpty)) {
         final updateMap = <String, dynamic>{};
         if (age != null) updateMap['age'] = age;
         if (displayName != null && displayName.trim().isNotEmpty) {
           updateMap['displayName'] = displayName.trim();
         }
-        await _firestore.collection('users').doc(user.uid).set(
-          updateMap,
-          SetOptions(merge: true),
-        );
+        await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .set(updateMap, SetOptions(merge: true));
       }
-      await user.getIdTokenResult();
     }
 
     return userCredential;
@@ -334,16 +274,9 @@ class AuthRepository {
     await _auth.signOut();
   }
 
-  Future<bool> verifyAdminClaim(User user) async {
-    final idTokenResult = await user.getIdTokenResult(true);
-    final claims = idTokenResult.claims;
-    if (claims != null &&
-        (claims['admin'] == true || claims['role'] == 'admin')) {
-      return true;
-    }
-
-    // Also check Firestore profile
-    final doc = await _firestore.collection('users').doc(user.uid).get();
-    return doc.exists && doc.data()?['role'] == 'admin';
+  /// Verifies admin/staff status strictly from Firebase Auth ID token custom claims.
+  Future<bool> verifyStaffClaim(User user, {bool forceRefresh = true}) async {
+    final role = await fetchAuthoritativeRole(user, forceRefresh: forceRefresh);
+    return AppConstants.staffRoles.contains(role);
   }
 }

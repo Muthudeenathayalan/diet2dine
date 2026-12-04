@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../models/help_request_model.dart';
 import '../repositories/help_request_repository.dart';
 
@@ -14,10 +15,23 @@ final userRequestsProvider =
           .handleError((_) => <HelpRequestModel>[]);
     });
 
+/// Role-scoped requests stream:
+/// - Super Admins see all help requests
+/// - Dietitians see requests only for their assigned patients
 final allRequestsProvider = StreamProvider<List<HelpRequestModel>>((ref) {
+  final currentUser = ref.watch(currentUserModelProvider).value;
+  if (currentUser == null || !currentUser.isStaff) {
+    return Stream.value(const []);
+  }
+  final patients = ref.watch(allPatientsProvider).value ?? [];
+  final assignedIds = patients.map((p) => p.uid).toSet();
+
   return ref
       .watch(helpRequestRepositoryProvider)
-      .getAllRequestsStream()
+      .getAllRequestsStream(
+        isSuperAdmin: currentUser.isSuperAdmin,
+        assignedPatientIds: assignedIds,
+      )
       .handleError((_) => <HelpRequestModel>[]);
 });
 

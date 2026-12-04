@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/accessibility/accessibility_providers.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/controllers/auth_controller.dart';
@@ -89,22 +88,15 @@ class _UserProfileSettingsScreenState
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserModelProvider).value;
     final intake = ref.watch(clinicalIntakeProvider);
-    final a11y = ref.watch(accessibilityProvider);
-    final a11yNotifier = ref.read(accessibilityProvider.notifier);
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor =
-        isDark ? AppColors.primaryDark : AppColors.primaryLight;
-    final surfaceColor =
-        isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
-    final secondaryTextColor =
-        isDark ? AppColors.secondaryTextDark : AppColors.secondaryTextLight;
+    const primaryColor = AppColors.primaryLight;
+    const surfaceColor = AppColors.surfaceLight;
+    const borderColor = AppColors.borderLight;
+    const textColor = AppColors.textLight;
+    const secondaryTextColor = AppColors.secondaryTextLight;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
+      backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
         title: Text(
           'Settings & Profile',
@@ -136,9 +128,7 @@ class _UserProfileSettingsScreenState
                           height: 64,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: isDark
-                                ? AppColors.selectedSurfaceDark
-                                : AppColors.selectedSurfaceLight,
+                            color: AppColors.selectedSurfaceLight,
                           ),
                           child: Center(
                             child: Text(
@@ -206,9 +196,7 @@ class _UserProfileSettingsScreenState
                     child: Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? AppColors.selectedSurfaceDark
-                            : AppColors.selectedSurfaceLight,
+                        color: AppColors.selectedSurfaceLight,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: borderColor, width: 1.2),
                       ),
@@ -316,7 +304,7 @@ class _UserProfileSettingsScreenState
                               decoration: BoxDecoration(
                                 color: intake.hasPendingApproval
                                     ? const Color(0xFFFEF3C7)
-                                    : (isDark ? const Color(0xFF1E3A2F) : const Color(0xFFDCFCE7)),
+                                    : const Color(0xFFDCFCE7),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: intake.hasPendingApproval
@@ -394,49 +382,49 @@ class _UserProfileSettingsScreenState
                               label: 'BMI',
                               value: '${intake.bmi} (${intake.bmiCategory})',
                               icon: Icons.monitor_weight_outlined,
-                              isDark: isDark,
+                              isDark: false,
                               primaryColor: primaryColor,
                             ),
                             _buildIntakeMetricChip(
                               label: 'Goal',
                               value: intake.primaryGoal,
                               icon: Icons.track_changes_rounded,
-                              isDark: isDark,
+                              isDark: false,
                               primaryColor: primaryColor,
                             ),
                             _buildIntakeMetricChip(
                               label: 'Biometrics',
                               value: '${intake.gender} • ${intake.age} yrs • ${intake.heightCm.toInt()}cm / ${intake.weightKg}kg',
                               icon: Icons.person_outline_rounded,
-                              isDark: isDark,
+                              isDark: false,
                               primaryColor: primaryColor,
                             ),
                             _buildIntakeMetricChip(
                               label: 'Diet Preference',
                               value: intake.dietPreference,
                               icon: Icons.restaurant_rounded,
-                              isDark: isDark,
+                              isDark: false,
                               primaryColor: primaryColor,
                             ),
                             _buildIntakeMetricChip(
                               label: 'Medical Conditions',
                               value: intake.medicalConditions.join(', '),
                               icon: Icons.local_hospital_outlined,
-                              isDark: isDark,
+                              isDark: false,
                               primaryColor: primaryColor,
                             ),
                             _buildIntakeMetricChip(
                               label: 'Allergies',
                               value: intake.allergies.join(', '),
                               icon: Icons.warning_amber_rounded,
-                              isDark: isDark,
+                              isDark: false,
                               primaryColor: primaryColor,
                             ),
                             _buildIntakeMetricChip(
                               label: 'Circadian Timings',
                               value: 'Breakfast: ${intake.breakfastTime} • Lunch: ${intake.lunchTime} • Dinner: ${intake.dinnerTime}',
                               icon: Icons.access_time_rounded,
-                              isDark: isDark,
+                              isDark: false,
                               primaryColor: primaryColor,
                             ),
                           ],
@@ -488,7 +476,7 @@ class _UserProfileSettingsScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Appearance & Theme',
+                          'Appearance & Visual Comfort',
                           style: AppTypography.title(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -497,38 +485,43 @@ class _UserProfileSettingsScreenState
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Choose between System, Light, or Dark mode for your visual comfort.',
+                          'Diet2Dine uses a high-contrast Warm Cream clinical theme for effortless readability.',
                           style: AppTypography.caption(
                             fontSize: 13,
                             color: secondaryTextColor,
                           ),
                         ),
                         const Divider(height: 24),
-
-                        SegmentedButton<AppThemeMode>(
-                          segments: const [
-                            ButtonSegment(
-                              value: AppThemeMode.system,
-                              label: Text('System'),
-                              icon: Icon(Icons.brightness_auto_rounded),
-                            ),
-                            ButtonSegment(
-                              value: AppThemeMode.light,
-                              label: Text('Light'),
-                              icon: Icon(Icons.light_mode_rounded),
-                            ),
-                            ButtonSegment(
-                              value: AppThemeMode.dark,
-                              label: Text('Dark'),
-                              icon: Icon(Icons.dark_mode_rounded),
-                            ),
-                          ],
-                          selected: {a11y.themeMode},
-                          onSelectionChanged: (selected) {
-                            if (selected.isNotEmpty) {
-                              a11yNotifier.setThemeMode(selected.first);
-                            }
-                          },
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.selectedSurfaceLight,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.light_mode_rounded,
+                                color: primaryColor,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Warm Cream Light Mode Active',
+                                  style: AppTypography.body(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: textColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -1425,10 +1418,10 @@ class _UserProfileSettingsScreenState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.selectedSurfaceDark : const Color(0xFFF6F3FB),
+        color: AppColors.selectedSurfaceLight,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isDark ? AppColors.borderDark : const Color(0xFFE6DFF1),
+          color: AppColors.borderLight,
         ),
       ),
       child: Row(

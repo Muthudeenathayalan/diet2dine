@@ -29,6 +29,9 @@ class DietPlanModel {
     this.updatedAt,
   });
 
+  bool get isDraft => status == 'draft';
+  bool get isPublished => status == 'published';
+
   static DateTime? _parseDateTime(dynamic val) {
     if (val == null) return null;
     if (val is DateTime) return val;

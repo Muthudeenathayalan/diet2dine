@@ -14,6 +14,8 @@ class HelpRequestModel {
   final DateTime? createdAt;
   final DateTime? respondedAt;
   final String? respondedBy;
+  final bool unreadByAdmin;
+  final bool unreadByPatient;
 
   const HelpRequestModel({
     required this.id,
@@ -31,7 +33,20 @@ class HelpRequestModel {
     this.createdAt,
     this.respondedAt,
     this.respondedBy,
+    this.unreadByAdmin = true,
+    this.unreadByPatient = false,
   });
+
+  static DateTime? _parseDate(dynamic val) {
+    if (val == null) return null;
+    if (val is DateTime) return val;
+    if (val is String) return DateTime.tryParse(val);
+    try {
+      return (val as dynamic).toDate() as DateTime?;
+    } catch (_) {
+      return null;
+    }
+  }
 
   factory HelpRequestModel.fromMap(Map<String, dynamic> map, String docId) {
     return HelpRequestModel(
@@ -47,21 +62,12 @@ class HelpRequestModel {
       category: map['category'] as String?,
       status: map['status'] as String? ?? 'open',
       adminResponse: map['adminResponse'] as String?,
-      createdAt: map['createdAt'] != null
-          ? (map['createdAt'] is DateTime
-                ? map['createdAt']
-                : (map['createdAt'].toDate != null
-                      ? map['createdAt'].toDate()
-                      : null))
-          : null,
-      respondedAt: map['respondedAt'] != null
-          ? (map['respondedAt'] is DateTime
-                ? map['respondedAt']
-                : (map['respondedAt'].toDate != null
-                      ? map['respondedAt'].toDate()
-                      : null))
-          : null,
+      createdAt: _parseDate(map['createdAt']),
+      respondedAt: _parseDate(map['respondedAt']),
       respondedBy: map['respondedBy'] as String?,
+      unreadByAdmin: map['unreadByAdmin'] as bool? ??
+          ((map['status'] as String? ?? 'open') == 'open'),
+      unreadByPatient: map['unreadByPatient'] as bool? ?? false,
     );
   }
 
@@ -79,6 +85,8 @@ class HelpRequestModel {
       if (category != null) 'category': category,
       'status': status,
       if (adminResponse != null) 'adminResponse': adminResponse,
+      'unreadByAdmin': unreadByAdmin,
+      'unreadByPatient': unreadByPatient,
     };
   }
 }

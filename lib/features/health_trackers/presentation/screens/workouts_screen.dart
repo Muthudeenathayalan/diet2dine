@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:nourish/core/theme/app_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
 import 'package:nourish/core/widgets/nourish_card.dart';
+import 'package:nourish/features/auth/controllers/auth_controller.dart';
+import 'package:nourish/features/health_trackers/controllers/health_tracker_controllers.dart';
 import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
+import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
 
-class WorkoutsScreen extends StatefulWidget {
+class WorkoutsScreen extends ConsumerStatefulWidget {
   const WorkoutsScreen({super.key});
 
   @override
-  State<WorkoutsScreen> createState() => _WorkoutsScreenState();
+  ConsumerState<WorkoutsScreen> createState() => _WorkoutsScreenState();
 }
 
-class _WorkoutsScreenState extends State<WorkoutsScreen> {
-  final List<WorkoutItem> _workouts = [
+class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
+  final List<WorkoutItem> _routines = [
     WorkoutItem(
       id: 'w1',
       title: 'Gentle Morning Joint Mobility',
@@ -20,7 +25,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
       intensity: 'Low',
       description:
           'Neck rolls, shoulder circles, ankle flexion, and seated torso twists to relieve stiffness.',
-      isCompleted: true,
     ),
     WorkoutItem(
       id: 'w2',
@@ -50,6 +54,14 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = ref.watch(currentUserModelProvider).value;
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final logs = ref.watch(workoutLogsProvider).value ?? const <WorkoutLogEntry>[];
+    final todayCompletedIds = {
+      for (final log in logs)
+        if (log.date == todayStr && log.completed) log.workoutId,
+    };
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -116,8 +128,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
             ),
             const SizedBox(height: 12),
 
-            ...List.generate(_workouts.length, (index) {
-              final w = _workouts[index];
+            ...List.generate(_routines.length, (index) {
+              final w = _routines[index];
+              final isDoneToday = todayCompletedIds.contains(w.id);
               return NourishCard(
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.all(16),
@@ -129,19 +142,22 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                       children: [
                         Checkbox(
                           activeColor: AppColors.primary,
-                          value: w.isCompleted,
-                          onChanged: (val) {
-                            setState(() {
-                              _workouts[index] = WorkoutItem(
-                                id: w.id,
-                                title: w.title,
-                                duration: w.duration,
-                                intensity: w.intensity,
-                                description: w.description,
-                                isCompleted: val ?? false,
-                              );
-                            });
-                          },
+                          value: isDoneToday,
+                          onChanged: user == null
+                              ? null
+                              : (val) async {
+                                  await ref
+                                      .read(healthTrackerRepositoryProvider)
+                                      .logWorkoutCompletion(
+                                        userId: user.uid,
+                                        workoutId: w.id,
+                                        title: w.title,
+                                        duration: w.duration,
+                                        intensity: w.intensity,
+                                        date: todayStr,
+                                        completed: val ?? false,
+                                      );
+                                },
                         ),
                         const SizedBox(width: 8),
                         Expanded(

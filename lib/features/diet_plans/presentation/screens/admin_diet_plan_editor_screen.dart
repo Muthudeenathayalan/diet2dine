@@ -12,6 +12,8 @@ import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dar
 import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
 import 'package:nourish/features/diet_plans/models/meal_model.dart';
 import 'package:nourish/features/diet_plans/models/recipe_library_model.dart';
+import 'package:nourish/features/diet_plans/models/clinical_recipe_model.dart';
+import 'package:nourish/features/diet_plans/repositories/recipe_repository.dart';
 import 'package:nourish/features/diet_plans/controllers/patient_schedule_controller.dart';
 import 'package:nourish/features/diet_plans/presentation/widgets/admin_document_upload_sheet.dart';
 import 'package:nourish/features/diet_plans/services/clinical_document_parser_service.dart';
@@ -21,12 +23,14 @@ class AdminDietPlanEditorScreen extends ConsumerStatefulWidget {
   final String targetUserId;
   final String targetUserName;
   final String? existingPlanId;
+  final ParsedClinicalPlan? initialParsedPlan;
 
   const AdminDietPlanEditorScreen({
     super.key,
     required this.targetUserId,
     required this.targetUserName,
     this.existingPlanId,
+    this.initialParsedPlan,
   });
 
   @override
@@ -65,6 +69,28 @@ class _AdminDietPlanEditorScreenState
   Future<void> _loadExistingOrDefaults() async {
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
     _startDateController.text = todayStr;
+
+    if (widget.initialParsedPlan != null) {
+      final parsed = widget.initialParsedPlan!;
+      _titleController.text = parsed.planTitle;
+      _notesController.text = parsed.clinicalGuidelines;
+      if (parsed.dateRange != null && parsed.dateRange!.isNotEmpty) {
+        final parts = parsed.dateRange!.split('-');
+        if (parts.isNotEmpty) _startDateController.text = parts[0].trim();
+        if (parts.length > 1) _endDateController.text = parts[1].trim();
+      }
+      _meals = List.from(parsed.meals);
+      for (final slot in parsed.circadianSlots) {
+        ref.read(patientScheduleProvider.notifier).updateSlotTime(
+              slot.slotId,
+              slot.toTimeOfDay(),
+            );
+      }
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+      return;
+    }
 
     if (widget.existingPlanId != null) {
       final repo = ref.read(dietPlanRepositoryProvider);
@@ -153,6 +179,8 @@ class _AdminDietPlanEditorScreenState
   }
 
   void _openRecipeLibraryDialog() {
+    final cloudRecipes =
+        ref.read(clinicalRecipesProvider).value ?? const <ClinicalRecipeModel>[];
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -183,7 +211,7 @@ class _AdminDietPlanEditorScreenState
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          'Food & Recipe Library',
+                          'Food & Recipe Library (${FoodRecipeLibrary.items.length + cloudRecipes.length})',
                           style: AppTypography.serifHeading(fontSize: 22),
                         ),
                       ],
@@ -199,111 +227,38 @@ class _AdminDietPlanEditorScreenState
               Expanded(
                 child: ListView.builder(
                   padding: const EdgeInsets.all(20),
-                  itemCount: FoodRecipeLibrary.items.length,
+                  itemCount: FoodRecipeLibrary.items.length + cloudRecipes.length,
                   itemBuilder: (context, index) {
-                    final item = FoodRecipeLibrary.items[index];
-                    return NourishCard(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.network(
-                              item.imageUrl,
-                              width: 90,
-                              height: 90,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  Container(
-                                    width: 90,
-                                    height: 90,
-                                    color: AppColors.peachSurface,
-                                    child: const Icon(
-                                      Icons.restaurant,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.peachSurface,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        item.mealType.toUpperCase(),
-                                        style: AppTypography.caption(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      '${item.calories} kcal',
-                                      style: AppTypography.caption(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  item.name,
-                                  style: AppTypography.title(fontSize: 16),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Standard Portion: ${item.defaultPortion}',
-                                  style: AppTypography.caption(
-                                    fontSize: 13,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.primary,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 6,
-                                      ),
-                                    ),
-                                    icon: const Icon(Icons.add, size: 16),
-                                    label: const Text(
-                                      'Add to Plan',
-                                      style: TextStyle(fontSize: 13),
-                                    ),
-                                    onPressed: () {
-                                      _addMealFromRecipe(item);
-                                      Navigator.of(ctx).pop();
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                    if (index < FoodRecipeLibrary.items.length) {
+                      final item = FoodRecipeLibrary.items[index];
+                      return _buildLibraryItemCard(
+                        ctx: ctx,
+                        title: item.name,
+                        mealType: item.mealType,
+                        calories: item.calories,
+                        portion: item.defaultPortion,
+                        imageUrl: item.imageUrl,
+                        onAdd: () {
+                          _addMealFromRecipe(item);
+                          Navigator.of(ctx).pop();
+                        },
+                      );
+                    }
+                    final recipe =
+                        cloudRecipes[index - FoodRecipeLibrary.items.length];
+                    return _buildLibraryItemCard(
+                      ctx: ctx,
+                      title: recipe.cleanTitle,
+                      mealType: recipe.mealSlots.isNotEmpty
+                          ? recipe.mealSlots.first
+                          : 'custom',
+                      calories: recipe.calories,
+                      portion: recipe.portion,
+                      imageUrl: recipe.resolvedImage,
+                      onAdd: () {
+                        _addMealFromClinicalRecipe(recipe);
+                        Navigator.of(ctx).pop();
+                      },
                     );
                   },
                 ),
@@ -311,6 +266,157 @@ class _AdminDietPlanEditorScreenState
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLibraryItemCard({
+    required BuildContext ctx,
+    required String title,
+    required String mealType,
+    required int calories,
+    required String portion,
+    required String imageUrl,
+    required VoidCallback onAdd,
+  }) {
+    return NourishCard(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: imageUrl.startsWith('http')
+                ? Image.network(
+                    imageUrl,
+                    width: 84,
+                    height: 84,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      width: 84,
+                      height: 84,
+                      color: AppColors.peachSurface,
+                      child: const Icon(Icons.restaurant, color: AppColors.primary),
+                    ),
+                  )
+                : Image.asset(
+                    imageUrl,
+                    width: 84,
+                    height: 84,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      width: 84,
+                      height: 84,
+                      color: AppColors.peachSurface,
+                      child: const Icon(Icons.restaurant, color: AppColors.primary),
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.peachSurface,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        mealType.toUpperCase(),
+                        style: AppTypography.caption(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$calories kcal',
+                      style: AppTypography.caption(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(title, style: AppTypography.title(fontSize: 16)),
+                const SizedBox(height: 4),
+                Text(
+                  'Standard Portion: $portion',
+                  style: AppTypography.caption(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                    ),
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('Add to Plan', style: TextStyle(fontSize: 13)),
+                    onPressed: onAdd,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _addMealFromClinicalRecipe(ClinicalRecipeModel recipe) {
+    final slotType = recipe.mealSlots.isNotEmpty ? recipe.mealSlots.first : 'custom';
+    String suggestedTime = '12:00 PM';
+    if (slotType.contains('breakfast')) suggestedTime = '08:30 AM';
+    if (slotType.contains('lunch')) suggestedTime = '12:45 PM';
+    if (slotType.contains('snack')) suggestedTime = '04:30 PM';
+    if (slotType.contains('dinner')) suggestedTime = '07:30 PM';
+
+    setState(() {
+      _meals.add(
+        MealModel(
+          mealId: 'meal_${recipe.id}_${DateTime.now().millisecondsSinceEpoch}',
+          name: recipe.cleanTitle,
+          mealType: slotType,
+          time: suggestedTime,
+          portion: recipe.portion,
+          description: recipe.ingredients.join(', '),
+          instructions: recipe.preparationSteps.isNotEmpty
+              ? recipe.preparationSteps.join(' ')
+              : 'Prepare fresh per clinical protocol.',
+          imageUrl: recipe.resolvedImage,
+          order: _meals.length,
+          calories: recipe.calories,
+          proteinGrams: recipe.protein,
+          carbsGrams: recipe.carbs,
+          fatsGrams: recipe.fat,
+        ),
+      );
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Added "${recipe.cleanTitle}" with macro nutrition.'),
+        backgroundColor: AppColors.primary,
       ),
     );
   }
@@ -335,6 +441,7 @@ class _AdminDietPlanEditorScreenState
           instructions: '${recipe.preparationNotes} ${recipe.dietitianNotes}',
           imageUrl: recipe.imageUrl,
           order: nextOrder,
+          calories: recipe.calories,
         ),
       );
     });
@@ -666,10 +773,46 @@ class _AdminDietPlanEditorScreenState
     }
   }
 
+  Future<void> _saveDraft() async {
+    if (!_formKey.currentState!.validate()) return;
+    final adminUid = ref.read(authStateProvider).value?.uid ?? '';
+    final draftPlan = DietPlanModel(
+      planId: 'draft_${widget.targetUserId}_${DateTime.now().millisecondsSinceEpoch}',
+      userId: widget.targetUserId,
+      title: _titleController.text.trim(),
+      notes: _notesController.text.trim(),
+      version: _planVersion,
+      effectiveStartDate: _startDateController.text.trim(),
+      effectiveEndDate: _endDateController.text.trim().isEmpty
+          ? null
+          : _endDateController.text.trim(),
+      status: 'draft',
+      meals: _meals,
+      publishedBy: adminUid,
+    );
+
+    final ok = await ref
+        .read(dietPlanControllerProvider.notifier)
+        .saveDraft(draftPlan);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Draft saved safely for ${widget.targetUserName}.'
+                : 'Could not save draft. Check permissions.',
+          ),
+          backgroundColor: ok ? AppColors.primary : AppColors.error,
+        ),
+      );
+    }
+  }
+
   Future<void> _publishPlan() async {
     if (!_formKey.currentState!.validate()) return;
-    final adminUser = ref.read(currentUserModelProvider).value;
-    if (adminUser == null) return;
+    final adminUid = ref.read(authStateProvider).value?.uid ??
+        ref.read(currentUserModelProvider).value?.uid;
+    if (adminUid == null || adminUid.isEmpty) return;
 
     final planId = 'plan_${widget.targetUserId}_v$_planVersion';
     final plan = DietPlanModel(
@@ -685,12 +828,12 @@ class _AdminDietPlanEditorScreenState
       status: 'published',
       meals: _meals,
       publishedAt: DateTime.now(),
-      publishedBy: adminUser.uid,
+      publishedBy: adminUid,
     );
 
     final res = await ref
         .read(dietPlanControllerProvider.notifier)
-        .publish(plan: plan, adminId: adminUser.uid);
+        .publish(plan: plan, adminId: adminUid);
 
     if (mounted && res != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1257,13 +1400,34 @@ class _AdminDietPlanEditorScreenState
           }),
 
           const SizedBox(height: 32),
-          NourishButton(
-            text: 'Preview & Publish Plan (v$_planVersion)',
-            onPressed: () {
-              if (!_formKey.currentState!.validate()) return;
-              setState(() => _isPreviewMode = true);
-            },
-            isLoading: isControllerLoading,
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    onPressed: isControllerLoading ? null : _saveDraft,
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text(
+                      'Save Draft',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 2,
+                child: NourishButton(
+                  text: 'Preview & Publish Plan (v$_planVersion)',
+                  onPressed: () {
+                    if (!_formKey.currentState!.validate()) return;
+                    setState(() => _isPreviewMode = true);
+                  },
+                  isLoading: isControllerLoading,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 24),
         ],
@@ -1464,6 +1628,63 @@ class _AdminDietPlanEditorScreenState
             onChanged: (val) {
               _meals[index] = _meals[index].copyWith(instructions: val);
             },
+          ),
+          const SizedBox(height: 14),
+
+          // Nutrition Breakdown (Optional)
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  initialValue: meal.calories?.toString() ?? '',
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Calories (kcal)'),
+                  onChanged: (val) {
+                    _meals[index] =
+                        _meals[index].copyWith(calories: int.tryParse(val.trim()));
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  initialValue: meal.proteinGrams?.toString() ?? '',
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Protein (g)'),
+                  onChanged: (val) {
+                    _meals[index] = _meals[index]
+                        .copyWith(proteinGrams: double.tryParse(val.trim()));
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  initialValue: meal.carbsGrams?.toString() ?? '',
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Carbs (g)'),
+                  onChanged: (val) {
+                    _meals[index] = _meals[index]
+                        .copyWith(carbsGrams: double.tryParse(val.trim()));
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  initialValue: meal.fatsGrams?.toString() ?? '',
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Fats (g)'),
+                  onChanged: (val) {
+                    _meals[index] = _meals[index]
+                        .copyWith(fatsGrams: double.tryParse(val.trim()));
+                  },
+                ),
+              ),
+            ],
           ),
         ],
       ),

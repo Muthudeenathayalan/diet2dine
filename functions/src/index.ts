@@ -5,41 +5,51 @@ admin.initializeApp();
 const db = admin.firestore();
 
 /**
- * Helper to check whether caller is an admin / clinical dietitian
+ * Trusted role verification strictly via Firebase Auth custom claims.
  */
-async function verifyIsAdmin(context: functions.https.CallableContext): Promise<boolean> {
-  if (!context.auth) return false;
-  if (context.auth.token.admin === true || context.auth.token.role === "admin") {
-    return true;
+function getCallerRole(context: functions.https.CallableContext): "super_admin" | "dietitian" | "user" | null {
+  if (!context.auth) return null;
+  const token = context.auth.token;
+  const role = typeof token.role === "string" ? token.role : "";
+  if (token.super_admin === true || role === "super_admin" || token.admin === true || role === "admin") {
+    return "super_admin";
   }
-  const userDoc = await db.collection("users").doc(context.auth.uid).get();
-  return userDoc.exists && userDoc.data()?.role === "admin";
+  if (token.dietitian === true || role === "dietitian") {
+    return "dietitian";
+  }
+  return "user";
+}
+
+function isStaffCaller(context: functions.https.CallableContext): boolean {
+  const role = getCallerRole(context);
+  return role === "super_admin" || role === "dietitian";
 }
 
 /**
- * Helper to check care assignment: caller dietitian must be assigned to target patient
+ * Care assignment check: Super Admin has full access; Dietitian only to assigned patients.
  */
-async function verifyCareAssignment(dietitianUid: string, patientUid: string): Promise<boolean> {
+async function verifyCareAssignment(
+  callerRole: "super_admin" | "dietitian" | "user" | null,
+  callerUid: string,
+  patientUid: string
+): Promise<boolean> {
+  if (callerRole === "super_admin") return true;
+  if (callerRole !== "dietitian") return false;
+
   const assignmentDoc = await db.collection("careAssignments").doc(patientUid).get();
-  if (assignmentDoc.exists && assignmentDoc.data()?.dietitianId === dietitianUid) {
+  if (assignmentDoc.exists && assignmentDoc.data()?.dietitianId === callerUid) {
     return true;
   }
   const patientDoc = await db.collection("users").doc(patientUid).get();
-  return patientDoc.exists && patientDoc.data()?.assignedAdminId === dietitianUid;
+  return patientDoc.exists && patientDoc.data()?.assignedAdminId === callerUid;
 }
 
-/**
- * Helper to compute previous day string YYYY-MM-DD
- */
 function getPreviousDay(dateStr: string): string {
   const d = new Date(dateStr + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().split("T")[0];
 }
 
-/**
- * Authoritative streak calculation function
- */
 function calculateAuthoritativeStreak(
   activeDatesSet: Set<string>,
   todayDate: string
@@ -51,7 +61,6 @@ function calculateAuthoritativeStreak(
   if (activeDatesSet.has(todayDate)) {
     checkInAnchor = todayDate;
   } else if (activeDatesSet.has(yesterdayDate)) {
-    // Preserve previous streak while today remains open
     checkInAnchor = yesterdayDate;
   }
 
@@ -62,11 +71,8 @@ function calculateAuthoritativeStreak(
       currentStreak++;
       curr = getPreviousDay(curr);
     }
-  } else {
-    currentStreak = 0;
   }
 
-  // Calculate longest streak in entire history
   let longestStreak = 0;
   let tempStreak = 0;
   for (let i = 0; i < sortedDates.length; i++) {
@@ -74,11 +80,7 @@ function calculateAuthoritativeStreak(
       tempStreak = 1;
     } else {
       const prevExpected = getPreviousDay(sortedDates[i]);
-      if (sortedDates[i - 1] === prevExpected) {
-        tempStreak++;
-      } else {
-        tempStreak = 1;
-      }
+      tempStreak = sortedDates[i - 1] === prevExpected ? tempStreak + 1 : 1;
     }
     if (tempStreak > longestStreak) {
       longestStreak = tempStreak;
@@ -93,178 +95,185 @@ function calculateAuthoritativeStreak(
 }
 
 /**
- * 1. Bootstrap the first admin user securely.
+ * 1. Secure initial Super Admin bootstrap (only permitted if zero staff admins exist
+ * OR if caller is already an authenticated Super Admin). No hardcoded secrets!
  */
 export const bootstrapAdmin = functions.https.onCall(async (data, context) => {
-  const { targetEmail, secretKey } = data;
-  if (!targetEmail) {
+  const { targetEmail } = data || {};
+  if (!targetEmail || typeof targetEmail !== "string") {
     throw new functions.https.HttpsError("invalid-argument", "Target email is required.");
   }
 
-  const configuredSecret = process.env.BOOTSTRAP_SECRET || "diet2dine-admin-bootstrap-2026";
-  const usersSnapshot = await db.collection("users").where("role", "==", "admin").limit(1).get();
-  const hasExistingAdmin = !usersSnapshot.empty;
+  const existingSuperAdmins = await db
+    .collection("users")
+    .where("role", "in", ["super_admin", "admin"])
+    .limit(1)
+    .get();
 
-  if (hasExistingAdmin && secretKey !== configuredSecret) {
-    const callerIsAdmin = await verifyIsAdmin(context);
-    if (!callerIsAdmin) {
-      throw new functions.https.HttpsError("permission-denied", "Unauthorized admin bootstrap request.");
-    }
+  const callerRole = getCallerRole(context);
+  if (!existingSuperAdmins.empty && callerRole !== "super_admin") {
+    throw new functions.https.HttpsError(
+      "permission-denied",
+      "Only an existing Super Admin can promote another admin."
+    );
   }
 
   try {
-    const user = await admin.auth().getUserByEmail(targetEmail);
+    const user = await admin.auth().getUserByEmail(targetEmail.trim());
     await admin.auth().setCustomUserClaims(user.uid, {
+      super_admin: true,
       admin: true,
-      role: "admin",
+      role: "super_admin",
     });
 
     await db.collection("users").doc(user.uid).set(
       {
         uid: user.uid,
         email: user.email,
-        displayName: user.displayName || "Dr. Ananya Sharma",
-        role: "admin",
-        title: "Clinical Dietitian",
+        displayName: user.displayName || "Clinic Super Admin",
+        role: "super_admin",
+        status: "active",
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       },
       { merge: true }
     );
 
     await db.collection("audit_logs").add({
-      action: "BOOTSTRAP_ADMIN",
+      action: "BOOTSTRAP_SUPER_ADMIN",
       targetUid: user.uid,
       targetEmail: user.email,
-      performedBy: context.auth?.uid || "system_bootstrap",
+      performedBy: context.auth?.uid || "initial_bootstrap",
       timestamp: admin.firestore.FieldValue.serverTimestamp(),
     });
 
-    return { success: true, message: `Admin privileges granted to ${targetEmail}` };
+    return { success: true, uid: user.uid, role: "super_admin" };
   } catch (error: any) {
-    throw new functions.https.HttpsError("not-found", `User with email ${targetEmail} not found: ${error.message}`);
+    throw new functions.https.HttpsError("not-found", `Unable to resolve user: ${error.message}`);
   }
 });
 
 /**
- * 2. Publish Daily Plan with completed-meal protection
+ * 2. Super Admin: Create or update privileged Dietitian / Super Admin account with server-side claims.
  */
-export const publishDailyPlan = functions.https.onCall(async (data, context) => {
-  const isAdmin = await verifyIsAdmin(context);
-  if (!isAdmin) {
-    throw new functions.https.HttpsError("permission-denied", "Only administrators can publish diet plans.");
+export const upsertStaffAccount = functions.https.onCall(async (data, context) => {
+  if (getCallerRole(context) !== "super_admin") {
+    throw new functions.https.HttpsError("permission-denied", "Only Super Admins can manage privileged staff accounts.");
   }
 
   const {
-    userId,
-    date, // YYYY-MM-DD
-    meals, // Array of 3 meals: breakfast, lunch, dinner
-    reviewedIntakeRevision,
-    timezone,
-  } = data;
+    email,
+    password,
+    displayName,
+    role = "dietitian",
+    specialization = "Clinical Nutrition",
+    phone = "",
+    status = "active",
+    isAvailable = true,
+  } = data || {};
 
-  if (!userId || !date || !meals || !Array.isArray(meals) || meals.length === 0) {
-    throw new functions.https.HttpsError("invalid-argument", "Missing required diet plan fields.");
+  if (!email || !displayName) {
+    throw new functions.https.HttpsError("invalid-argument", "Email and displayName are required.");
+  }
+  if (role !== "dietitian" && role !== "super_admin") {
+    throw new functions.https.HttpsError("invalid-argument", "Role must be 'dietitian' or 'super_admin'.");
   }
 
-  const callerUid = context.auth?.uid || "admin";
-  const isAssigned = await verifyCareAssignment(callerUid, userId);
-  if (!isAssigned && callerUid !== "admin") {
-    // If not direct assignment, check if unassigned or fallback
-    const patientDoc = await db.collection("users").doc(userId).get();
-    if (patientDoc.exists && patientDoc.data()?.assignedAdminId && patientDoc.data()?.assignedAdminId !== callerUid) {
-      throw new functions.https.HttpsError("permission-denied", "Dietitian is not assigned to this patient.");
+  let userRecord: admin.auth.UserRecord;
+  try {
+    userRecord = await admin.auth().getUserByEmail(String(email).trim());
+    await admin.auth().updateUser(userRecord.uid, {
+      displayName: String(displayName).trim(),
+      disabled: status !== "active",
+    });
+  } catch (err: any) {
+    if (err.code === "auth/user-not-found") {
+      if (!password || String(password).length < 6) {
+        throw new functions.https.HttpsError("invalid-argument", "Password (min 6 chars) is required for a new staff account.");
+      }
+      userRecord = await admin.auth().createUser({
+        email: String(email).trim(),
+        password: String(password),
+        displayName: String(displayName).trim(),
+        emailVerified: true,
+        disabled: status !== "active",
+      });
+    } else {
+      throw new functions.https.HttpsError("internal", err.message || "Auth provisioning error");
     }
   }
 
-  // Completed meal protection: check if meals were already logged for this date
-  const existingLogsSnapshot = await db
-    .collection("users")
-    .doc(userId)
-    .collection("meal_logs")
-    .where("localDate", "==", date)
-    .where("completed", "==", true)
-    .get();
+  const claims =
+    status !== "active"
+      ? { role: "user", super_admin: false, dietitian: false, admin: false }
+      : role === "super_admin"
+      ? { role: "super_admin", super_admin: true, admin: true, dietitian: false }
+      : { role: "dietitian", dietitian: true, super_admin: false, admin: false };
 
-  const loggedSlots = new Set<string>();
-  existingLogsSnapshot.forEach((doc) => {
-    const d = doc.data();
-    if (d.mealId) loggedSlots.add(d.mealId);
-    if (d.slotId) loggedSlots.add(d.slotId);
-  });
+  await admin.auth().setCustomUserClaims(userRecord.uid, claims);
 
-  // Verify versions
-  const versionsColl = db.collection("patients").doc(userId).collection("planDays").doc(date).collection("versions");
-  const existingVersions = await versionsColl.orderBy("version", "desc").limit(1).get();
-  const nextVersion = existingVersions.empty ? 1 : ((existingVersions.docs[0].data().version || 0) + 1);
-
-  const formattedMeals = meals.map((m: any, index: number) => {
-    const slotId = m.slotId || (index === 0 ? "breakfast" : index === 1 ? "lunch" : "dinner");
-    return {
-      mealId: m.mealId || slotId,
-      slotId: slotId,
-      name: m.name,
-      mealType: m.mealType || slotId,
-      time: m.time || (slotId === "breakfast" ? "08:30 AM" : slotId === "lunch" ? "01:00 PM" : "08:00 PM"),
-      portion: m.portion || "1 serving",
-      description: m.description || "",
-      dietitianNote: m.dietitianNote || m.instructions || "",
-      imageUrl: m.imageUrl || null,
-      videoUrl: m.videoUrl || null,
-      order: index,
-    };
-  });
-
-  const planPayload = {
-    date,
-    userId,
-    version: nextVersion,
-    reviewedIntakeRevision: reviewedIntakeRevision || 1,
-    timezone: timezone || "Asia/Kolkata",
-    meals: formattedMeals,
-    status: "published",
-    publishedAt: admin.firestore.FieldValue.serverTimestamp(),
-    publishedBy: callerUid,
+  const staffProfile = {
+    uid: userRecord.uid,
+    email: userRecord.email || String(email).trim(),
+    displayName: String(displayName).trim(),
+    role,
+    specialization: String(specialization),
+    phone: String(phone),
+    status: String(status),
+    isAvailable: Boolean(isAvailable),
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   };
 
+  await db.collection("users").doc(userRecord.uid).set(staffProfile, { merge: true });
+  await db.collection("dietitians").doc(userRecord.uid).set(staffProfile, { merge: true });
+
+  await db.collection("audit_logs").add({
+    action: "UPSERT_STAFF_ACCOUNT",
+    targetUid: userRecord.uid,
+    role,
+    status,
+    performedBy: context.auth!.uid,
+    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  return { success: true, uid: userRecord.uid, role };
+});
+
+/**
+ * 3. Super Admin: Assign patient to a specific dietitian.
+ */
+export const assignPatientToDietitian = functions.https.onCall(async (data, context) => {
+  if (getCallerRole(context) !== "super_admin") {
+    throw new functions.https.HttpsError("permission-denied", "Only Super Admins can assign patients to dietitians.");
+  }
+
+  const { patientId, dietitianId } = data || {};
+  if (!patientId || !dietitianId) {
+    throw new functions.https.HttpsError("invalid-argument", "patientId and dietitianId are required.");
+  }
+
+  const dietitianDoc = await db.collection("dietitians").doc(String(dietitianId)).get();
+  const dietitianUserDoc = await db.collection("users").doc(String(dietitianId)).get();
+  const dietitianName =
+    dietitianDoc.data()?.displayName || dietitianUserDoc.data()?.displayName || "Assigned Dietitian";
+
   const batch = db.batch();
-
-  // Write to patients/{uid}/planDays/{date}/versions/{version}
-  const versionDocRef = versionsColl.doc(String(nextVersion));
-  batch.set(versionDocRef, planPayload);
-
-  // Write active pointer to patients/{uid}/planDays/{date}
-  const activeDayRef = db.collection("patients").doc(userId).collection("planDays").doc(date);
-  batch.set(activeDayRef, {
-    activeVersion: nextVersion,
-    currentPlan: planPayload,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
-
-  // Also maintain backwards-compatibility with diet_plans collection
-  const legacyPlanRef = db.collection("diet_plans").doc(`${userId}_${date}`);
-  batch.set(legacyPlanRef, {
-    planId: `${userId}_${date}`,
-    userId,
-    title: `Diet Plan for ${date}`,
-    version: nextVersion,
-    effectiveStartDate: date,
-    effectiveEndDate: date,
-    meals: formattedMeals,
-    status: "published",
-    publishedAt: admin.firestore.FieldValue.serverTimestamp(),
-    publishedBy: callerUid,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
-
-  // Update user pointer
-  const userRef = db.collection("users").doc(userId);
   batch.set(
-    userRef,
+    db.collection("careAssignments").doc(String(patientId)),
     {
-      hasActivePlan: true,
-      currentPlanId: `${userId}_${date}`,
-      currentPlanVersion: nextVersion,
+      patientId: String(patientId),
+      dietitianId: String(dietitianId),
+      dietitianName,
+      assignedBy: context.auth!.uid,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  batch.set(
+    db.collection("users").doc(String(patientId)),
+    {
+      assignedAdminId: String(dietitianId),
+      assignedAdminName: dietitianName,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     },
     { merge: true }
@@ -273,19 +282,213 @@ export const publishDailyPlan = functions.https.onCall(async (data, context) => 
   await batch.commit();
 
   await db.collection("audit_logs").add({
-    action: "PUBLISH_DAILY_PLAN",
-    userId,
-    date,
-    version: nextVersion,
-    performedBy: callerUid,
+    action: "ASSIGN_PATIENT",
+    patientId,
+    dietitianId,
+    dietitianName,
+    performedBy: context.auth!.uid,
     timestamp: admin.firestore.FieldValue.serverTimestamp(),
   });
 
-  return { success: true, date, version: nextVersion };
+  return { success: true, patientId, dietitianId, dietitianName };
 });
 
 /**
- * 3. Authoritative callable function for checking in or undoing a meal
+ * 4. Publish Diet Plan with immutable versioning & completed-meal protection.
+ */
+export const publishDietPlan = functions.https.onCall(async (data, context) => {
+  const callerRole = getCallerRole(context);
+  if (!isStaffCaller(context) || !context.auth) {
+    throw new functions.https.HttpsError("permission-denied", "Only authorized staff can publish diet plans.");
+  }
+
+  const {
+    planId,
+    userId,
+    title = "Personalized Clinical Nutrition Plan",
+    notes = "",
+    effectiveStartDate,
+    effectiveEndDate = null,
+    date, // optional legacy param
+    meals,
+    status = "published",
+    reviewedIntakeRevision = 1,
+    timezone = "Asia/Kolkata",
+  } = data || {};
+
+  const startDate = effectiveStartDate || date || new Date().toLocaleDateString("en-CA", { timeZone: timezone });
+  if (!userId || !meals || !Array.isArray(meals) || meals.length === 0) {
+    throw new functions.https.HttpsError("invalid-argument", "Missing required diet plan userId or meals.");
+  }
+
+  const hasAccess = await verifyCareAssignment(callerRole, context.auth.uid, String(userId));
+  if (!hasAccess) {
+    throw new functions.https.HttpsError("permission-denied", "Dietitian is not assigned to this patient.");
+  }
+
+  // Determine next version number across patient plans
+  const existingPlansSnap = await db
+    .collection("diet_plans")
+    .where("userId", "==", String(userId))
+    .get();
+  let maxVersion = 0;
+  existingPlansSnap.forEach((doc) => {
+    const v = Number(doc.data()?.version || 0);
+    if (v > maxVersion) maxVersion = v;
+  });
+  const nextVersion = maxVersion + 1;
+
+  // Enforce completed-meal protection for today's active date
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: timezone });
+  const existingLogsSnap = await db
+    .collection("users")
+    .doc(String(userId))
+    .collection("meal_logs")
+    .where("localDate", "==", todayStr)
+    .where("completed", "==", true)
+    .get();
+
+  const completedLogsBySlot = new Map<string, any>();
+  existingLogsSnap.forEach((doc) => {
+    const d = doc.data();
+    const key = String(d.slotId || d.mealId || "").toLowerCase();
+    if (key) completedLogsBySlot.set(key, d);
+  });
+
+  // Preserve previous active plan's meal details for any already-completed slot today
+  let currentActiveMeals: any[] = [];
+  if (completedLogsBySlot.size > 0 && status === "published") {
+    const prevPlanSnap = await db.collection("diet_plans").doc(`plan_${userId}`).get();
+    if (prevPlanSnap.exists && Array.isArray(prevPlanSnap.data()?.meals)) {
+      currentActiveMeals = prevPlanSnap.data()!.meals;
+    }
+  }
+
+  const formattedMeals = meals.map((m: any, index: number) => {
+    const slotId = String(m.slotId || m.mealId || m.mealType || `slot_${index}`);
+    const norm = slotId.toLowerCase();
+    if (completedLogsBySlot.has(norm) && status === "published") {
+      const lockedOriginal = currentActiveMeals.find(
+        (prev) =>
+          String(prev.slotId || prev.mealId || "").toLowerCase() === norm
+      );
+      if (lockedOriginal) {
+        return {
+          ...lockedOriginal,
+          order: index,
+          lockedCompletedToday: true,
+        };
+      }
+    }
+    return {
+      mealId: m.mealId || slotId,
+      slotId,
+      name: m.name || "Prescribed Meal",
+      mealType: m.mealType || slotId,
+      time: m.time || "08:30 AM",
+      portion: m.portion || "1 serving",
+      description: m.description || "",
+      dietitianNote: m.dietitianNote || m.instructions || "",
+      imageUrl: m.imageUrl || null,
+      videoUrl: m.videoUrl || null,
+      calories: m.calories ?? null,
+      proteinGrams: m.proteinGrams ?? null,
+      carbsGrams: m.carbsGrams ?? null,
+      fatsGrams: m.fatsGrams ?? null,
+      order: index,
+    };
+  });
+
+  // Immutable historical version document ID
+  const versionedPlanId =
+    status === "draft" && planId
+      ? String(planId)
+      : `plan_${userId}_v${nextVersion}`;
+
+  const planPayload = {
+    planId: versionedPlanId,
+    userId: String(userId),
+    title: String(title),
+    notes: String(notes),
+    version: nextVersion,
+    reviewedIntakeRevision,
+    timezone,
+    effectiveStartDate: startDate,
+    effectiveEndDate: effectiveEndDate || null,
+    meals: formattedMeals,
+    status: status === "draft" ? "draft" : "published",
+    publishedBy: context.auth.uid,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    ...(status !== "draft"
+      ? { publishedAt: admin.firestore.FieldValue.serverTimestamp() }
+      : {}),
+  };
+
+  const batch = db.batch();
+  batch.set(db.collection("diet_plans").doc(versionedPlanId), planPayload, {
+    merge: true,
+  });
+
+  if (status !== "draft") {
+    // Active pointer doc for immediate mobile app reads
+    batch.set(db.collection("diet_plans").doc(`plan_${userId}`), {
+      ...planPayload,
+      planId: `plan_${userId}`,
+      sourceVersionId: versionedPlanId,
+    });
+
+    // Versioned daily plan pointer
+    batch.set(
+      db
+        .collection("patients")
+        .doc(String(userId))
+        .collection("planDays")
+        .doc(startDate)
+        .collection("versions")
+        .doc(String(nextVersion)),
+      planPayload
+    );
+
+    batch.set(
+      db.collection("patients").doc(String(userId)).collection("planDays").doc(startDate),
+      {
+        activeVersion: nextVersion,
+        currentPlan: planPayload,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }
+    );
+
+    batch.set(
+      db.collection("users").doc(String(userId)),
+      {
+        hasActivePlan: true,
+        currentPlanId: versionedPlanId,
+        currentPlanVersion: nextVersion,
+        dietitianApproved: true,
+        hasPendingApproval: false,
+        status: "active",
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+  }
+
+  await batch.commit();
+
+  await db.collection("audit_logs").add({
+    action: status === "draft" ? "SAVE_PLAN_DRAFT" : "PUBLISH_DIET_PLAN",
+    userId: String(userId),
+    planId: versionedPlanId,
+    version: nextVersion,
+    performedBy: context.auth.uid,
+    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  return { success: true, planId: versionedPlanId, version: nextVersion, status: planPayload.status };
+});
+
+/**
+ * 5. Authoritative Meal Check-In / Undo with dynamic assigned meal count & photo support.
  */
 export const recordMealCheckIn = functions.https.onCall(async (data, context) => {
   if (!context.auth) {
@@ -294,74 +497,114 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
 
   const {
     userId,
-    date, // YYYY-MM-DD
-    slotId, // 'breakfast', 'lunch', 'dinner'
-    completed, // boolean: true = checked in, false = undo
-    timezone,
-  } = data;
+    date,
+    localDate,
+    slotId,
+    mealId,
+    mealName,
+    completed,
+    photoUrl = null,
+    patientNote = null,
+    timezone = "Asia/Kolkata",
+  } = data || {};
 
-  if (!userId || !date || !slotId || completed === undefined) {
+  const targetDate = String(localDate || date || "");
+  const targetSlot = String(slotId || mealId || "");
+  if (!userId || !targetDate || !targetSlot || completed === undefined) {
     throw new functions.https.HttpsError("invalid-argument", "Missing required parameters.");
   }
 
   const callerUid = context.auth.uid;
+  const callerRole = getCallerRole(context);
   const isOwner = callerUid === userId;
-  const isAdmin = await verifyIsAdmin(context);
-  if (!isOwner && !isAdmin) {
-    throw new functions.https.HttpsError("permission-denied", "Unauthorized to update this user's meal log.");
+  const hasStaffAccess = await verifyCareAssignment(callerRole, callerUid, String(userId));
+  if (!isOwner && !hasStaffAccess) {
+    throw new functions.https.HttpsError("permission-denied", "Unauthorized to update this patient's meal log.");
   }
 
-  // Validate not future-dated
-  const userTimezone = timezone || "Asia/Kolkata";
-  const now = new Date();
-  const currentFormatted = now.toLocaleDateString("en-CA", { timeZone: userTimezone });
-  if (date > currentFormatted) {
+  const currentFormatted = new Date().toLocaleDateString("en-CA", { timeZone: timezone });
+  if (targetDate > currentFormatted) {
     throw new functions.https.HttpsError("invalid-argument", "Future-dated check-ins are not permitted.");
   }
 
-  const mealDocId = `${date}_${slotId}`;
-  const userMealLogRef = db.collection("users").doc(userId).collection("meal_logs").doc(mealDocId);
-  const patientDayMealLogRef = db.collection("patients").doc(userId).collection("days").doc(date).collection("mealLogs").doc(slotId);
-  const streakStatsRef = db.collection("users").doc(userId).collection("streak_stats").doc("current");
-
-  // Fetch plan to snapshot meal name and details
-  let mealSnapshotName = slotId;
-  const dayPlanDoc = await db.collection("patients").doc(userId).collection("planDays").doc(date).get();
-  if (dayPlanDoc.exists) {
-    const cur = dayPlanDoc.data()?.currentPlan;
-    if (cur?.meals && Array.isArray(cur.meals)) {
-      const found = cur.meals.find((m: any) => m.slotId === slotId || m.mealId === slotId);
-      if (found?.name) mealSnapshotName = found.name;
+  // Determine assigned meals & meal name dynamically from active plan
+  let mealSnapshotName = String(mealName || targetSlot);
+  let totalAssignedMeals = 4;
+  const activePlanDoc = await db.collection("diet_plans").doc(`plan_${userId}`).get();
+  if (activePlanDoc.exists && Array.isArray(activePlanDoc.data()?.meals)) {
+    const planMeals = activePlanDoc.data()!.meals as any[];
+    if (planMeals.length > 0) totalAssignedMeals = planMeals.length;
+    const found = planMeals.find(
+      (m) => m.mealId === targetSlot || m.slotId === targetSlot
+    );
+    if (found?.name && !mealName) {
+      mealSnapshotName = found.name;
     }
   }
 
-  const batch = db.batch();
+  const mealDocId = `${targetDate}_${targetSlot}`;
+  const userMealLogRef = db.collection("users").doc(String(userId)).collection("meal_logs").doc(mealDocId);
+  const dailyLogRef = db.collection("daily_logs").doc(`${userId}_${targetDate}`);
+  const streakStatsRef = db.collection("users").doc(String(userId)).collection("streak_stats").doc("current");
 
+  const batch = db.batch();
   if (completed) {
-    const logData = {
+    const logData: Record<string, any> = {
       id: mealDocId,
-      userId,
-      slotId,
-      mealId: slotId,
+      userId: String(userId),
+      slotId: targetSlot,
+      mealId: targetSlot,
       mealName: mealSnapshotName,
-      localDate: date,
+      localDate: targetDate,
       completed: true,
+      reviewed: false,
       completedAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
+    if (photoUrl) logData.photoUrl = photoUrl;
+    if (patientNote) logData.patientNote = patientNote;
+
     batch.set(userMealLogRef, logData, { merge: true });
-    batch.set(patientDayMealLogRef, logData, { merge: true });
+    batch.set(
+      dailyLogRef,
+      {
+        userId: String(userId),
+        date: targetDate,
+        totalMealCount: totalAssignedMeals,
+        meals: {
+          [targetSlot]: {
+            mealId: targetSlot,
+            mealName: mealSnapshotName,
+            completed: true,
+            isCompleted: true,
+            photoUrl: photoUrl || null,
+            completedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+        },
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
   } else {
     batch.delete(userMealLogRef);
-    batch.delete(patientDayMealLogRef);
+    batch.set(
+      dailyLogRef,
+      {
+        userId: String(userId),
+        date: targetDate,
+        meals: { [targetSlot]: admin.firestore.FieldValue.delete() },
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
   }
 
   await batch.commit();
 
-  // Authoritative streak re-computation
+  // Authoritative streak recalculation
   const allLogsSnapshot = await db
     .collection("users")
-    .doc(userId)
+    .doc(String(userId))
     .collection("meal_logs")
     .where("completed", "==", true)
     .get();
@@ -373,33 +616,37 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
     const d = doc.data();
     if (d.localDate) {
       activeDatesSet.add(d.localDate);
-      if (d.localDate === date) {
+      if (d.localDate === targetDate) {
         todayMealsCompleted.push(d.slotId || d.mealId);
       }
     }
   });
 
+  await dailyLogRef.set(
+    { completedMealCount: todayMealsCompleted.length },
+    { merge: true }
+  );
+
   const { currentStreak, longestStreak } = calculateAuthoritativeStreak(activeDatesSet, currentFormatted);
+  await streakStatsRef.set(
+    {
+      userId: String(userId),
+      currentStreak,
+      longestStreak,
+      lastCheckInDate: activeDatesSet.size > 0 ? Array.from(activeDatesSet).sort().pop() : null,
+      recentActiveDates: Array.from(activeDatesSet).sort().slice(-30),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
 
-  const streakStats = {
-    userId,
-    currentStreak,
-    longestStreak,
-    lastCheckInDate: activeDatesSet.size > 0 ? Array.from(activeDatesSet).sort().pop() : null,
-    recentActiveDates: Array.from(activeDatesSet).sort().slice(-30),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  };
-
-  await streakStatsRef.set(streakStats, { merge: true });
-
-  // Determine celebration message type
   let celebrationType: "none" | "first_meal" | "another_meal" | "all_meals_completed" = "none";
   let supportiveTitle = "";
   let supportiveMessage = "";
 
   if (completed) {
     const count = todayMealsCompleted.length;
-    if (count >= 3) {
+    if (count >= totalAssignedMeals || totalAssignedMeals <= 1) {
       celebrationType = "all_meals_completed";
       supportiveTitle = "Superb!";
       supportiveMessage = "All your meals are checked in.";
@@ -416,12 +663,13 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
 
   return {
     success: true,
-    slotId,
-    completed,
-    localDate: date,
+    mealId: targetSlot,
+    slotId: targetSlot,
+    completed: Boolean(completed),
+    localDate: targetDate,
     currentStreak,
     todayCompletedCount: todayMealsCompleted.length,
-    totalAssignedMeals: 3,
+    totalAssignedMeals,
     celebrationType,
     supportiveTitle,
     supportiveMessage,
@@ -429,32 +677,82 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
 });
 
 /**
- * 4. Submit Intake Revision
+ * 6. Dietitian/Admin Meal Entry Review & Feedback.
+ */
+export const reviewMealEntry = functions.https.onCall(async (data, context) => {
+  const callerRole = getCallerRole(context);
+  if (!isStaffCaller(context) || !context.auth) {
+    throw new functions.https.HttpsError("permission-denied", "Only authorized staff can review meal submissions.");
+  }
+
+  const { userId, mealLogId, feedback = "", reviewed = true } = data || {};
+  if (!userId || !mealLogId) {
+    throw new functions.https.HttpsError("invalid-argument", "userId and mealLogId are required.");
+  }
+
+  const hasAccess = await verifyCareAssignment(callerRole, context.auth.uid, String(userId));
+  if (!hasAccess) {
+    throw new functions.https.HttpsError("permission-denied", "Dietitian is not assigned to this patient.");
+  }
+
+  await db
+    .collection("users")
+    .doc(String(userId))
+    .collection("meal_logs")
+    .doc(String(mealLogId))
+    .set(
+      {
+        reviewed: Boolean(reviewed),
+        dietitianFeedback: String(feedback),
+        reviewedBy: context.auth.uid,
+        reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+  if (String(feedback).trim().length > 0) {
+    await db
+      .collection("users")
+      .doc(String(userId))
+      .collection("notifications")
+      .add({
+        title: "Meal Feedback from Your Dietitian",
+        body: String(feedback).trim(),
+        type: "meal_feedback",
+        read: false,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+  }
+
+  return { success: true, mealLogId };
+});
+
+/**
+ * 7. Submit & Review Intake Revisions.
  */
 export const submitIntakeRevision = functions.https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "User must be authenticated.");
   }
 
-  const { userId, intakeData } = data;
+  const { userId, intakeData } = data || {};
   if (!userId || !intakeData) {
     throw new functions.https.HttpsError("invalid-argument", "Missing userId or intakeData.");
   }
 
-  if (context.auth.uid !== userId) {
-    const isAdmin = await verifyIsAdmin(context);
-    if (!isAdmin) {
-      throw new functions.https.HttpsError("permission-denied", "Unauthorized intake submission.");
-    }
+  const callerRole = getCallerRole(context);
+  if (context.auth.uid !== userId && !(await verifyCareAssignment(callerRole, context.auth.uid, String(userId)))) {
+    throw new functions.https.HttpsError("permission-denied", "Unauthorized intake submission.");
   }
 
-  const intakesColl = db.collection("patients").doc(userId).collection("intakes");
+  const intakesColl = db.collection("patients").doc(String(userId)).collection("intakes");
   const existing = await intakesColl.orderBy("revision", "desc").limit(1).get();
-  const nextRevision = existing.empty ? 1 : ((existing.docs[0].data().revision || 0) + 1);
+  const nextRevision = existing.empty ? 1 : (Number(existing.docs[0].data().revision || 0) + 1);
 
   const payload = {
     ...intakeData,
-    userId,
+    userId: String(userId),
     revision: nextRevision,
     status: "submitted",
     submittedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -462,11 +760,10 @@ export const submitIntakeRevision = functions.https.onCall(async (data, context)
   };
 
   await intakesColl.doc(String(nextRevision)).set(payload);
-
-  // Update user doc
-  await db.collection("users").doc(userId).set(
+  await db.collection("users").doc(String(userId)).set(
     {
       status: "submitted",
+      hasPendingApproval: true,
       currentIntakeRevision: nextRevision,
       intakeData: payload,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -477,37 +774,39 @@ export const submitIntakeRevision = functions.https.onCall(async (data, context)
   return { success: true, revision: nextRevision };
 });
 
-/**
- * 5. Review Intake (Approve or Clarification Request)
- */
 export const reviewIntake = functions.https.onCall(async (data, context) => {
-  const isAdmin = await verifyIsAdmin(context);
-  if (!isAdmin) {
-    throw new functions.https.HttpsError("permission-denied", "Only administrators can review intakes.");
+  const callerRole = getCallerRole(context);
+  if (!isStaffCaller(context) || !context.auth) {
+    throw new functions.https.HttpsError("permission-denied", "Only authorized staff can review intakes.");
   }
 
-  const { userId, revision, status, clarificationNote } = data;
-  if (!userId || !revision || !status) {
+  const { userId, revision = 1, status, clarificationNote } = data || {};
+  if (!userId || !status) {
     throw new functions.https.HttpsError("invalid-argument", "Missing required parameters.");
   }
 
-  const intakeDocRef = db.collection("patients").doc(userId).collection("intakes").doc(String(revision));
-  const updatePayload: any = {
+  if (!(await verifyCareAssignment(callerRole, context.auth.uid, String(userId)))) {
+    throw new functions.https.HttpsError("permission-denied", "Dietitian is not assigned to this patient.");
+  }
+
+  const intakeDocRef = db.collection("patients").doc(String(userId)).collection("intakes").doc(String(revision));
+  const updatePayload: Record<string, any> = {
     status,
-    reviewedBy: context.auth?.uid,
+    reviewedBy: context.auth.uid,
     reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   };
 
-  if (status === "needs-information" && clarificationNote) {
+  if (clarificationNote) {
     updatePayload.clarificationNote = clarificationNote;
   }
 
   await intakeDocRef.set(updatePayload, { merge: true });
-
-  await db.collection("users").doc(userId).set(
+  await db.collection("users").doc(String(userId)).set(
     {
       status,
+      hasPendingApproval: status === "submitted" || status === "needs-information",
+      dietitianApproved: status === "approved" || status === "reviewed",
       intakeClarificationNote: clarificationNote || null,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     },
@@ -518,46 +817,86 @@ export const reviewIntake = functions.https.onCall(async (data, context) => {
 });
 
 /**
- * 6. Send Care Message (persisted conversation between user and dietitian)
+ * 8. Respond to Patient Help Request (dedicated callable + notification).
+ */
+export const respondHelpRequest = functions.https.onCall(async (data, context) => {
+  const callerRole = getCallerRole(context);
+  if (!isStaffCaller(context) || !context.auth) {
+    throw new functions.https.HttpsError("permission-denied", "Only authorized staff can respond to help requests.");
+  }
+
+  const { requestId, adminResponse, status = "resolved" } = data || {};
+  if (!requestId || !adminResponse) {
+    throw new functions.https.HttpsError("invalid-argument", "requestId and adminResponse are required.");
+  }
+
+  const reqRef = db.collection("help_requests").doc(String(requestId));
+  const reqDoc = await reqRef.get();
+  if (!reqDoc.exists) {
+    throw new functions.https.HttpsError("not-found", "Help request not found.");
+  }
+
+  const targetUserId = String(reqDoc.data()?.userId || "");
+  if (targetUserId && !(await verifyCareAssignment(callerRole, context.auth.uid, targetUserId))) {
+    throw new functions.https.HttpsError("permission-denied", "Dietitian is not assigned to this patient.");
+  }
+
+  await reqRef.update({
+    adminResponse: String(adminResponse).trim(),
+    status: String(status),
+    respondedBy: context.auth.uid,
+    respondedAt: admin.firestore.FieldValue.serverTimestamp(),
+    unreadByAdmin: false,
+    unreadByPatient: true,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  if (targetUserId) {
+    await db
+      .collection("users")
+      .doc(targetUserId)
+      .collection("notifications")
+      .add({
+        title: "New Dietitian Reply",
+        body: String(adminResponse).trim(),
+        type: "help_response",
+        requestId: String(requestId),
+        read: false,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+  }
+
+  return { success: true, requestId };
+});
+
+/**
+ * 9. Persisted Care Message Thread.
  */
 export const sendCareMessage = functions.https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "User must be authenticated.");
   }
 
-  const { userId, messageText, mealContext } = data;
+  const { userId, messageText, mealContext } = data || {};
   if (!userId || !messageText) {
     throw new functions.https.HttpsError("invalid-argument", "Missing userId or messageText.");
   }
 
   const callerUid = context.auth.uid;
+  const callerRole = getCallerRole(context);
   const isOwner = callerUid === userId;
-  const isAdmin = await verifyIsAdmin(context);
-  if (!isOwner && !isAdmin) {
+  const hasStaffAccess = await verifyCareAssignment(callerRole, callerUid, String(userId));
+  if (!isOwner && !hasStaffAccess) {
     throw new functions.https.HttpsError("permission-denied", "Unauthorized to participate in this care thread.");
   }
 
-  const senderRole = isAdmin ? "dietitian" : "user";
-  const messagesColl = db.collection("patients").doc(userId).collection("careMessages");
-
-  const messageDoc = {
-    userId,
+  const senderRole = isOwner ? "user" : "dietitian";
+  const docRef = await db.collection("patients").doc(String(userId)).collection("careMessages").add({
+    userId: String(userId),
     senderId: callerUid,
     senderRole,
-    messageText,
+    messageText: String(messageText).trim(),
     mealContext: mealContext || null,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-  };
-
-  const docRef = await messagesColl.add(messageDoc);
-
-  // Also support legacy help_requests collection
-  await db.collection("help_requests").add({
-    userId,
-    senderId: callerUid,
-    questionText: messageText,
-    mealName: mealContext || "General Nutrition",
-    status: isAdmin ? "resolved" : "open",
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 
@@ -565,8 +904,7 @@ export const sendCareMessage = functions.https.onCall(async (data, context) => {
 });
 
 /**
- * Aliases for backwards compatibility with existing clients
+ * Legacy callable aliases kept compatible with repaired signatures.
  */
-export const publishDietPlan = publishDailyPlan;
+export const publishDailyPlan = publishDietPlan;
 export const setMealCompletion = recordMealCheckIn;
-export const respondHelpRequest = reviewIntake;

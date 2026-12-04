@@ -5,7 +5,16 @@ class AppConstants {
 
   // Roles
   static const String roleUser = 'user';
-  static const String roleAdmin = 'admin';
+  static const String rolePatient = 'patient';
+  static const String roleDietitian = 'dietitian';
+  static const String roleSuperAdmin = 'super_admin';
+  static const String roleAdmin = 'admin'; // Legacy alias for super_admin
+
+  static const List<String> staffRoles = [
+    roleSuperAdmin,
+    roleDietitian,
+    roleAdmin,
+  ];
 
   // Submission Statuses
   static const String submissionDraft = 'draft';

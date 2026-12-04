@@ -1,7 +1,7 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    
+
     // Deny all by default
     match /{allPaths=**} {
       allow read, write: if false;
@@ -11,25 +11,67 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function isAdmin() {
+    function isSuperAdmin() {
       return isAuthenticated() && (
-        request.auth.token.admin == true ||
-        request.auth.token.role == 'admin'
+        request.auth.token.get('super_admin', false) == true ||
+        request.auth.token.get('role', '') == 'super_admin' ||
+        request.auth.token.get('admin', false) == true ||
+        request.auth.token.get('role', '') == 'admin'
       );
+    }
+
+    function isDietitian() {
+      return isAuthenticated() && (
+        request.auth.token.get('dietitian', false) == true ||
+        request.auth.token.get('role', '') == 'dietitian'
+      );
+    }
+
+    function isStaff() {
+      return isSuperAdmin() || isDietitian();
     }
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // User private health reports
+    function isAllowedReportType() {
+      return request.resource != null &&
+        request.resource.size < 20 * 1024 * 1024 &&
+        request.resource.contentType != null && (
+          request.resource.contentType.matches('image/.*') ||
+          request.resource.contentType == 'application/pdf'
+        );
+    }
+
+    function isAllowedImageUpload() {
+      return request.resource != null &&
+        request.resource.size < 10 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    // User private medical reports (Images & PDF only, max 20MB)
     // Path: users/{userId}/reports/{fileName}
     match /users/{userId}/reports/{fileName} {
-      // User can upload documents max 20MB, images or PDF only
-      allow write: if (isOwner(userId) || isAdmin()) &&
-        request.resource.size < 20 * 1024 * 1024;
-      allow read: if isOwner(userId) || isAdmin();
-      allow delete: if isOwner(userId) || isAdmin();
+      allow read: if isOwner(userId) || isStaff();
+      allow write: if (isOwner(userId) || isStaff()) && isAllowedReportType();
+      allow delete: if isOwner(userId) || isSuperAdmin();
+    }
+
+    // Patient meal submission food photos (Images only, max 10MB)
+    // Path: users/{userId}/meal_photos/{fileName}
+    match /users/{userId}/meal_photos/{fileName} {
+      allow read: if isOwner(userId) || isStaff();
+      allow write: if (isOwner(userId) || isStaff()) && isAllowedImageUpload();
+      allow delete: if isOwner(userId) || isSuperAdmin();
+    }
+
+    // Food / recipe images managed by portal staff
+    match /recipes/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff() && isAllowedImageUpload();
+      allow delete: if isSuperAdmin();
     }
   }
 }

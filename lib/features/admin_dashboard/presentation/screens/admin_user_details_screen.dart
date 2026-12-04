@@ -1,9 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:nourish/core/demo/demo_data.dart';
 import 'package:nourish/core/firebase/firebase_config.dart';
 import 'package:nourish/core/theme/app_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
@@ -57,23 +58,22 @@ class _AdminUserDetailsScreenState
   int _selectedTabIndex = 0;
   String _activeSubTab = 'Profile';
 
-  // Clinical Demographics & Biometrics (matching Image 2)
+  // Clinical Demographics & Biometrics
   Map<String, dynamic>? _intakeData;
-  String _phone = '+91 94892 57621';
-  String _gender = 'Female';
+  String _phone = 'Not provided';
+  String _gender = 'Not specified';
   double _currentWeight = 65.0;
   final double _startWeight = 68.4;
   double _targetWeight = 58.0;
   double _heightCm = 154.0;
   String _primaryGoal = 'Metabolic Reversal & Caloric Deficit';
-  String _medicationStatus = 'Thyronorm 50mcg (Fasting)';
+  String _medicationStatus = 'No active Rx logged';
   final String _insulinStatus = 'No (Non-Insulin Dependent)';
-  final String _preferredCallTime = '11:00 AM - 01:00 PM';
-  final String _programStage = 'Onset of Reversal (Target: Normal BGL)';
-  final String _packageDuration = '6 Month Clinical Protocol';
-  final int _adherencePoints = 780;
-  final String _cgmStatus = 'Active Sensor (Monitored)';
-  List<String> _medicalConditions = ['Hypothyroidism'];
+  String _preferredCallTime = '11:00 AM - 01:00 PM';
+  final String _programStage = 'Active Clinical Monitoring';
+  final String _packageDuration = 'Clinical Care Protocol';
+  final String _cgmStatus = 'Not linked';
+  List<String> _medicalConditions = [];
 
   // Vitals State
   final _fastingBglController = TextEditingController(text: '96');
@@ -304,16 +304,34 @@ class _AdminUserDetailsScreenState
         }
       }
 
-      final weightDoc = await FirebaseConfig.firestore
+      // Load latest weight_logs across both canonical and legacy fields
+      final weightSnap = await FirebaseConfig.firestore
           .collection('weight_logs')
-          .doc('${widget.userId}_$todayStr')
+          .where('userId', isEqualTo: widget.userId)
+          .limit(10)
           .get();
-      if (weightDoc.exists && weightDoc.data() != null) {
-        final w = (weightDoc.data()!['weight'] as num?)?.toDouble();
+      if (weightSnap.docs.isNotEmpty) {
+        final latest = weightSnap.docs.first.data();
+        final w = ((latest['weightKg'] ?? latest['weight']) as num?)?.toDouble();
         if (w != null && w > 0) {
           _currentWeight = w;
-          _weightController.text = w.toString();
+          _weightController.text = w.toStringAsFixed(1);
         }
+      }
+
+      // Load today's clinical vitals if logged
+      final vitalsDoc = await FirebaseConfig.firestore
+          .collection('vitals_logs')
+          .doc('${widget.userId}_$todayStr')
+          .get();
+      if (vitalsDoc.exists && vitalsDoc.data() != null) {
+        final vd = vitalsDoc.data()!;
+        if (vd['fastingBgl'] != null) _fastingBglController.text = '${vd['fastingBgl']}';
+        if (vd['postMealBgl'] != null) _postMealBglController.text = '${vd['postMealBgl']}';
+        if (vd['hba1c'] != null) _hba1cController.text = '${vd['hba1c']}';
+        if (vd['systolicBp'] != null) _systolicBpController.text = '${vd['systolicBp']}';
+        if (vd['diastolicBp'] != null) _diastolicBpController.text = '${vd['diastolicBp']}';
+        if (vd['pulse'] != null) _pulseController.text = '${vd['pulse']}';
       }
 
       final stepDoc = await FirebaseConfig.firestore
@@ -404,7 +422,8 @@ class _AdminUserDetailsScreenState
         'systolicBp': int.tryParse(_systolicBpController.text.trim()) ?? 118,
         'diastolicBp': int.tryParse(_diastolicBpController.text.trim()) ?? 78,
         'pulse': int.tryParse(_pulseController.text.trim()) ?? 72,
-        'loggedBy': 'Dr. Ananya Sharma, RD',
+        'loggedBy':
+            ref.read(authStateProvider).value?.displayName ?? 'Dietitian',
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -804,6 +823,43 @@ class _AdminUserDetailsScreenState
     }
 
     final p = _patient!;
+    final currentUser = ref.watch(currentUserModelProvider).value;
+    if (currentUser != null &&
+        currentUser.isDietitian &&
+        !currentUser.isSuperAdmin &&
+        p.assignedAdminId != currentUser.uid) {
+      return Scaffold(
+        backgroundColor: AppColors.backgroundLight,
+        appBar: AppBar(title: const Text('Access Restricted')),
+        body: Center(
+          child: NourishCard(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_person_rounded,
+                    size: 44, color: AppColors.error),
+                const SizedBox(height: 12),
+                Text(
+                  'Patient Assigned to Another Dietitian',
+                  style: AppTypography.serifHeading(fontSize: 20),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'You can only view and manage patients assigned to your care roster.',
+                  style: AppTypography.caption(fontSize: 14),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () => context.go('/care/users'),
+                  child: const Text('Back to My Roster'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final submissionsAsync = ref.watch(userSubmissionsProvider(widget.userId));
     final streakAsync = ref.watch(streakStatsProvider(widget.userId));
     final plansAsync = ref.watch(userAllPlansProvider(widget.userId));
@@ -1007,7 +1063,51 @@ class _AdminUserDetailsScreenState
     );
   }
 
+  Future<void> _confirmAndPersistCallSlot(
+    BuildContext ctx,
+    String dateLabel,
+    String timeSlot,
+  ) async {
+    final staff = ref.read(currentUserModelProvider).value;
+    final p = _patient;
+    if (p != null) {
+      await FirebaseConfig.firestore.collection('consultation_bookings').add({
+        'userId': p.uid,
+        'patientName': p.displayName,
+        'phone': _phone,
+        'age': '${p.age ?? ""}',
+        'healthGoals': _primaryGoal,
+        'medicalNotes': 'Scheduled directly by dietitian via EHR',
+        'preferredDate': dateLabel,
+        'preferredTimeSlot': timeSlot,
+        'status': 'Confirmed',
+        'assignedDietitianId': staff?.uid ?? '',
+        'assignedDietitianName': staff?.displayName ?? 'Clinical Dietitian',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      await FirebaseConfig.firestore.collection('users').doc(p.uid).set({
+        'preferredCallTime': timeSlot,
+        'hasPendingConsultation': false,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) {
+        setState(() => _preferredCallTime = timeSlot);
+      }
+    }
+    if (ctx.mounted) Navigator.pop(ctx);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Consultation confirmed for $dateLabel at $timeSlot.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
+  }
+
   void _showScheduleDialog() {
+    final staff = ref.read(currentUserModelProvider).value;
+    final staffName = staff?.displayName ?? 'Assigned Dietitian';
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1039,48 +1139,42 @@ class _AdminUserDetailsScreenState
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.check_circle_outline, color: Color(0xFF16A34A)),
+              leading: const Icon(Icons.check_circle_outline, color: AppColors.success),
               title: const Text('Today, 11:30 AM - 12:00 PM', style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('Dr. Ananya Sharma, RD (Available)'),
+              subtitle: Text('$staffName (Available)'),
               trailing: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
+                  backgroundColor: AppColors.primaryLight,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  minimumSize: const Size(0, 32),
                 ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Consultation slot confirmed for today at 11:30 AM.'),
-                      backgroundColor: Color(0xFF16A34A),
-                    ),
-                  );
-                },
+                onPressed: () => _confirmAndPersistCallSlot(
+                  ctx,
+                  DateFormat('yyyy-MM-dd').format(DateTime.now()),
+                  '11:30 AM - 12:00 PM',
+                ),
                 child: const Text('Book Slot', style: TextStyle(fontSize: 11)),
               ),
             ),
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.check_circle_outline, color: Color(0xFF16A34A)),
+              leading: const Icon(Icons.check_circle_outline, color: AppColors.success),
               title: const Text('Tomorrow, 12:00 PM - 12:30 PM', style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('Dr. Ananya Sharma, RD (Available)'),
+              subtitle: Text('$staffName (Available)'),
               trailing: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
+                  backgroundColor: AppColors.primaryLight,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  minimumSize: const Size(0, 32),
                 ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Consultation slot confirmed for tomorrow at 12:00 PM.'),
-                      backgroundColor: Color(0xFF16A34A),
-                    ),
-                  );
-                },
+                onPressed: () => _confirmAndPersistCallSlot(
+                  ctx,
+                  DateFormat('yyyy-MM-dd').format(DateTime.now().add(const Duration(days: 1))),
+                  '12:00 PM - 12:30 PM',
+                ),
                 child: const Text('Book Slot', style: TextStyle(fontSize: 11)),
               ),
             ),
@@ -1369,10 +1463,15 @@ class _AdminUserDetailsScreenState
                 ],
               ),
               const SizedBox(height: 6),
-              _buildClinicalRow('Start Date:', '15 Nov 2024 (14d active)'),
-              _buildClinicalRow('Next Call Date:', '05 Dec 2024'),
-              _buildClinicalRow('CGM Sent with Pkg:', 'Yes (Active Sensor)'),
-              _buildClinicalRow('Protocol Set:', 'Yes (Verified)'),
+              _buildClinicalRow(
+                'Start Date:',
+                p.createdAt != null
+                    ? DateFormat('dd MMM yyyy').format(p.createdAt!)
+                    : 'Active',
+              ),
+              _buildClinicalRow('Preferred Call:', _preferredCallTime),
+              _buildClinicalRow('Account Status:', p.status.toUpperCase()),
+              _buildClinicalRow('Diet Plan:', p.hasActivePlan ? 'Published v${p.currentPlanVersion ?? 1}' : 'Pending'),
             ],
           );
 
@@ -1393,74 +1492,64 @@ class _AdminUserDetailsScreenState
                   ),
                   DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
-                      value: _primaryGoal,
+                      value: [
+                        'Thyroid Care & Caloric Deficit',
+                        'Metabolic Reversal & Caloric Deficit',
+                        'PCOS Management & Hormonal Balance',
+                        'Type 2 Diabetes Reversal',
+                        'Cardiovascular Wellness',
+                      ].contains(_primaryGoal)
+                          ? _primaryGoal
+                          : 'Metabolic Reversal & Caloric Deficit',
                       isDense: true,
-                      icon: const Icon(Icons.arrow_drop_down, size: 16, color: Color(0xFF2563EB)),
+                      icon: const Icon(Icons.arrow_drop_down, size: 16, color: AppColors.primaryLight),
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF0F172A),
                       ),
-                      items: [
+                      items: const [
                         'Thyroid Care & Caloric Deficit',
                         'Metabolic Reversal & Caloric Deficit',
                         'PCOS Management & Hormonal Balance',
                         'Type 2 Diabetes Reversal',
                         'Cardiovascular Wellness',
                       ].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                      onChanged: (val) {
-                        if (val != null) setState(() => _primaryGoal = val);
+                      onChanged: (val) async {
+                        if (val != null) {
+                          setState(() => _primaryGoal = val);
+                          await FirebaseConfig.firestore
+                              .collection('users')
+                              .doc(p.uid)
+                              .set({
+                            'clinicalIntake': {'primaryGoal': val},
+                            'updatedAt': FieldValue.serverTimestamp(),
+                          }, SetOptions(merge: true));
+                        }
                       },
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 5),
-              _buildClinicalRow('Program Suggestion:', 'Reverse & Caloric Deficit'),
-              _buildClinicalRow('Reversal Status:', _programStage),
-              _buildClinicalRow('Completed Date:', '2025-04-10'),
+              _buildClinicalRow('Program Stage:', _programStage),
               _buildClinicalRow('Package Duration:', _packageDuration),
-              _buildClinicalRow('Latest Review:', 'Targeted & Normal BGL'),
+              _buildClinicalRow('Timezone:', p.timezone),
               _buildClinicalRow('CGM Sensor Device:', _cgmStatus),
               _buildClinicalRow('Clinical Cadence:', 'Bi-Weekly Review'),
             ],
           );
 
-          // Column 3: Biometrics, Anthropometrics & Points
+          // Column 3: Biometrics, Anthropometrics & Streak
           final col3 = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.5),
-                child: Text.rich(
-                  TextSpan(
-                    text: 'Total Points: ',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF64748B),
-                    ),
-                    children: [
-                      TextSpan(
-                        text: '$_adherencePoints pts (94% Adherence)',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2563EB),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              _buildClinicalRow('Last 30 Day Points:', '30 | Fitness: 14'),
-              _buildClinicalRow('Last 7 Day Points:', '0 | Fitness: 0'),
-              _buildClinicalRow('Expected Coach Calls:', '12 Consultations'),
-              _buildClinicalRow('Coach Calls Done:', '2 Completed (10 Remaining)'),
+              _buildClinicalRow('Current Streak:', '$currentStreak consecutive day(s)'),
               _buildClinicalRow('Current BMI:', '$_currentBmi ($_bmiCategory)'),
-              _buildClinicalRow('Start BMI:', '$_startBmi (Delta: -1.4)'),
-              _buildClinicalRow('Current Weight:', '${liveWeightKg.toStringAsFixed(1)} kg (Start: $_startWeight kg)'),
-              _buildClinicalRow('Height:', '${_heightCm.toStringAsFixed(0)} cm (5\'1") • Ideal: $_idealWeightRange'),
+              _buildClinicalRow('Start BMI:', '$_startBmi'),
+              _buildClinicalRow('Current Weight:', '${liveWeightKg.toStringAsFixed(1)} kg'),
+              _buildClinicalRow('Target Weight:', '${_targetWeight.toStringAsFixed(1)} kg'),
+              _buildClinicalRow('Height:', '${_heightCm.toStringAsFixed(0)} cm • Ideal: $_idealWeightRange'),
             ],
           );
 
@@ -1469,14 +1558,18 @@ class _AdminUserDetailsScreenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildClinicalRow('Medication Status:', _medicationStatus),
-              _buildClinicalRow('Medication Date:', '2024-11-21'),
               _buildClinicalRow('Insulin Status:', _insulinStatus),
-              _buildClinicalRow('Tiny Habit / SKS:', 'Active (Warm Water + 15m Walk)'),
-              _buildClinicalRow('Lead Dietitian:', 'Dr. Ananya Sharma, RD'),
-              _buildClinicalRow('Coach Notes Read:', 'Dr. Ananya (Verified)'),
-              _buildClinicalRow('Fitness Coach:', 'Akshata Kumar Sah'),
-              _buildClinicalRow('Caregiver Name:', 'Mangayarkarasi'),
-              _buildClinicalRow('Consultation Credits:', '2 out of 4 Available'),
+              _buildClinicalRow(
+                'Conditions:',
+                _medicalConditions.isNotEmpty
+                    ? _medicalConditions.join(', ')
+                    : 'None reported',
+              ),
+              _buildClinicalRow(
+                'Assigned Dietitian:',
+                p.assignedAdminName ?? 'Unassigned',
+              ),
+              _buildClinicalRow('Patient UID:', p.uid),
             ],
           );
 
@@ -2380,89 +2473,152 @@ class _AdminUserDetailsScreenState
   }
 
   Widget _buildMedicationSection(UserModel p) {
+    final medsStream =
+        ref.read(healthTrackerRepositoryProvider).streamMedications(p.uid);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         NourishCard(
           padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: StreamBuilder<List<MedicationItem>>(
+            stream: medsStream,
+            builder: (context, snap) {
+              final meds = snap.data ?? const <MedicationItem>[];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF3E8FF),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.medication_outlined,
-                          color: Color(0xFF7E22CE),
-                          size: 20,
-                        ),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.selectedSurfaceLight,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.medication_outlined,
+                              color: AppColors.primaryLight,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Active Prescriptions & Supplements',
+                            style: AppTypography.serifHeading(fontSize: 18),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Active Prescriptions & Drug-Nutrient Protocol',
-                        style: AppTypography.serifHeading(fontSize: 18),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                        ),
+                        onPressed: () => _showAddMedicationDialog(p.uid),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add Medication',
+                            style: TextStyle(fontSize: 12)),
                       ),
                     ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text(
-                      '96% Medication Adherence',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF15803D),
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 16),
+                  if (meds.isEmpty)
+                    Text(
+                      'No medications or supplements logged by ${p.displayName} yet.',
+                      style: AppTypography.caption(fontSize: 13.5),
+                    )
+                  else
+                    ...meds.map((m) => ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            m.isTakenToday
+                                ? Icons.check_circle_rounded
+                                : Icons.medication_liquid_outlined,
+                            color: m.isTakenToday
+                                ? AppColors.success
+                                : AppColors.primaryLight,
+                          ),
+                          title: Text('${m.name} (${m.dosage})',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('Timing: ${m.timing}'),
+                          trailing: Switch(
+                            value: m.isTakenToday,
+                            onChanged: (val) => ref
+                                .read(healthTrackerRepositoryProvider)
+                                .toggleMedicationTaken(m.id, val),
+                          ),
+                        )),
                 ],
-              ),
-              const SizedBox(height: 16),
-              _buildMedicationRow(
-                medName: 'Thyronorm (Levothyroxine Sodium) 50 mcg',
-                timing: 'Morning Fasting (30 mins before breakfast)',
-                dose: '1 Tablet Daily',
-                purpose: 'Hypothyroidism Hormone Replacement',
-                caution:
-                    'Take with plain water. Avoid calcium, iron, or soy within 4 hours.',
-              ),
-              const Divider(height: 24),
-              _buildMedicationRow(
-                medName: 'Vitamin D3 Cholecalciferol 60,000 IU',
-                timing: 'Sunday Post-Lunch',
-                dose: '1 Capsule Weekly',
-                purpose: 'Bone Density & Immune Modulation',
-                caution:
-                    'Consume alongside healthy dietary fats for optimal bioavailability.',
-              ),
-              const Divider(height: 24),
-              _buildMedicationRow(
-                medName: 'Probiotic Complex (10 Billion CFU)',
-                timing: 'Evening with Dinner',
-                dose: '1 Capsule Daily',
-                purpose: 'Gut Microbiome & Metabolic Balance',
-                caution:
-                    'Store in cool place. Maintain regular circadian timing.',
-              ),
-            ],
+              );
+            },
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _showAddMedicationDialog(String patientUid) async {
+    final nameCtrl = TextEditingController();
+    final dosageCtrl = TextEditingController();
+    String timing = 'Morning';
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Prescribe / Log Medication'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration:
+                    const InputDecoration(labelText: 'Medication / Supplement'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: dosageCtrl,
+                decoration: const InputDecoration(labelText: 'Dosage'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: timing,
+                decoration: const InputDecoration(labelText: 'Timing'),
+                items: const ['Morning', 'Afternoon', 'Night']
+                    .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setLocal(() => timing = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                if (nameCtrl.text.trim().isEmpty) return;
+                await ref.read(healthTrackerRepositoryProvider).addMedication(
+                      MedicationItem(
+                        id: '',
+                        userId: patientUid,
+                        name: nameCtrl.text.trim(),
+                        dosage: dosageCtrl.text.trim(),
+                        timing: timing,
+                      ),
+                    );
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2782,83 +2938,6 @@ class _AdminUserDetailsScreenState
     );
   }
 
-  Widget _buildMedicationRow({
-    required String medName,
-    required String timing,
-    required String dose,
-    required String purpose,
-    required String caution,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                medName,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E293B),
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEDE9FE),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                dose,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF6D28D9),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            const Icon(
-              Icons.access_time_rounded,
-              size: 13,
-              color: Color(0xFF64748B),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              timing,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF475569),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 3),
-        Text(
-          'Purpose: $purpose',
-          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'Clinical Directive: $caution',
-          style: const TextStyle(
-            fontSize: 11,
-            fontStyle: FontStyle.italic,
-            color: Color(0xFFB45309),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildAuditStreamRow({
     required String time,
     required String meal,
@@ -3083,12 +3162,37 @@ class _AdminUserDetailsScreenState
                               ),
                               ElevatedButton(
                                 onPressed: () async {
-                                  Navigator.of(ctx).pop();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Clarification note sent to patient.'),
-                                    ),
-                                  );
+                                  final note = _clarificationController.text.trim();
+                                  if (note.isNotEmpty) {
+                                    await FirebaseConfig.firestore
+                                        .collection('users')
+                                        .doc(p.uid)
+                                        .set({
+                                      'status': 'needs-information',
+                                      'hasPendingApproval': true,
+                                      'intakeClarificationNote': note,
+                                      'updatedAt': FieldValue.serverTimestamp(),
+                                    }, SetOptions(merge: true));
+                                    await FirebaseConfig.firestore
+                                        .collection('users')
+                                        .doc(p.uid)
+                                        .collection('notifications')
+                                        .add({
+                                      'title': 'Intake Clarification Requested',
+                                      'body': note,
+                                      'type': 'intake_clarification',
+                                      'read': false,
+                                      'createdAt': FieldValue.serverTimestamp(),
+                                    });
+                                  }
+                                  if (ctx.mounted) Navigator.of(ctx).pop();
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Clarification note saved and sent to patient.'),
+                                      ),
+                                    );
+                                  }
                                 },
                                 child: const Text('Send'),
                               ),
@@ -3102,7 +3206,7 @@ class _AdminUserDetailsScreenState
                       icon: const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
                       label: const Text('Approve Clinical Intake'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF16A34A),
+                        backgroundColor: AppColors.success,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       ),
@@ -3111,26 +3215,26 @@ class _AdminUserDetailsScreenState
                             .read(clinicalIntakeProvider.notifier)
                             .approvePatientIntake(
                               p.uid,
-                              adminName: adminUser?.displayName ?? 'Dr. Ananya Sharma, RD',
+                              adminName: adminUser?.displayName ?? 'Dietitian',
                             );
-                        if (!p.hasActivePlan) {
-                          await ref.read(dietPlanRepositoryProvider).saveAndActivateClinicalPlan(
-                                userId: p.uid,
-                                planTitle: 'Circadian Metabolic & Thyroid Balance Plan',
-                                meals: demoMealsList,
-                                notes: 'Doctor-prescribed meal schedule aligned with circadian insulin sensitivity.',
-                                adminId: adminUser?.displayName ?? 'Dr. Ananya Sharma, RD',
-                              );
-                        }
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
                               ok
-                                  ? '🎉 Clinical intake approved for ${p.displayName}! Patient portal updated in real-time.'
-                                  : 'Approval complete.',
+                                  ? 'Clinical intake approved for ${p.displayName}.'
+                                  : 'Approval updated.',
                             ),
-                            backgroundColor: const Color(0xFF16A34A),
+                            action: !p.hasActivePlan
+                                ? SnackBarAction(
+                                    label: 'BUILD PLAN',
+                                    textColor: Colors.white,
+                                    onPressed: () => context.push(
+                                      '/care/users/${p.uid}/plan?name=${Uri.encodeComponent(p.displayName)}',
+                                    ),
+                                  )
+                                : null,
+                            backgroundColor: AppColors.success,
                           ),
                         );
                         setState(() {});
@@ -4035,11 +4139,18 @@ class _AdminUserDetailsScreenState
   }
 
   Widget _buildDiagnosticsSection(UserModel p) {
+    final reportsStream =
+        ref.read(healthTrackerRepositoryProvider).streamMedicalReports(p.uid);
+    final staff = ref.read(currentUserModelProvider).value;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -4050,43 +4161,117 @@ class _AdminUserDetailsScreenState
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Verified blood chemistry, metabolic panels, and clinical uploads.',
+                  'Secure blood chemistry, prescriptions, and lab uploads stored in Firebase Storage.',
                   style: AppTypography.caption(fontSize: 14),
                 ),
               ],
             ),
             ElevatedButton.icon(
               icon: const Icon(Icons.upload_file_rounded, size: 16),
-              label: const Text('Upload New Lab Report'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: _openUploadDocumentSheet,
+              label: const Text('Upload Lab Report (PDF/Image)'),
+              onPressed: () async {
+                final picked = await FilePicker.pickFile(
+                  type: FileType.custom,
+                  allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+                );
+                if (picked == null) return;
+                final bytes = await picked.readAsBytes();
+                try {
+                  final storagePath =
+                      'users/${p.uid}/reports/${DateTime.now().millisecondsSinceEpoch}_${picked.name}';
+                  final refStorage =
+                      FirebaseStorage.instance.ref().child(storagePath);
+                  final isPdf = picked.name.toLowerCase().endsWith('.pdf');
+                  await refStorage.putData(
+                    bytes,
+                    SettableMetadata(
+                      contentType: isPdf ? 'application/pdf' : 'image/jpeg',
+                    ),
+                  );
+                  final url = await refStorage.getDownloadURL();
+                  await ref
+                      .read(healthTrackerRepositoryProvider)
+                      .createMedicalReport(
+                        MedicalReportItem(
+                          id: '',
+                          userId: p.uid,
+                          title: picked.name,
+                          category: 'Lab Report',
+                          fileName: picked.name,
+                          fileUrl: url,
+                          storagePath: storagePath,
+                          uploadedBy: staff?.uid ?? '',
+                          status: 'Reviewed',
+                          createdAt: DateTime.now(),
+                        ),
+                      );
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                          content: Text('Uploaded ${picked.name} securely.')),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Upload error: $e')),
+                    );
+                  }
+                }
+              },
             ),
           ],
         ),
         const SizedBox(height: 14),
         NourishCard(
           padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              _buildDiagnosticReportRow(
-                fileName: 'Comprehensive_Metabolic_Panel_Sept2026.pdf',
-                date: 'Sept 28, 2026',
-                size: '2.4 MB',
-                category: 'Blood Chemistry & HbA1c (6.1%)',
-                status: 'Verified',
-              ),
-              const Divider(height: 20),
-              _buildDiagnosticReportRow(
-                fileName: 'Lipid_Profile_Cardiac_Screening.pdf',
-                date: 'Sept 28, 2026',
-                size: '1.8 MB',
-                category: 'Lipid Profile (LDL: 110 mg/dL)',
-                status: 'Verified',
-              ),
-            ],
+          child: StreamBuilder<List<MedicalReportItem>>(
+            stream: reportsStream,
+            builder: (context, snap) {
+              final reports = snap.data ?? const <MedicalReportItem>[];
+              if (reports.isEmpty) {
+                return Text(
+                  'No medical reports uploaded for ${p.displayName} yet.',
+                  style: AppTypography.caption(fontSize: 13.5),
+                );
+              }
+              return Column(
+                children: reports.map((r) {
+                  final dateText =
+                      DateFormat('MMM d, yyyy').format(r.createdAt);
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.picture_as_pdf_rounded,
+                        color: AppColors.primaryLight),
+                    title: Text(r.title,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text('${r.category} • Uploaded $dateText'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Chip(
+                          label: Text(r.status,
+                              style: const TextStyle(fontSize: 11)),
+                          backgroundColor: r.status == 'Reviewed'
+                              ? AppColors.successLight
+                              : AppColors.amberLight,
+                        ),
+                        if (r.status != 'Reviewed')
+                          TextButton(
+                            onPressed: () => ref
+                                .read(healthTrackerRepositoryProvider)
+                                .reviewMedicalReport(
+                                  reportId: r.id,
+                                  status: 'Reviewed',
+                                ),
+                            child: const Text('Mark Reviewed'),
+                          ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              );
+            },
           ),
         ),
       ],
@@ -4427,68 +4612,6 @@ class _AdminUserDetailsScreenState
       ],
     );
   }
-
-  Widget _buildDiagnosticReportRow({
-    required String fileName,
-    required String date,
-    required String size,
-    required String category,
-    required String status,
-  }) {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: AppColors.peachSurface,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Icon(
-            Icons.picture_as_pdf,
-            color: AppColors.primary,
-            size: 24,
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                fileName,
-                style: AppTypography.title(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '$category • Uploaded $date ($size)',
-                style: AppTypography.caption(fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE8F5E9),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            status,
-            style: const TextStyle(
-              color: Color(0xFF2E7D32),
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-
 
   Widget _buildMealInputCard({
     required String slotTitle,

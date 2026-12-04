@@ -51,7 +51,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           rawErr.contains('user-not-found') ||
           rawErr.contains('wrong-password')) {
         friendly =
-            'Incorrect email or password. Please check your credentials.\n• Note: Passwords are case-sensitive (e.g. Dietitian password is Admin@12345 with a capital "A").';
+            'Incorrect email or password. Please check your credentials and try again.';
       } else if (rawErr.contains('too-many-requests')) {
         friendly =
             'Too many unsuccessful sign-in attempts. Please wait a few moments and try again.';
@@ -123,12 +123,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: const Color(0xFFDFBA63),
+                              color: AppColors.primaryLight,
                               width: 2.5,
                             ),
                             boxShadow: const [
                               BoxShadow(
-                                color: Color(0x30060A12),
+                                color: AppColors.shadow,
                                 blurRadius: 16,
                                 offset: Offset(0, 6),
                               ),

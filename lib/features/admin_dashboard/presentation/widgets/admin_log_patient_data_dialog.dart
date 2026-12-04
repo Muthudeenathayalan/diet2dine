@@ -163,24 +163,33 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
         };
       }
 
-      await firestore
-          .collection('users')
-          .doc(patientUid)
-          .collection('daily_logs')
-          .doc(dateKey)
-          .set({
+      // 1a. Canonical top-level daily_logs + user subcollection mirror
+      final dailyPayload = {
+        'userId': patientUid,
         'date': dateKey,
         'completedMeals': completedMeals,
         'completedCount': completedMeals.length,
+        'completedMealCount': completedMeals.length,
         'meals': completedMealsMap,
         'waterGlasses': _waterGlasses,
         'waterMl': _waterGlasses * 250,
         'steps': steps,
         ...?weightKg != null ? {'weightKg': weightKg} : null,
         'dietitianNotes': notes,
-        'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
         'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      };
+
+      await firestore
+          .collection('daily_logs')
+          .doc('${patientUid}_$dateKey')
+          .set(dailyPayload, SetOptions(merge: true));
+
+      await firestore
+          .collection('users')
+          .doc(patientUid)
+          .collection('daily_logs')
+          .doc(dateKey)
+          .set(dailyPayload, SetOptions(merge: true));
 
       // 1b. Save individual meal logs to /users/{uid}/meal_logs so patient Focus Plate turns green
       for (final meal in completedMeals) {
@@ -261,9 +270,10 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
         await firestore.collection('weight_logs').add({
           'userId': patientUid,
           'weightKg': weightKg,
+          'weight': weightKg,
           'date': dateKey,
-          'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
           'timestamp': FieldValue.serverTimestamp(),
+          'loggedAt': FieldValue.serverTimestamp(),
         });
 
         await firestore
@@ -271,10 +281,12 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
             .doc(patientUid)
             .collection('weight_logs')
             .add({
+          'userId': patientUid,
           'weightKg': weightKg,
+          'weight': weightKg,
           'date': dateKey,
-          'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
           'timestamp': FieldValue.serverTimestamp(),
+          'loggedAt': FieldValue.serverTimestamp(),
         });
       }
 

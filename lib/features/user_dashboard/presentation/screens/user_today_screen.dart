@@ -110,8 +110,23 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     final clinicalIntake = ref.watch(clinicalIntakeProvider);
 
     final waterLogAsync = ref.watch(todayWaterProvider);
-    final currentGlasses = waterLogAsync.value?.glasses ?? 5;
+    final currentGlasses = waterLogAsync.value?.glasses ?? 0;
     final targetGlasses = waterLogAsync.value?.targetGlasses ?? 8;
+    final weightLogs = ref.watch(weightLogsProvider).value ?? const [];
+    final latestWeightStr = weightLogs.isNotEmpty
+        ? '${weightLogs.first.weightKg.toStringAsFixed(1)} kg'
+        : 'Log weight';
+    final stepsVal = ref.watch(todayStepsProvider).value?.steps ?? 0;
+    final stepsMetricStr = '${NumberFormat('#,###').format(stepsVal)} steps';
+    final sleepLog = ref.watch(todaySleepProvider).value;
+    final sleepMetricStr =
+        sleepLog != null ? '${sleepLog.hours.toStringAsFixed(1)} hrs' : 'Log sleep';
+    final bglLogs = ref.watch(bglLogsProvider).value ?? const [];
+    final bglMetricStr = bglLogs.isNotEmpty
+        ? '${bglLogs.first.levelMgDl.toStringAsFixed(0)} mg/dL'
+        : 'Log BGL';
+    final meds = ref.watch(medicationsProvider).value ?? const [];
+    final medsMetricStr = meds.isNotEmpty ? '${meds.length} scheduled' : 'None active';
 
     return Scaffold(
       backgroundColor: isDark
@@ -310,6 +325,11 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                                         isDark: isDark,
                                         currentGlasses: currentGlasses,
                                         targetGlasses: targetGlasses,
+                                        weightMetric: latestWeightStr,
+                                        stepsMetric: stepsMetricStr,
+                                        sleepMetric: sleepMetricStr,
+                                        bglMetric: bglMetricStr,
+                                        medsMetric: medsMetricStr,
                                       ),
 
                                       const SizedBox(height: 24),
@@ -529,6 +549,11 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                               isDark: isDark,
                               currentGlasses: currentGlasses,
                               targetGlasses: targetGlasses,
+                              weightMetric: latestWeightStr,
+                              stepsMetric: stepsMetricStr,
+                              sleepMetric: sleepMetricStr,
+                              bglMetric: bglMetricStr,
+                              medsMetric: medsMetricStr,
                             ),
 
                             const SizedBox(height: 22),
@@ -1954,8 +1979,13 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     required Color textColor,
     required Color secondaryTextColor,
     required bool isDark,
-    int currentGlasses = 5,
+    int currentGlasses = 0,
     int targetGlasses = 8,
+    String weightMetric = 'Log weight',
+    String stepsMetric = '0 steps',
+    String sleepMetric = 'Log sleep',
+    String bglMetric = 'Log BGL',
+    String medsMetric = 'None active',
   }) {
     // In wide desktop mode, left column has ~680px -> 4 columns gives balanced 3 rows of 4 cards!
     // In tablet mode -> 4 columns.
@@ -1967,7 +1997,7 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     final items = [
       _FeatureItem(
         title: 'Weight',
-        metric: '68.4 kg',
+        metric: weightMetric,
         icon: Icons.monitor_weight_outlined,
         color: const Color(0xFF2E7D73), // teal
         route: '/weight',
@@ -1988,7 +2018,7 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
       ),
       _FeatureItem(
         title: 'Step tracker',
-        metric: '3,840 steps',
+        metric: stepsMetric,
         icon: Icons.directions_walk_rounded,
         color: const Color(0xFFD81B60), // lively pink
         route: '/steps',
@@ -2002,21 +2032,21 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
       ),
       _FeatureItem(
         title: 'Sleep',
-        metric: '7.5 hrs',
+        metric: sleepMetric,
         icon: Icons.bedtime_outlined,
         color: const Color(0xFF5E35B1), // deep purple
         route: '/sleep',
       ),
       _FeatureItem(
         title: 'BGL',
-        metric: '108 mg/dL',
+        metric: bglMetric,
         icon: Icons.bloodtype_outlined,
         color: const Color(0xFFC62828), // crimson
         route: '/bgl',
       ),
       _FeatureItem(
         title: 'Medications & Supplements',
-        metric: '3 scheduled',
+        metric: medsMetric,
         icon: Icons.medication_outlined,
         color: const Color(0xFF00897B), // emerald
         route: '/medications',

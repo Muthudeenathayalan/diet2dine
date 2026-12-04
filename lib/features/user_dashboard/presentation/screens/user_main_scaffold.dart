@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/accessibility/accessibility_providers.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -45,28 +44,18 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final a11yNotifier = ref.read(accessibilityProvider.notifier);
     final user = ref.watch(currentUserModelProvider).value;
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 900;
 
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final primaryColor = isDark
-        ? AppColors.primaryDark
-        : AppColors.primaryLight;
-    final secondaryTextColor = isDark
-        ? AppColors.secondaryTextDark
-        : AppColors.secondaryTextLight;
+    const surfaceColor = AppColors.surfaceLight;
+    const borderColor = AppColors.borderLight;
+    const primaryColor = AppColors.primaryLight;
+    const secondaryTextColor = AppColors.secondaryTextLight;
 
     return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
+      backgroundColor: AppColors.backgroundLight,
       appBar: isDesktop
           ? PreferredSize(
               preferredSize: const Size.fromHeight(76),
@@ -164,7 +153,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                       onTap: () => _onSelectTab(0),
                                       primaryColor: primaryColor,
                                       secondaryColor: secondaryTextColor,
-                                      isDark: isDark,
+                                      isDark: false,
                                     ),
                                     const SizedBox(width: 8),
                                     _buildDesktopNavLink(
@@ -174,7 +163,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                       onTap: () => _onSelectTab(1),
                                       primaryColor: primaryColor,
                                       secondaryColor: secondaryTextColor,
-                                      isDark: isDark,
+                                      isDark: false,
                                     ),
                                     const SizedBox(width: 8),
                                     _buildDesktopNavLink(
@@ -184,7 +173,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                       onTap: () => _onSelectTab(2),
                                       primaryColor: primaryColor,
                                       secondaryColor: secondaryTextColor,
-                                      isDark: isDark,
+                                      isDark: false,
                                     ),
                                     const SizedBox(width: 8),
                                     _buildDesktopNavLink(
@@ -194,7 +183,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                       onTap: () => _onSelectTab(3),
                                       primaryColor: primaryColor,
                                       secondaryColor: secondaryTextColor,
-                                      isDark: isDark,
+                                      isDark: false,
                                     ),
                                     const SizedBox(width: 8),
                                     _buildDesktopNavLink(
@@ -204,7 +193,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                       onTap: () => _onSelectTab(4),
                                       primaryColor: primaryColor,
                                       secondaryColor: secondaryTextColor,
-                                      isDark: isDark,
+                                      isDark: false,
                                     ),
                                   ],
                                 ),
@@ -213,49 +202,10 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
 
                             const SizedBox(width: 16),
 
-                            // 3. Cleanly Spaced Top-Right Action Controls (Theme Mode + User Profile)
+                            // 3. Cleanly Spaced Top-Right User Profile Action
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                // Theme Toggle
-                                Tooltip(
-                                  message: isDark
-                                      ? 'Switch to Light Appearance'
-                                      : 'Switch to Dark Appearance',
-                                  child: InkWell(
-                                    onTap: () {
-                                      final next = isDark
-                                          ? AppThemeMode.light
-                                          : AppThemeMode.dark;
-                                      a11yNotifier.setThemeMode(next);
-                                    },
-                                    borderRadius: BorderRadius.circular(20),
-                                    child: Container(
-                                      width: 38,
-                                      height: 38,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: borderColor,
-                                          width: 1.2,
-                                        ),
-                                        color: isDark
-                                            ? AppColors.selectedSurfaceDark
-                                            : Colors.transparent,
-                                      ),
-                                      child: Icon(
-                                        isDark
-                                            ? Icons.light_mode_rounded
-                                            : Icons.dark_mode_rounded,
-                                        size: 19,
-                                        color: secondaryTextColor,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-
-                                const SizedBox(width: 12),
-
                                 // Profile / Settings Avatar Button
                                 InkWell(
                                   onTap: () => context.push('/app/settings'),
@@ -266,9 +216,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                       horizontal: 14,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: isDark
-                                          ? AppColors.selectedSurfaceDark
-                                          : AppColors.selectedSurfaceLight,
+                                      color: AppColors.selectedSurfaceLight,
                                       borderRadius: BorderRadius.circular(20),
                                       border: Border.all(
                                         color: primaryColor.withValues(alpha: 0.6),
@@ -338,9 +286,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
               child: SafeArea(
                 child: NavigationBarTheme(
                   data: NavigationBarThemeData(
-                    indicatorColor: isDark
-                        ? AppColors.selectedSurfaceDark
-                        : AppColors.selectedSurfaceLight,
+                    indicatorColor: AppColors.selectedSurfaceLight,
                     labelTextStyle: WidgetStateProperty.resolveWith((states) {
                       if (states.contains(WidgetState.selected)) {
                         return AppTypography.caption(

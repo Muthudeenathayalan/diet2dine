@@ -1,33 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nourish/core/theme/app_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
 import 'package:nourish/core/widgets/nourish_card.dart';
+import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
+import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
 
-class BillScreen extends StatelessWidget {
+class BillScreen extends ConsumerWidget {
   const BillScreen({super.key});
 
-  static final List<BillItem> _bills = [
-    BillItem(
-      id: 'b1',
-      invoiceNo: 'INV-2026-0891',
-      serviceName: 'Comprehensive Monthly Nutrition Plan & Care',
-      amount: 1499.00,
-      date: 'Oct 01, 2026',
-      status: 'Paid',
-    ),
-    BillItem(
-      id: 'b2',
-      invoiceNo: 'INV-2026-0742',
-      serviceName: '1-on-1 Dietitian Consultation & Lab Review',
-      amount: 799.00,
-      date: 'Sep 15, 2026',
-      status: 'Paid',
-    ),
-  ];
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(currentUserModelProvider).value;
+    if (user == null) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+      );
+    }
+
+    final invoicesAsync = ref.watch(_userInvoicesProvider(user.uid));
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -46,121 +40,172 @@ class BillScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-            NourishCard(
-              backgroundColor: AppColors.peachSurface,
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: const Icon(
-                      Icons.receipt_long_rounded,
-                      color: AppColors.primary,
-                      size: 32,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Diet 2 Dine Subscription',
-                          style: AppTypography.title(
-                            fontSize: 17,
-                            color: AppColors.primary,
-                          ),
+                NourishCard(
+                  backgroundColor: AppColors.peachSurface,
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.card,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
                         ),
-                        Text(
-                          'Personalized Care Active • Next renewal on Nov 01, 2026',
-                          style: AppTypography.caption(fontSize: 13),
+                        child: const Icon(
+                          Icons.receipt_long_rounded,
+                          color: AppColors.primary,
+                          size: 32,
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            Text(
-              'Invoice History',
-              style: AppTypography.serifHeading(fontSize: 20),
-            ),
-            const SizedBox(height: 12),
-
-            ..._bills.map(
-              (b) => NourishCard(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.description_outlined,
-                      color: AppColors.primary,
-                      size: 32,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            b.serviceName,
-                            style: AppTypography.title(fontSize: 15),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${b.invoiceNo} • ${b.date}',
-                            style: AppTypography.caption(fontSize: 13),
-                          ),
-                        ],
                       ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '₹${b.amount.toStringAsFixed(0)}',
-                          style: AppTypography.title(
-                            fontSize: 16,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.streakCard,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            b.status,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.bold,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Diet2Dine Care Plan',
+                              style: AppTypography.title(
+                                fontSize: 17,
+                                color: AppColors.primary,
+                              ),
                             ),
-                          ),
+                            Text(
+                              user.hasActivePlan
+                                  ? 'Active Clinical Program • Account ${user.displayName}'
+                                  : 'Account Status: ${user.status.toUpperCase()}',
+                              style: AppTypography.caption(fontSize: 13),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 24),
+                Text(
+                  'Invoice History',
+                  style: AppTypography.serifHeading(fontSize: 20),
+                ),
+                const SizedBox(height: 12),
+                invoicesAsync.when(
+                  loading: () => const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: CircularProgressIndicator(color: AppColors.primary),
+                    ),
+                  ),
+                  error: (e, _) => Text('Error loading invoices: $e'),
+                  data: (invoices) {
+                    if (invoices.isEmpty) {
+                      return NourishCard(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.receipt_outlined,
+                              size: 40,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'No invoices issued yet.',
+                              style: AppTypography.title(fontSize: 15),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Any clinic invoices or consultation receipts will appear here automatically.',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.caption(fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return Column(
+                      children: invoices.map((b) {
+                        final isPaid = b.status.toLowerCase() == 'paid';
+                        return NourishCard(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.description_outlined,
+                                color: AppColors.primary,
+                                size: 32,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      b.serviceName,
+                                      style: AppTypography.title(fontSize: 15),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${b.invoiceNo} • ${b.date}',
+                                      style: AppTypography.caption(fontSize: 13),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '₹${b.amount.toStringAsFixed(0)}',
+                                    style: AppTypography.title(
+                                      fontSize: 16,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isPaid
+                                          ? const Color(0xFFDCFCE7)
+                                          : AppColors.peachSurface,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      b.status,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: isPaid
+                                            ? const Color(0xFF15803D)
+                                            : AppColors.primary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  ),
-);
+    );
   }
 }
+
+final _userInvoicesProvider =
+    StreamProvider.family<List<InvoiceItem>, String>((ref, userId) {
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamUserInvoices(userId)
+      .handleError((_) => const <InvoiceItem>[]);
+});

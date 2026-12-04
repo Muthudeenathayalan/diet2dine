@@ -1,118 +1,242 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:nourish/core/theme/app_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
 import 'package:nourish/core/widgets/nourish_button.dart';
 import 'package:nourish/core/widgets/nourish_card.dart';
 import 'package:nourish/core/widgets/nourish_text_field.dart';
+import 'package:nourish/features/auth/controllers/auth_controller.dart';
+import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
+import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
 
-class ReportsScreen extends StatefulWidget {
+class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});
 
   @override
-  State<ReportsScreen> createState() => _ReportsScreenState();
+  ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends State<ReportsScreen> {
-  final List<Map<String, String>> _reports = [
-    {
-      'title': 'Comprehensive Metabolic Panel (CMP)',
-      'date': 'Oct 4, 2026',
-      'doctor': 'Dr. Sarah (Lead Clinical Dietitian)',
-      'type': 'Blood Chemistry',
-      'status': 'Reviewed & Integrated into Plan',
-    },
-    {
-      'title': 'Lipid Profile & HbA1c Report',
-      'date': 'Sep 22, 2026',
-      'doctor': 'City Diagnostic Labs',
-      'type': 'Lab Diagnostics',
-      'status': 'Normal Range',
-    },
-  ];
-
-  void _showUploadDialog(BuildContext context) {
+class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+  Future<void> _showUploadDialog(BuildContext context, String userId) async {
     final titleController = TextEditingController();
-    showDialog(
+    String selectedCategory = 'Blood Chemistry';
+    PlatformFile? pickedFile;
+    bool isUploading = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.card,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            'Upload Medical Report',
+            style: AppTypography.serifHeading(fontSize: 20),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                NourishTextField(
+                  label: 'Report Title',
+                  hintText: 'e.g. Thyroid Profile / Annual Checkup',
+                  controller: titleController,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedCategory,
+                  decoration: const InputDecoration(
+                    labelText: 'Report Category',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'Blood Chemistry', child: Text('Blood Chemistry')),
+                    DropdownMenuItem(value: 'Lab Diagnostics', child: Text('Lab Diagnostics')),
+                    DropdownMenuItem(value: 'Prescription', child: Text('Prescription')),
+                    DropdownMenuItem(value: 'Imaging / Other', child: Text('Imaging / Other')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => selectedCategory = v);
+                  },
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  onTap: isUploading
+                      ? null
+                      : () async {
+                          final picked = await FilePicker.pickFile(
+                            type: FileType.custom,
+                            allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+                          );
+                          if (picked != null) {
+                            setDialogState(() {
+                              pickedFile = picked;
+                              if (titleController.text.trim().isEmpty) {
+                                titleController.text = picked.name;
+                              }
+                            });
+                          }
+                        },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppColors.peachSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          pickedFile != null
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.cloud_upload_outlined,
+                          size: 38,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          pickedFile != null
+                              ? 'Selected: ${pickedFile!.name}'
+                              : 'Tap to select PDF or image file',
+                          style: AppTypography.title(fontSize: 14),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Stored securely in private Firebase Cloud Storage',
+                          style: AppTypography.caption(fontSize: 12),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isUploading ? null : () => Navigator.of(ctx).pop(),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: isUploading || pickedFile == null
+                  ? null
+                  : () async {
+                      final title = titleController.text.trim().isNotEmpty
+                          ? titleController.text.trim()
+                          : pickedFile!.name;
+                      setDialogState(() => isUploading = true);
+                      try {
+                        final bytes = await pickedFile!.readAsBytes();
+                        final storagePath =
+                            'users/$userId/reports/${DateTime.now().millisecondsSinceEpoch}_${pickedFile!.name}';
+                        final refStorage =
+                            FirebaseStorage.instance.ref().child(storagePath);
+                        final isPdf =
+                            pickedFile!.name.toLowerCase().endsWith('.pdf');
+                        await refStorage.putData(
+                          bytes,
+                          SettableMetadata(
+                            contentType: isPdf ? 'application/pdf' : 'image/jpeg',
+                          ),
+                        );
+                        final url = await refStorage.getDownloadURL();
+                        await ref
+                            .read(healthTrackerRepositoryProvider)
+                            .createMedicalReport(
+                              MedicalReportItem(
+                                id: '',
+                                userId: userId,
+                                title: title,
+                                category: selectedCategory,
+                                fileName: pickedFile!.name,
+                                fileUrl: url,
+                                storagePath: storagePath,
+                                uploadedBy: userId,
+                                status: 'Submitted',
+                                createdAt: DateTime.now(),
+                              ),
+                            );
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Report securely uploaded to Cloud!'),
+                            backgroundColor: AppColors.primary,
+                          ),
+                        );
+                      } catch (e) {
+                        setDialogState(() => isUploading = false);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Upload failed: $e')),
+                        );
+                      }
+                    },
+              child: Text(
+                isUploading ? 'Uploading...' : 'Confirm Upload',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showReportPreview(BuildContext context, MedicalReportItem report) {
+    final isImage = report.fileName.toLowerCase().endsWith('.jpg') ||
+        report.fileName.toLowerCase().endsWith('.jpeg') ||
+        report.fileName.toLowerCase().endsWith('.png');
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Upload Medical Report',
-          style: AppTypography.serifHeading(fontSize: 20),
-        ),
+        title: Text(report.title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            NourishTextField(
-              label: 'Report Title',
-              hintText: 'e.g. Thyroid Profile / Annual Checkup',
-              controller: titleController,
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.peachSurface,
+            Text('${report.category} • ${report.status}'),
+            if (report.clinicalNotes != null && report.clinicalNotes!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Dietitian Note: ${report.clinicalNotes}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (isImage && report.fileUrl.isNotEmpty)
+              ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
+                child: Image.network(
+                  report.fileUrl,
+                  height: 220,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) =>
+                      const Text('Preview unavailable offline.'),
+                ),
+              )
+            else
+              SelectableText(
+                report.fileUrl,
+                style: const TextStyle(fontSize: 12, color: AppColors.primary),
               ),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.cloud_upload_outlined,
-                    size: 40,
-                    color: AppColors.primary,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap to select PDF or image file',
-                    style: AppTypography.title(fontSize: 14),
-                  ),
-                  Text(
-                    'Stored securely in private HIPAA-compliant Cloud Storage',
-                    style: AppTypography.caption(fontSize: 12),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () {
-              if (titleController.text.isNotEmpty) {
-                setState(() {
-                  _reports.insert(0, {
-                    'title': titleController.text.trim(),
-                    'date': 'Just now',
-                    'doctor': 'Uploaded by Patient',
-                    'type': 'Document',
-                    'status': 'Submitted for Dietitian Review',
-                  });
-                });
-                Navigator.of(ctx).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Report securely uploaded!'),
-                    backgroundColor: AppColors.primary,
-                  ),
-                );
-              }
-            },
-            child: const Text(
-              'Confirm Upload',
-              style: TextStyle(color: Colors.white),
-            ),
+            child: const Text('Close'),
           ),
         ],
       ),
@@ -121,6 +245,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = ref.watch(currentUserModelProvider).value;
+    if (user == null) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+      );
+    }
+
+    final reportsAsync = ref.watch(_userReportsProvider(user.uid));
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -139,117 +273,172 @@ class _ReportsScreenState extends State<ReportsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-            NourishCard(
-              backgroundColor: AppColors.peachSurface,
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: const Icon(
-                      Icons.assignment_outlined,
-                      color: AppColors.primary,
-                      size: 32,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Private Health Documents',
-                          style: AppTypography.title(
-                            fontSize: 17,
-                            color: AppColors.primary,
-                          ),
+                NourishCard(
+                  backgroundColor: AppColors.peachSurface,
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.card,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
                         ),
-                        Text(
-                          'Upload blood tests or diagnostic records for your dietitian to review.',
-                          style: AppTypography.caption(fontSize: 13),
+                        child: const Icon(
+                          Icons.assignment_outlined,
+                          color: AppColors.primary,
+                          size: 32,
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            NourishButton(
-              text: 'Upload New Report',
-              icon: Icons.upload_file,
-              onPressed: () => _showUploadDialog(context),
-            ),
-            const SizedBox(height: 28),
-
-            Text(
-              'Uploaded Diagnostic Records',
-              style: AppTypography.serifHeading(fontSize: 20),
-            ),
-            const SizedBox(height: 12),
-
-            ..._reports.map(
-              (rep) => NourishCard(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.picture_as_pdf,
-                      color: AppColors.primary,
-                      size: 36,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            rep['title']!,
-                            style: AppTypography.title(fontSize: 16),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${rep['date']} • ${rep['doctor']}',
-                            style: AppTypography.caption(fontSize: 13),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.peachSurface,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              rep['status']!,
-                              style: const TextStyle(
-                                fontSize: 11,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Private Health Documents',
+                              style: AppTypography.title(
+                                fontSize: 17,
                                 color: AppColors.primary,
-                                fontWeight: FontWeight.bold,
                               ),
                             ),
-                          ),
-                        ],
+                            Text(
+                              'Upload blood tests or diagnostic records for your dietitian to review.',
+                              style: AppTypography.caption(fontSize: 13),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 20),
+                NourishButton(
+                  text: 'Upload New Report',
+                  icon: Icons.upload_file,
+                  onPressed: () => _showUploadDialog(context, user.uid),
+                ),
+                const SizedBox(height: 28),
+                Text(
+                  'Uploaded Diagnostic Records',
+                  style: AppTypography.serifHeading(fontSize: 20),
+                ),
+                const SizedBox(height: 12),
+                reportsAsync.when(
+                  loading: () => const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: CircularProgressIndicator(color: AppColors.primary),
+                    ),
+                  ),
+                  error: (e, _) => Text('Error loading reports: $e'),
+                  data: (reports) {
+                    if (reports.isEmpty) {
+                      return NourishCard(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.folder_open_outlined,
+                              size: 40,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'No diagnostic records uploaded yet.',
+                              style: AppTypography.title(fontSize: 15),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Tap "Upload New Report" above to share lab reports with your care team.',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.caption(fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return Column(
+                      children: reports
+                          .map(
+                            (rep) => NourishCard(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(16),
+                              onTap: () => _showReportPreview(context, rep),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.picture_as_pdf,
+                                    color: AppColors.primary,
+                                    size: 36,
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          rep.title,
+                                          style:
+                                              AppTypography.title(fontSize: 16),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${DateFormat('MMM d, yyyy').format(rep.createdAt)} • ${rep.category}',
+                                          style: AppTypography.caption(
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.peachSurface,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            rep.status,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: AppColors.primary,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.visibility_outlined,
+                                    color: AppColors.primary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  ),
-);
+    );
   }
 }
+
+final _userReportsProvider =
+    StreamProvider.family<List<MedicalReportItem>, String>((ref, userId) {
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamMedicalReports(userId)
+      .handleError((_) => const <MedicalReportItem>[]);
+});

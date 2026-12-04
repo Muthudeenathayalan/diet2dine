@@ -1,14 +1,18 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/controllers/auth_controller.dart';
+import '../../../diet_plans/controllers/diet_plan_controller.dart';
 import '../../../diet_plans/models/meal_model.dart';
 import '../../../diet_plans/models/recipe_library_model.dart';
 import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
 import '../../controllers/meal_controller.dart';
 import '../../controllers/meal_swap_controller.dart';
+import '../../models/meal_log_model.dart';
 import '../widgets/swap_my_plate_sheet.dart';
 
 class MealDetailsScreen extends ConsumerStatefulWidget {
@@ -32,11 +36,59 @@ class MealDetailsScreen extends ConsumerStatefulWidget {
 class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
   late bool _isCompleted;
   double _quantity = 1.0;
+  final TextEditingController _patientNoteCtrl = TextEditingController();
+  String? _uploadedPhotoUrl;
+  bool _isUploadingPhoto = false;
 
   @override
   void initState() {
     super.initState();
     _isCompleted = widget.initialCompleted;
+  }
+
+  @override
+  void dispose() {
+    _patientNoteCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickAndUploadMealPhoto(String userId) async {
+    final picked = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (picked == null) return;
+    setState(() => _isUploadingPhoto = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final storagePath =
+          'users/$userId/meal_photos/${DateTime.now().millisecondsSinceEpoch}_${picked.name}';
+      final refStorage = FirebaseStorage.instance.ref().child(storagePath);
+      await refStorage.putData(
+        bytes,
+        SettableMetadata(contentType: 'image/jpeg'),
+      );
+      final url = await refStorage.getDownloadURL();
+      if (mounted) {
+        setState(() {
+          _uploadedPhotoUrl = url;
+          _isUploadingPhoto = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Meal photo uploaded and ready to check in!'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isUploadingPhoto = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Photo upload error: $e')),
+        );
+      }
+    }
   }
 
   void _openRequestChange(BuildContext context) {
@@ -113,6 +165,7 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
     final displayedMeal =
         swapController.resolveMeal(widget.meal.mealType, widget.meal);
 
+    MealLogModel? existingLog;
     if (user != null) {
       final mealLogs = ref
           .watch(
@@ -122,9 +175,25 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
           )
           .value;
       if (mealLogs != null) {
-        _isCompleted = mealLogs.containsKey(widget.meal.mealId);
+        existingLog = mealLogs[widget.meal.mealId];
+        _isCompleted = existingLog?.completed ?? false;
       }
     }
+    final activePlanMealsCount = (user != null
+            ? ref
+                .watch(
+                  userActivePlanProvider(
+                    ActivePlanParams(
+                      userId: user.uid,
+                      localDate: todayFormatted,
+                    ),
+                  ),
+                )
+                .value
+                ?.meals
+                .length
+            : null) ??
+        3;
 
     final ingredients = _extractIngredients();
 
@@ -605,7 +674,133 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
+
+                  // Food Photo Upload & Dietitian Feedback Card
+                  if (user != null)
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: surfaceColor,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: borderColor, width: 1.2),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Meal Photo & Patient Note',
+                                style: AppTypography.title(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: textColor,
+                                ),
+                              ),
+                              if (existingLog?.reviewed == true)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFDCFCE7),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    'Reviewed by Dietitian',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF15803D),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (existingLog?.dietitianFeedback != null &&
+                              existingLog!.dietitianFeedback!.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.peachSurface,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(
+                                    Icons.medical_information_outlined,
+                                    size: 18,
+                                    color: AppColors.primary,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Dietitian Feedback: ${existingLog.dietitianFeedback!}',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _patientNoteCtrl,
+                            decoration: const InputDecoration(
+                              hintText: 'Optional note (e.g., light oil, full bowl)',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: _isUploadingPhoto
+                                    ? null
+                                    : () => _pickAndUploadMealPhoto(user.uid),
+                                icon: _isUploadingPhoto
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.camera_alt_outlined, size: 18),
+                                label: Text(
+                                  (_uploadedPhotoUrl ?? existingLog?.photoUrl) != null
+                                      ? 'Change Food Photo'
+                                      : 'Attach Food Photo',
+                                ),
+                              ),
+                              if ((_uploadedPhotoUrl ?? existingLog?.photoUrl) != null)
+                                const Text(
+                                  'Photo attached',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF15803D),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  const SizedBox(height: 20),
 
                   // Dominant check-in/undo button
                   SizedBox(
@@ -626,7 +821,11 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                     mealName: widget.meal.name,
                                     localDate: todayFormatted,
                                     completed: newComp,
-                                    totalAssignedMeals: 3,
+                                    totalAssignedMeals: activePlanMealsCount,
+                                    photoUrl: _uploadedPhotoUrl ?? existingLog?.photoUrl,
+                                    patientNote: _patientNoteCtrl.text.trim().isNotEmpty
+                                        ? _patientNoteCtrl.text.trim()
+                                        : null,
                                   );
                             },
                       style: ElevatedButton.styleFrom(

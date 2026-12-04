@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../models/questionnaire_model.dart';
 import '../models/submission_model.dart';
 import '../repositories/questionnaire_repository.dart';
@@ -34,9 +35,25 @@ final userSubmissionsProvider =
 
 final pendingSubmissionsProvider =
     StreamProvider<List<QuestionnaireSubmission>>((ref) {
+      final currentUser = ref.watch(currentUserModelProvider).value;
+      if (currentUser == null || !currentUser.isStaff) {
+        return Stream.value(const []);
+      }
+      final patients = ref.watch(allPatientsProvider).value ?? [];
+      final assignedIds = patients.map((p) => p.uid).toSet();
+
       return ref
           .watch(questionnaireRepositoryProvider)
           .getPendingSubmissionsStream()
+          .map(
+            (list) => list
+                .where(
+                  (sub) =>
+                      currentUser.isSuperAdmin ||
+                      assignedIds.contains(sub.userId),
+                )
+                .toList(),
+          )
           .handleError((_) => <QuestionnaireSubmission>[]);
     });
 

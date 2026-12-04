@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/demo/demo_data.dart';
 import '../../../../core/firebase/firebase_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -12,11 +11,11 @@ import '../../../../core/widgets/nourish_text_field.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../auth/models/user_model.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
-import '../../../diet_plans/models/diet_plan_model.dart';
 import '../../../diet_plans/presentation/widgets/admin_document_upload_sheet.dart';
 import '../../../diet_plans/services/clinical_document_parser_service.dart';
 import '../../../health_trackers/controllers/health_tracker_controllers.dart';
 import '../../../meals/controllers/meal_controller.dart';
+import '../../repositories/admin_portal_repository.dart';
 import '../widgets/admin_circadian_live_board.dart';
 import '../widgets/admin_patient_quick_drawer.dart';
 import '../widgets/admin_log_patient_data_dialog.dart';
@@ -37,7 +36,10 @@ class AdminUsersScreen extends ConsumerStatefulWidget {
 class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   final _searchController = TextEditingController();
   String _selectedTriage = 'all'; // 'needs_attention', 'intake_due', 'on_track', 'all'
-  bool _isSquareGrid = true; // Square patient cards view for easy multi-user identification
+  String _selectedDietitianFilter = 'all';
+  bool _isSquareGrid = true;
+  int _currentPage = 0;
+  static const int _pageSize = 9;
 
   @override
   void dispose() {
@@ -45,42 +47,33 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     super.dispose();
   }
 
-  void _nudgeAllLatePatients(int count) {
-    ScaffoldMessenger.of(context).showSnackBar(
+  Future<void> _sendReminderToPatients(List<UserModel> targets) async {
+    if (targets.isEmpty) return;
+    final staff = ref.read(currentUserModelProvider).value;
+    final messenger = ScaffoldMessenger.of(context);
+    int sent = 0;
+    for (final p in targets.take(25)) {
+      try {
+        await FirebaseConfig.firestore
+            .collection('users')
+            .doc(p.uid)
+            .collection('notifications')
+            .add({
+          'title': 'Daily Care Reminder',
+          'body':
+              'Friendly reminder from ${staff?.displayName ?? "your Dietitian"}: please log your scheduled meal and hydration.',
+          'type': 'clinical_nudge',
+          'read': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        sent++;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    messenger.showSnackBar(
       SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.flash_on_rounded, color: Colors.amber, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '⚡ Sent circadian meal nudges to $count patients with pending meal windows!',
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: AppColors.primary,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  void _batchRenewActivePlans(int count) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.autorenew_rounded, color: Colors.white, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '🔄 Auto-renewed active weekly diet plans for $count compliant patients!',
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: const Color(0xFF16A34A),
-        behavior: SnackBarBehavior.floating,
+        content: Text('Sent real-time care reminders to $sent patient(s).'),
+        backgroundColor: AppColors.primaryLight,
       ),
     );
   }
@@ -90,60 +83,35 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
       context,
       onPlanParsedAndApproved: (ParsedClinicalPlan plan) async {
         final patients = ref.read(allPatientsProvider).value ?? [];
+        final adminUser = ref.read(currentUserModelProvider).value;
         UserModel? patient = targetPatient;
 
         if (patient == null && patients.isNotEmpty) {
           patient = patients.firstWhere(
-            (p) => p.displayName.toLowerCase().contains(plan.patientName.toLowerCase()),
+            (p) => p.displayName
+                .toLowerCase()
+                .contains(plan.patientName.toLowerCase()),
             orElse: () => patients.first,
           );
         }
 
         if (patient != null) {
-          final todayStr = DateTime.now().toIso8601String().split('T').first;
-          final planDocId = 'plan_${patient.uid}';
-
-          final dietPlan = DietPlanModel(
-            planId: planDocId,
-            userId: patient.uid,
-            title: plan.planTitle.isNotEmpty
-                ? plan.planTitle
-                : 'Personalized Clinical Nutrition Plan',
-            effectiveStartDate: todayStr,
-            status: 'published',
-            version: 1,
-            meals: plan.meals,
-            notes: plan.clinicalGuidelines,
-            publishedAt: DateTime.now(),
-            publishedBy: 'Dr. Ananya Sharma, RD',
-          );
-
           try {
-            await FirebaseConfig.firestore
-                .collection('diet_plans')
-                .doc(planDocId)
-                .set(dietPlan.toMap(), SetOptions(merge: true));
-
-            await FirebaseConfig.firestore
-                .collection('users')
-                .doc(patient.uid)
-                .set({
-                  'currentPlanId': planDocId,
-                  'currentPlanVersion': 1,
-                  'hasActivePlan': true,
-                  'dietitianApproved': true,
-                  'hasPendingApproval': false,
-                  'status': 'active',
-                  'updatedAt': FieldValue.serverTimestamp(),
-                }, SetOptions(merge: true));
+            await ref.read(dietPlanRepositoryProvider).saveAndActivateClinicalPlan(
+                  userId: patient.uid,
+                  planTitle: plan.planTitle,
+                  meals: plan.meals,
+                  notes: plan.clinicalGuidelines,
+                  adminId: adminUser?.uid ?? '',
+                );
 
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  '🎉 Clinical file "${plan.fileName}" uploaded & active for ${patient.displayName}! Meals now live in patient portal.',
+                  'Clinical file "${plan.fileName}" published for ${patient.displayName}.',
                 ),
-                backgroundColor: const Color(0xFF16A34A),
+                backgroundColor: AppColors.success,
               ),
             );
           } catch (e) {
@@ -236,15 +204,20 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        'Supervised by Dr. Ananya Sharma, Lead Dietitian • Real-Time Adherence Sync',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E40AF),
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: Builder(builder: (context) {
+                        final staff = ref.watch(currentUserModelProvider).value;
+                        return Text(
+                          staff?.isSuperAdmin == true
+                              ? 'Super Admin Directory • All Authorized Patients'
+                              : 'Assigned Care Roster • ${staff?.displayName ?? "Dietitian"}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.primaryLight,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        );
+                      }),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -398,14 +371,19 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                     ),
                     const SizedBox(width: 10),
                     OutlinedButton.icon(
-                      onPressed: () => _nudgeAllLatePatients(2),
+                      onPressed: () {
+                        final list = (patientsAsync.value ?? [])
+                            .where((p) => !p.hasActivePlan || p.hasPendingApproval)
+                            .toList();
+                        _sendReminderToPatients(list);
+                      },
                       icon: const Icon(Icons.notifications_active_rounded,
-                          size: 15, color: Color(0xFFDC2626)),
-                      label: const Text('Nudge All Late Meals'),
+                          size: 15, color: AppColors.error),
+                      label: const Text('Remind Pending Patients'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFDC2626),
+                        foregroundColor: AppColors.error,
                         side: BorderSide(
-                          color: const Color(0xFFDC2626).withValues(alpha: 0.4),
+                          color: AppColors.error.withValues(alpha: 0.4),
                         ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -416,23 +394,53 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    ElevatedButton.icon(
-                      onPressed: () => _batchRenewActivePlans(4),
-                      icon: const Icon(Icons.autorenew_rounded, size: 15),
-                      label: const Text('Auto-Renew Compliant Plans'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF16A34A),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                    if (ref.watch(currentUserModelProvider).value?.isSuperAdmin == true) ...[
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 210,
+                        child: Builder(builder: (context) {
+                          final dietitians =
+                              ref.watch(allDietitiansProvider).value ?? [];
+                          return DropdownButtonFormField<String>(
+                            initialValue: _selectedDietitianFilter,
+                            isDense: true,
+                            decoration: const InputDecoration(
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              labelText: 'Dietitian Filter',
+                            ),
+                            items: [
+                              const DropdownMenuItem(
+                                value: 'all',
+                                child: Text('All Dietitians',
+                                    style: TextStyle(fontSize: 12.5)),
+                              ),
+                              const DropdownMenuItem(
+                                value: 'unassigned',
+                                child: Text('Unassigned',
+                                    style: TextStyle(fontSize: 12.5)),
+                              ),
+                              ...dietitians.map(
+                                (d) => DropdownMenuItem(
+                                  value: d.uid,
+                                  child: Text(d.displayName,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12.5)),
+                                ),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedDietitianFilter = val;
+                                  _currentPage = 0;
+                                });
+                              }
+                            },
+                          );
+                        }),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -460,8 +468,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                       final adminUser = ref.read(currentUserModelProvider).value;
                       final newPatient = await AdminEnrollPatientDialog.show(
                         context,
-                        adminId: adminUser?.uid ?? 'dietitian_primary',
-                        adminName: adminUser?.displayName ?? 'Dr. Ananya Sharma, RD',
+                        adminId: adminUser?.uid ?? '',
+                        adminName: adminUser?.displayName ?? 'Clinical Dietitian',
                       );
                       if (newPatient != null && context.mounted) {
                         ref.invalidate(allPatientsProvider);
@@ -552,8 +560,17 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                     final matchQuery = query.isEmpty ||
                         p.displayName.toLowerCase().contains(query) ||
                         p.email.toLowerCase().contains(query);
-
                     if (!matchQuery) return false;
+
+                    if (_selectedDietitianFilter == 'unassigned' &&
+                        (p.assignedAdminId != null &&
+                            p.assignedAdminId!.isNotEmpty)) {
+                      return false;
+                    } else if (_selectedDietitianFilter != 'all' &&
+                        _selectedDietitianFilter != 'unassigned' &&
+                        p.assignedAdminId != _selectedDietitianFilter) {
+                      return false;
+                    }
 
                     switch (_selectedTriage) {
                       case 'needs_attention':
@@ -590,7 +607,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                             ),
                             const SizedBox(height: 6),
                             const Text(
-                              'Try adjusting your search query or switching to "All Directory".',
+                              'Try adjusting your search query or resetting filters.',
                               style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
@@ -600,6 +617,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                             TextButton(
                               onPressed: () => setState(() {
                                 _selectedTriage = 'all';
+                                _selectedDietitianFilter = 'all';
+                                _currentPage = 0;
                                 _searchController.clear();
                               }),
                               child: const Text('Reset Cohort Filters'),
@@ -610,41 +629,96 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                     );
                   }
 
-                  if (_isSquareGrid) {
-                    return LayoutBuilder(
-                      builder: (context, constraints) {
-                        final width = constraints.maxWidth;
-                        int crossAxisCount = 3;
-                        double childAspectRatio = 1.05;
-                        if (width < 680) {
-                          crossAxisCount = 1;
-                          childAspectRatio = 1.35;
-                        } else if (width < 1050) {
-                          crossAxisCount = 2;
-                          childAspectRatio = 1.08;
-                        } else {
-                          crossAxisCount = 3;
-                          childAspectRatio = 1.05;
-                        }
-
-                        return GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: filtered.length,
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: crossAxisCount,
-                            crossAxisSpacing: 16,
-                            mainAxisSpacing: 16,
-                            childAspectRatio: childAspectRatio,
-                          ),
-                          itemBuilder: (context, index) => _buildSquarePatientCard(filtered[index]),
-                        );
-                      },
-                    );
-                  }
+                  final totalPages = (filtered.length / _pageSize).ceil();
+                  final safePage = _currentPage.clamp(0, totalPages - 1);
+                  final startIdx = safePage * _pageSize;
+                  final endIdx = (startIdx + _pageSize).clamp(0, filtered.length);
+                  final pagedPatients = filtered.sublist(startIdx, endIdx);
 
                   return Column(
-                    children: filtered.map((p) => _buildCockpitPatientCard(p)).toList(),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_isSquareGrid)
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final width = constraints.maxWidth;
+                            int crossAxisCount = 3;
+                            double childAspectRatio = 1.05;
+                            if (width < 680) {
+                              crossAxisCount = 1;
+                              childAspectRatio = 1.35;
+                            } else if (width < 1050) {
+                              crossAxisCount = 2;
+                              childAspectRatio = 1.08;
+                            }
+
+                            return GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: pagedPatients.length,
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: crossAxisCount,
+                                crossAxisSpacing: 16,
+                                mainAxisSpacing: 16,
+                                childAspectRatio: childAspectRatio,
+                              ),
+                              itemBuilder: (context, index) =>
+                                  _buildSquarePatientCard(pagedPatients[index]),
+                            );
+                          },
+                        )
+                      else
+                        Column(
+                          children: pagedPatients
+                              .map((p) => _buildCockpitPatientCard(p))
+                              .toList(),
+                        ),
+                      if (filtered.length > _pageSize) ...[
+                        const SizedBox(height: 18),
+                        NourishCard(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Showing ${startIdx + 1}–$endIdx of ${filtered.length} patients',
+                                style: AppTypography.caption(fontSize: 13),
+                              ),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    onPressed: safePage > 0
+                                        ? () => setState(
+                                            () => _currentPage = safePage - 1)
+                                        : null,
+                                    icon: const Icon(Icons.chevron_left_rounded),
+                                    tooltip: 'Previous Page',
+                                  ),
+                                  Text(
+                                    'Page ${safePage + 1} of $totalPages',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    onPressed: safePage < totalPages - 1
+                                        ? () => setState(
+                                            () => _currentPage = safePage + 1)
+                                        : null,
+                                    icon:
+                                        const Icon(Icons.chevron_right_rounded),
+                                    tooltip: 'Next Page',
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   );
                 },
               ),
@@ -741,46 +815,27 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     final String snackStatus = sLogged ? 'logged' : 'upcoming';
     final String dinnerStatus = dLogged ? 'logged' : 'upcoming';
 
-    final double water = waterAsync.value != null
-        ? (waterAsync.value!.glasses * 0.25)
-        : (p.email.toLowerCase().contains('kayal') ? 2.8 : 2.1);
-    final int streak = streakAsync.value?.currentStreak ?? (p.hasActivePlan ? 5 : 0);
+    final double water =
+        waterAsync.value != null ? (waterAsync.value!.glasses * 0.25) : 0.0;
+    final int streak = streakAsync.value?.currentStreak ?? 0;
 
     final String weightStr = weightLogsAsync.value?.isNotEmpty == true
         ? '${weightLogsAsync.value!.first.weightKg.toStringAsFixed(1)} kg'
-        : (p.email.toLowerCase().contains('kayal') ? '65.0 kg' : '68.0 kg');
-    final double weightKg = weightLogsAsync.value?.isNotEmpty == true
-        ? weightLogsAsync.value!.first.weightKg
-        : 65.0;
-    final double heightM = 1.54;
-    final double bmiVal = weightKg / (heightM * heightM);
-    final String bmiStr = bmiVal > 0 ? bmiVal.toStringAsFixed(1) : '27.4';
+        : '--';
+    final String biometrics =
+        'Age ${p.age ?? "--"} • Weight: $weightStr';
 
-    final String biometrics = 'Age ${p.age ?? 35} • $weightStr • BMI $bmiStr';
-
-    // Realistic clinical metrics matched to authentic patient profiles
     String conditionTag;
     Color conditionColor;
-
-    final emailLower = p.email.toLowerCase().trim();
-    if (emailLower == 'disadeena7@gmail.com' || p.displayName.toLowerCase().contains('muthu')) {
-      conditionTag = 'Thyroid Care & Caloric Deficit';
-      conditionColor = const Color(0xFF7C3AED);
-    } else if (emailLower == 'disadeena77@gmail.com' || p.displayName.toLowerCase().contains('deena')) {
-      conditionTag = 'Metabolic & Dyslipidemia';
-      conditionColor = const Color(0xFFDC2626);
-    } else if (emailLower == 'bmonish231@gmail.com' || p.displayName.toLowerCase().contains('monish')) {
-      conditionTag = 'Endurance & Calorie Deficit';
-      conditionColor = const Color(0xFF2563EB);
-    } else if (emailLower == 'muthudeenathayalan369@gmail.com') {
-      conditionTag = 'Lifestyle & Sleep Optimization';
-      conditionColor = const Color(0xFF059669);
-    } else if (p.status == 'submitted') {
-      conditionTag = 'Intake Awaiting Doctor Review';
-      conditionColor = const Color(0xFFD97706);
+    if (p.status == 'submitted' || p.hasPendingApproval) {
+      conditionTag = 'Intake Awaiting Review';
+      conditionColor = AppColors.amber;
+    } else if (p.hasActivePlan) {
+      conditionTag = 'Active Diet Plan';
+      conditionColor = AppColors.success;
     } else {
-      conditionTag = 'General Wellness & Caloric Balance';
-      conditionColor = const Color(0xFF059669);
+      conditionTag = 'Plan Pending';
+      conditionColor = AppColors.primaryLight;
     }
 
     return Container(
@@ -904,9 +959,12 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                                         color: const Color(0xFFDCFCE7),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
-                                      child: const Text(
-                                        'Care Linked: Dr. Ananya Sharma',
-                                        style: TextStyle(
+                                      child: Text(
+                                        p.assignedAdminName != null &&
+                                                p.assignedAdminName!.isNotEmpty
+                                            ? 'Dietitian: ${p.assignedAdminName}'
+                                            : 'Unassigned Patient',
+                                        style: const TextStyle(
                                           fontSize: 10,
                                           fontWeight: FontWeight.bold,
                                           color: Color(0xFF15803D),
@@ -943,7 +1001,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   color: AppColors.primary,
                 ),
                 tooltip: 'View Patient Activity Logs & Exact Timestamps',
-                onPressed: () => context.push('/care/logs?userId=${p.uid}'),
+                onPressed: () =>
+                    AdminPatientDatewiseLogsDialog.show(context, patient: p),
               ),
               const SizedBox(width: 6),
               IconButton(
@@ -1057,25 +1116,25 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                         .read(clinicalIntakeProvider.notifier)
                         .approvePatientIntake(
                           p.uid,
-                          adminName: adminUser?.displayName ?? 'Dr. Ananya Sharma, RD',
+                          adminName: adminUser?.displayName ?? 'Dietitian',
                         );
-                    if (!p.hasActivePlan) {
-                      await ref.read(dietPlanRepositoryProvider).saveAndActivateClinicalPlan(
-                            userId: p.uid,
-                            planTitle: 'Circadian Metabolic & Thyroid Balance Plan',
-                            meals: demoMealsList,
-                            notes: 'Doctor-prescribed meal schedule aligned with circadian insulin sensitivity.',
-                            adminId: adminUser?.displayName ?? 'Dr. Ananya Sharma, RD',
-                          );
-                    }
                     ref.invalidate(allPatientsProvider);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            '🎉 Approved clinical intake for ${p.displayName}! Patient plan activated in real time.',
+                            'Approved clinical intake for ${p.displayName}.',
                           ),
-                          backgroundColor: const Color(0xFF16A34A),
+                          action: !p.hasActivePlan
+                              ? SnackBarAction(
+                                  label: 'CREATE PLAN',
+                                  textColor: Colors.white,
+                                  onPressed: () => context.push(
+                                    '/care/users/${p.uid}/plan?name=${Uri.encodeComponent(p.displayName)}',
+                                  ),
+                                )
+                              : null,
+                          backgroundColor: AppColors.success,
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
@@ -1199,44 +1258,30 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     final bool sLogged = mealMap.values.any((m) => m.completed && (m.mealId.toLowerCase().contains('snack') || m.mealId.toLowerCase().contains('tea')));
     final bool dLogged = mealMap.values.any((m) => m.completed && m.mealId.toLowerCase().contains('dinner'));
 
-    final double water = waterAsync.value != null
-        ? (waterAsync.value!.glasses * 0.25)
-        : (p.email.toLowerCase().contains('kayal') ? 2.8 : (p.hasActivePlan ? 2.1 : 0.5));
+    final double water =
+        waterAsync.value != null ? (waterAsync.value!.glasses * 0.25) : 0.0;
 
-    final int streak = streakAsync.value?.currentStreak ?? (p.hasActivePlan ? 5 : 0);
+    final int streak = streakAsync.value?.currentStreak ?? 0;
 
     final String weightStr = weightLogsAsync.value?.isNotEmpty == true
         ? '${weightLogsAsync.value!.first.weightKg.toStringAsFixed(1)} kg'
-        : (p.email.toLowerCase().contains('kayal') ? '65.0 kg' : (p.hasActivePlan ? '68.0 kg' : 'Pending'));
+        : '--';
 
-    final double weightKg = weightLogsAsync.value?.isNotEmpty == true
-        ? weightLogsAsync.value!.first.weightKg
-        : 65.0;
-    final double heightM = 1.54;
-    final double bmiVal = weightKg / (heightM * heightM);
-    final String bmiStr = bmiVal > 0 ? bmiVal.toStringAsFixed(1) : '27.4';
+    final String bmiStr = p.age != null ? '${p.age}y' : '--';
 
     String conditionTag;
     Color conditionColor;
-
-    final emailLower = p.email.toLowerCase().trim();
-    final nameLower = p.displayName.toLowerCase().trim();
-
-    if (emailLower == 'disadeena7@gmail.com' || nameLower.contains('kayal') || nameLower.contains('muthu')) {
-      conditionTag = 'Thyroid Care & Caloric Deficit';
-      conditionColor = const Color(0xFF7C3AED);
-    } else if (emailLower == 'disadeena77@gmail.com' || nameLower.contains('deena')) {
-      conditionTag = 'Metabolic & Dyslipidemia';
-      conditionColor = const Color(0xFFDC2626);
-    } else if (emailLower == 'bmonish231@gmail.com' || nameLower.contains('monish')) {
-      conditionTag = 'Endurance & Calorie Deficit';
-      conditionColor = const Color(0xFF2563EB);
-    } else if (p.status == 'submitted' || p.hasPendingApproval) {
-      conditionTag = 'Intake Awaiting Doctor Review';
-      conditionColor = const Color(0xFFD97706);
+    if (p.status == 'submitted' || p.hasPendingApproval) {
+      conditionTag = 'Intake Awaiting Review';
+      conditionColor = AppColors.amber;
+    } else if (p.hasActivePlan) {
+      conditionTag = p.assignedAdminName != null && p.assignedAdminName!.isNotEmpty
+          ? p.assignedAdminName!
+          : 'Active Care Plan';
+      conditionColor = AppColors.success;
     } else {
-      conditionTag = 'General Wellness & Caloric Balance';
-      conditionColor = const Color(0xFF059669);
+      conditionTag = 'Plan Pending';
+      conditionColor = AppColors.primaryLight;
     }
 
     return Container(
@@ -1372,22 +1417,22 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   ),
                 ),
 
-                // 3 Mini Vitals: Weight, BMI, Streak
+                // 3 Mini Vitals: Age, Weight, Streak
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF151B26) : const Color(0xFFF8FAFC),
+                    color: AppColors.backgroundLight,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: isDark ? const Color(0xFF263042) : const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppColors.borderLight),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
+                      _buildMiniVital('Age', bmiStr),
+                      Container(width: 1, height: 22, color: AppColors.borderLight),
                       _buildMiniVital('Weight', weightStr),
-                      Container(width: 1, height: 22, color: const Color(0xFFCBD5E1)),
-                      _buildMiniVital('BMI', bmiStr),
-                      Container(width: 1, height: 22, color: const Color(0xFFCBD5E1)),
-                      _buildMiniVital('Streak', '${streak}d 🔥'),
+                      Container(width: 1, height: 22, color: AppColors.borderLight),
+                      _buildMiniVital('Streak', '${streak}d'),
                     ],
                   ),
                 ),

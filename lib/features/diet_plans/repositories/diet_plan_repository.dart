@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/foundation.dart';
 import '../../../../core/firebase/firebase_config.dart';
-import '../../../../core/demo/demo_data.dart';
 import '../models/diet_plan_model.dart';
 import '../models/meal_model.dart';
 
@@ -15,76 +15,64 @@ class DietPlanRepository {
   }) : _firestore = firestore ?? FirebaseConfig.firestore,
        _functions = functions ?? FirebaseFunctions.instance;
 
-  DietPlanModel _getFallbackClinicalPlan(String userId) {
-    return DietPlanModel(
-      planId: 'plan_active_$userId',
-      userId: userId,
-      title: 'Circadian Metabolic & Thyroid Balance Plan',
-      notes:
-          'Doctor-prescribed meal schedule aligned with circadian insulin sensitivity. Strictly avoids dairy and chicken per medical intake.',
-      version: 1,
-      effectiveStartDate: '2026-01-01',
-      effectiveEndDate: '2026-12-31',
-      status: 'published',
-      publishedAt: DateTime(2026, 11, 26),
-      publishedBy: 'Dr. Ananya Sharma (Lead Clinical Dietitian)',
-      meals: demoMealsList,
-    );
-  }
-
-  /// Stream active applicable published diet plan for a user on a given local date (YYYY-MM-DD)
+  /// Stream active applicable published diet plan for a user on a given local date (YYYY-MM-DD).
+  /// Never injects fake/demo diet plans when Firestore has none.
   Stream<DietPlanModel?> getUserActivePlanStream(
     String userId,
     String localDate,
   ) async* {
-    yield _getFallbackClinicalPlan(userId);
-    try {
-      await for (final snapshot in _firestore
-          .collection('diet_plans')
-          .where('userId', isEqualTo: userId)
-          .where('status', isEqualTo: 'published')
-          .snapshots()) {
-        if (snapshot.docs.isEmpty) {
-          // Also try checking direct document ID 'plan_$userId'
-          final directDoc = await _firestore.collection('diet_plans').doc('plan_$userId').get();
+    await for (final snapshot in _firestore
+        .collection('diet_plans')
+        .where('userId', isEqualTo: userId)
+        .where('status', isEqualTo: 'published')
+        .snapshots()) {
+      if (snapshot.docs.isEmpty) {
+        try {
+          final directDoc =
+              await _firestore.collection('diet_plans').doc('plan_$userId').get();
           if (directDoc.exists && directDoc.data() != null) {
-            yield DietPlanModel.fromMap(directDoc.data()!, directDoc.id);
-            continue;
+            final directPlan = DietPlanModel.fromMap(directDoc.data()!, directDoc.id);
+            if (directPlan.status == 'published') {
+              yield directPlan;
+              continue;
+            }
           }
-          yield _getFallbackClinicalPlan(userId);
-          continue;
+        } catch (e) {
+          debugPrint('[DietPlanRepository] Direct plan lookup note: $e');
         }
-
-        final allPlans = <DietPlanModel>[];
-        for (final doc in snapshot.docs) {
-          try {
-            allPlans.add(DietPlanModel.fromMap(doc.data(), doc.id));
-          } catch (_) {}
-        }
-
-        if (allPlans.isEmpty) {
-          yield _getFallbackClinicalPlan(userId);
-          continue;
-        }
-
-        final applicable = allPlans.where((p) {
-          final startOk = p.effectiveStartDate.compareTo(localDate) <= 0;
-          final endOk =
-              p.effectiveEndDate == null ||
-              p.effectiveEndDate!.compareTo(localDate) >= 0;
-          return startOk && endOk;
-        }).toList();
-
-        if (applicable.isEmpty) {
-          allPlans.sort((a, b) => b.version.compareTo(a.version));
-          yield allPlans.isNotEmpty ? allPlans.first : _getFallbackClinicalPlan(userId);
-        } else {
-          applicable.sort((a, b) => b.version.compareTo(a.version));
-          yield applicable.first;
-        }
+        yield null;
+        continue;
       }
-    } catch (_) {
-      yield _getFallbackClinicalPlan(userId);
+
+      final allPlans = <DietPlanModel>[];
+      for (final doc in snapshot.docs) {
+        try {
+          allPlans.add(DietPlanModel.fromMap(doc.data(), doc.id));
+        } catch (_) {}
+      }
+
+      if (allPlans.isEmpty) {
+        yield null;
+        continue;
+      }
+
+      final applicable = allPlans.where((p) {
+        final startOk =
+            p.effectiveStartDate.isEmpty || p.effectiveStartDate.compareTo(localDate) <= 0;
+        final endOk =
+            p.effectiveEndDate == null ||
+            p.effectiveEndDate!.isEmpty ||
+            p.effectiveEndDate!.compareTo(localDate) >= 0;
+        return startOk && endOk;
+      }).toList();
+
+      if (applicable.isEmpty) {
+        allPlans.sort((a, b) => b.version.compareTo(a.version));
+        yield allPlans.first;
+      } else {
+        applicable.sort((a, b) => b.version.compareTo(a.version));
+        yield applicable.first;
+      }
     }
   }
 
@@ -97,13 +85,9 @@ class DietPlanRepository {
           final list = snapshot.docs
               .map((doc) => DietPlanModel.fromMap(doc.data(), doc.id))
               .toList();
-          if (list.isEmpty) {
-            return [_getFallbackClinicalPlan(userId)];
-          }
           list.sort((a, b) => b.version.compareTo(a.version));
           return list;
-        })
-        .handleError((_) => [_getFallbackClinicalPlan(userId)]);
+        });
   }
 
   Future<DietPlanModel?> getPlanById(String planId) async {
@@ -112,48 +96,96 @@ class DietPlanRepository {
     return DietPlanModel.fromMap(doc.data()!, doc.id);
   }
 
-  Future<void> saveAndActivateClinicalPlan({
+  /// Protects meals already logged/completed by the patient today from silent alteration.
+  Future<List<MealModel>> _applyCompletedMealProtection({
+    required String userId,
+    required List<MealModel> proposedMeals,
+    required String todayStr,
+  }) async {
+    final logsSnap = await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('meal_logs')
+        .where('localDate', isEqualTo: todayStr)
+        .where('completed', isEqualTo: true)
+        .get();
+
+    if (logsSnap.docs.isEmpty) return proposedMeals;
+
+    final completedSlots = <String>{};
+    for (final d in logsSnap.docs) {
+      final slot = ((d.data()['slotId'] ?? d.data()['mealId']) as String? ?? '')
+          .toLowerCase();
+      if (slot.isNotEmpty) completedSlots.add(slot);
+    }
+    if (completedSlots.isEmpty) return proposedMeals;
+
+    final prevDoc = await _firestore.collection('diet_plans').doc('plan_$userId').get();
+    if (!prevDoc.exists || prevDoc.data() == null) return proposedMeals;
+    final prevPlan = DietPlanModel.fromMap(prevDoc.data()!, prevDoc.id);
+
+    return proposedMeals.map((meal) {
+      final key = meal.mealId.toLowerCase();
+      final typeKey = meal.mealType.toLowerCase();
+      if (completedSlots.contains(key) || completedSlots.contains(typeKey)) {
+        final preserved = prevPlan.meals.where(
+          (pm) =>
+              pm.mealId.toLowerCase() == key ||
+              pm.mealType.toLowerCase() == typeKey,
+        );
+        if (preserved.isNotEmpty) {
+          return preserved.first;
+        }
+      }
+      return meal;
+    }).toList();
+  }
+
+  Future<int> _getNextVersionForUser(String userId) async {
+    final snap = await _firestore
+        .collection('diet_plans')
+        .where('userId', isEqualTo: userId)
+        .get();
+    int maxVer = 0;
+    for (final doc in snap.docs) {
+      final v = (doc.data()['version'] as num?)?.toInt() ?? 0;
+      if (v > maxVer) maxVer = v;
+    }
+    return maxVer + 1;
+  }
+
+  Future<String> saveAndActivateClinicalPlan({
     required String userId,
     required String planTitle,
     required List<MealModel> meals,
     required String notes,
     required String adminId,
+    String? effectiveStartDate,
+    String? effectiveEndDate,
   }) async {
     final todayStr = DateTime.now().toIso8601String().split('T').first;
-    final planDocId = 'plan_$userId';
-
     final dietPlan = DietPlanModel(
-      planId: planDocId,
+      planId: 'plan_${userId}_draft',
       userId: userId,
       title: planTitle.isNotEmpty ? planTitle : 'Personalized Clinical Nutrition Plan',
-      effectiveStartDate: todayStr,
+      effectiveStartDate: effectiveStartDate ?? todayStr,
+      effectiveEndDate: effectiveEndDate,
       status: 'published',
       version: 1,
       meals: meals,
       notes: notes,
-      publishedAt: DateTime.now(),
       publishedBy: adminId,
     );
-
-    await _firestore
-        .collection('diet_plans')
-        .doc(planDocId)
-        .set(dietPlan.toMap(), SetOptions(merge: true));
-
-    await _firestore.collection('users').doc(userId).set({
-      'currentPlanId': planDocId,
-      'currentPlanVersion': 1,
-      'hasActivePlan': true,
-      'dietitianApproved': true,
-      'hasPendingApproval': false,
-      'status': 'active',
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    return publishPlan(plan: dietPlan, adminId: adminId);
   }
 
   Future<void> saveDraftPlan(DietPlanModel plan) async {
-    await _firestore.collection('diet_plans').doc(plan.planId).set({
-      ...plan.toMap(),
+    final draftId = plan.planId.startsWith('draft_')
+        ? plan.planId
+        : 'draft_${plan.userId}_${DateTime.now().millisecondsSinceEpoch}';
+    final draft = plan.copyWith(planId: draftId, status: 'draft');
+    await _firestore.collection('diet_plans').doc(draftId).set({
+      ...draft.toMap(),
       'status': 'draft',
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
@@ -163,9 +195,8 @@ class DietPlanRepository {
     required DietPlanModel plan,
     required String adminId,
   }) async {
-    if (FirebaseConfig.hasCloudFunctions) {
+    if (FirebaseConfig.hasCloudFunctions || FirebaseConfig.isEmulator) {
       try {
-        // Attempt callable function if enabled
         final callable = _functions.httpsCallable('publishDietPlan');
         final result = await callable.call({
           'planId': plan.planId,
@@ -174,44 +205,69 @@ class DietPlanRepository {
           'notes': plan.notes,
           'effectiveStartDate': plan.effectiveStartDate,
           'effectiveEndDate': plan.effectiveEndDate,
-          'meals': plan.meals.map((m) => m.toMap()).toList(),
+          'status': 'published',
+          'meals': plan.meals
+              .map((m) => {
+                    ...m.toMap(),
+                    'slotId': m.mealId,
+                  })
+              .toList(),
         });
-        return result.data['planId'] ?? plan.planId;
-      } catch (_) {}
+        return (result.data as Map)['planId']?.toString() ?? plan.planId;
+      } catch (e) {
+        debugPrint('[DietPlanRepository] Callable publishDietPlan error: $e');
+        if (FirebaseConfig.hasCloudFunctions) rethrow;
+      }
     }
 
-    try {
-      final nextVersion = plan.version <= 0 ? 1 : plan.version;
-      await _firestore.collection('diet_plans').doc(plan.planId).set({
-        ...plan.toMap(),
-        'status': 'published',
-        'publishedBy': adminId,
-        'publishedAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+    final todayStr = DateTime.now().toIso8601String().split('T').first;
+    final nextVersion = await _getNextVersionForUser(plan.userId);
+    final protectedMeals = await _applyCompletedMealProtection(
+      userId: plan.userId,
+      proposedMeals: plan.meals,
+      todayStr: todayStr,
+    );
 
-      if (plan.planId != 'plan_${plan.userId}') {
-        await _firestore.collection('diet_plans').doc('plan_${plan.userId}').set({
-          ...plan.toMap(),
-          'planId': 'plan_${plan.userId}',
-          'status': 'published',
-          'publishedBy': adminId,
-          'publishedAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      }
+    // Immutable historical version document ID (never silently overwrites previous published versions)
+    final versionedId = 'plan_${plan.userId}_v$nextVersion';
+    final versionedPlan = plan.copyWith(
+      planId: versionedId,
+      version: nextVersion,
+      status: 'published',
+      meals: protectedMeals,
+      publishedBy: adminId,
+    );
 
-      await _firestore.collection('users').doc(plan.userId).set({
-        'currentPlanId': plan.planId,
-        'currentPlanVersion': nextVersion,
-        'hasActivePlan': true,
-        'dietitianApproved': true,
-        'hasPendingApproval': false,
-        'status': 'active',
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } catch (_) {}
+    final batch = _firestore.batch();
+    final versionRef = _firestore.collection('diet_plans').doc(versionedId);
+    batch.set(versionRef, {
+      ...versionedPlan.toMap(),
+      'publishedAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
 
-    return plan.planId;
+    // Active pointer doc for backwards compatibility with single-doc lookups
+    final activePointerRef = _firestore.collection('diet_plans').doc('plan_${plan.userId}');
+    batch.set(activePointerRef, {
+      ...versionedPlan.toMap(),
+      'planId': 'plan_${plan.userId}',
+      'sourceVersionId': versionedId,
+      'publishedAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+
+    final userRef = _firestore.collection('users').doc(plan.userId);
+    batch.set(userRef, {
+      'currentPlanId': versionedId,
+      'currentPlanVersion': nextVersion,
+      'hasActivePlan': true,
+      'dietitianApproved': true,
+      'hasPendingApproval': false,
+      'status': 'active',
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    await batch.commit();
+    return versionedId;
   }
 }

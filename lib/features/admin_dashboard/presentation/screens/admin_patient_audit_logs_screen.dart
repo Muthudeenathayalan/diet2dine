@@ -471,7 +471,7 @@ class _AdminPatientAuditLogsScreenState
             category: 'intake',
             title: 'Account Registered & Care Assigned',
             details:
-                'User ${patient.displayName} registered account. Care Assigned to Dr. Ananya Sharma (Lead Dietitian).',
+                'User ${patient.displayName} registered account.${patient.assignedAdminName != null ? ' Assigned to ${patient.assignedAdminName}.' : ''}',
             timestamp: DateTime.now().subtract(const Duration(hours: 1)),
             icon: Icons.verified_user_rounded,
             accentColor: AppColors.primary,
@@ -872,9 +872,11 @@ class _AdminPatientAuditLogsScreenState
                                           color: const Color(0xFFDCFCE7),
                                           borderRadius: BorderRadius.circular(6),
                                         ),
-                                        child: const Text(
-                                          '🟢 Connected to Dr. Ananya Sharma',
-                                          style: TextStyle(
+                                        child: Text(
+                                          selectedPatient.assignedAdminName != null
+                                              ? 'Assigned: ${selectedPatient.assignedAdminName}'
+                                              : 'Cloud Connected',
+                                          style: const TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.bold,
                                             color: Color(0xFF15803D),

@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,8 @@ import 'package:nourish/core/widgets/nourish_card.dart';
 import 'package:nourish/core/widgets/nourish_empty_state.dart';
 import 'package:nourish/core/widgets/nourish_text_field.dart';
 import 'package:nourish/features/auth/controllers/auth_controller.dart';
+import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
+import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
 import 'package:nourish/features/questionnaires/controllers/questionnaire_controller.dart';
 import 'package:nourish/features/questionnaires/models/questionnaire_model.dart';
 import 'package:nourish/features/questionnaires/models/submission_model.dart';
@@ -570,15 +573,57 @@ class _QuestionnaireFormScreenState
                     : 'Upload Medical Report (Optional)',
                 style: AppTypography.bodyText(fontSize: 16),
               ),
-              onPressed: () {
-                // Attach sample or mock upload reference
-                _onAnswerChanged(q.id, 'recent_blood_work_report.pdf');
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Document attached successfully.'),
-                    backgroundColor: AppColors.primary,
-                  ),
+              onPressed: () async {
+                final user = ref.read(currentUserModelProvider).value;
+                if (user == null) return;
+                final picked = await FilePicker.pickFile(
+                  type: FileType.custom,
+                  allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
                 );
+                if (picked == null) return;
+                try {
+                  final bytes = await picked.readAsBytes();
+                  final safeName =
+                      '${DateTime.now().millisecondsSinceEpoch}_${picked.name}';
+                  final url = await ref
+                      .read(questionnaireRepositoryProvider)
+                      .uploadReportFile(
+                        userId: user.uid,
+                        fileName: safeName,
+                        bytes: bytes,
+                      );
+                  await ref
+                      .read(healthTrackerRepositoryProvider)
+                      .createMedicalReport(
+                        MedicalReportItem(
+                          id: '',
+                          userId: user.uid,
+                          title: q.label,
+                          category: 'Intake Upload',
+                          fileName: picked.name,
+                          fileUrl: url,
+                          storagePath: 'users/${user.uid}/reports/$safeName',
+                          uploadedBy: user.uid,
+                          status: 'Submitted',
+                          createdAt: DateTime.now(),
+                        ),
+                      );
+                  _onAnswerChanged(q.id, url);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Uploaded ${picked.name} securely.'),
+                        backgroundColor: AppColors.primary,
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Upload failed: $e')),
+                    );
+                  }
+                }
               },
             ),
             if (uploaded != null) ...[

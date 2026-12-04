@@ -9,6 +9,10 @@ class MealModel {
   final String? imageUrl;
   final String? videoUrl;
   final int order;
+  final int? calories;
+  final double? proteinGrams;
+  final double? carbsGrams;
+  final double? fatsGrams;
 
   const MealModel({
     required this.mealId,
@@ -21,6 +25,10 @@ class MealModel {
     this.imageUrl,
     this.videoUrl,
     this.order = 0,
+    this.calories,
+    this.proteinGrams,
+    this.carbsGrams,
+    this.fatsGrams,
   });
 
   String get dietitianNote => instructions;
@@ -37,6 +45,10 @@ class MealModel {
       imageUrl: map['imageUrl'] as String?,
       videoUrl: map['videoUrl'] as String?,
       order: (map['order'] as num?)?.toInt() ?? 0,
+      calories: (map['calories'] as num?)?.toInt(),
+      proteinGrams: (map['proteinGrams'] as num?)?.toDouble(),
+      carbsGrams: (map['carbsGrams'] as num?)?.toDouble(),
+      fatsGrams: (map['fatsGrams'] as num?)?.toDouble(),
     );
   }
 
@@ -52,6 +64,10 @@ class MealModel {
       if (imageUrl != null) 'imageUrl': imageUrl,
       if (videoUrl != null) 'videoUrl': videoUrl,
       'order': order,
+      if (calories != null) 'calories': calories,
+      if (proteinGrams != null) 'proteinGrams': proteinGrams,
+      if (carbsGrams != null) 'carbsGrams': carbsGrams,
+      if (fatsGrams != null) 'fatsGrams': fatsGrams,
     };
   }
 
@@ -66,6 +82,10 @@ class MealModel {
     String? imageUrl,
     String? videoUrl,
     int? order,
+    int? calories,
+    double? proteinGrams,
+    double? carbsGrams,
+    double? fatsGrams,
   }) {
     return MealModel(
       mealId: mealId ?? this.mealId,
@@ -78,6 +98,10 @@ class MealModel {
       imageUrl: imageUrl ?? this.imageUrl,
       videoUrl: videoUrl ?? this.videoUrl,
       order: order ?? this.order,
+      calories: calories ?? this.calories,
+      proteinGrams: proteinGrams ?? this.proteinGrams,
+      carbsGrams: carbsGrams ?? this.carbsGrams,
+      fatsGrams: fatsGrams ?? this.fatsGrams,
     );
   }
 }

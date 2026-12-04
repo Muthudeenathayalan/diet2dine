@@ -13,13 +13,20 @@ import '../../../help_requests/controllers/help_request_controller.dart';
 import '../../../help_requests/presentation/screens/admin_requests_screen.dart';
 import '../../../questionnaires/controllers/questionnaire_controller.dart';
 import '../widgets/admin_command_search_modal.dart';
+import 'admin_dietitians_screen.dart';
 import 'admin_overview_screen.dart';
+import 'admin_reports_billing_screen.dart';
 import 'admin_users_screen.dart';
 
 class AdminMainScaffold extends ConsumerStatefulWidget {
   final int initialIndex;
+  final String? initialSection;
 
-  const AdminMainScaffold({super.key, this.initialIndex = 0});
+  const AdminMainScaffold({
+    super.key,
+    this.initialIndex = 0,
+    this.initialSection,
+  });
 
   @override
   ConsumerState<AdminMainScaffold> createState() => _AdminMainScaffoldState();
@@ -27,59 +34,85 @@ class AdminMainScaffold extends ConsumerStatefulWidget {
 
 class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
   late int _selectedIndex;
+  String? _pendingSection;
 
-  final List<Widget> _pages = const [
-    AdminOverviewScreen(),
-    AdminUsersScreen(),
-    AdminFoodLibraryScreen(),
-    AdminMealPlanBuilderScreen(),
-    AdminRequestsScreen(),
-  ];
+  List<Widget> _pagesForRole(bool isSuperAdmin) => [
+        const AdminOverviewScreen(),
+        const AdminUsersScreen(),
+        if (isSuperAdmin) const AdminDietitiansScreen(),
+        const AdminFoodLibraryScreen(),
+        const AdminMealPlanBuilderScreen(),
+        const AdminRequestsScreen(),
+        const AdminReportsBillingScreen(),
+      ];
 
-  final List<Map<String, dynamic>> _navItems = const [
-    {
-      'label': 'Overview',
-      'icon': Icons.dashboard_outlined,
-      'selectedIcon': Icons.dashboard_rounded,
-    },
-    {
-      'label': 'Users',
-      'icon': Icons.people_outline,
-      'selectedIcon': Icons.people_rounded,
-    },
-    {
-      'label': 'Food Library',
-      'icon': Icons.restaurant_menu_outlined,
-      'selectedIcon': Icons.restaurant_menu_rounded,
-    },
-    {
-      'label': 'Plan Builder',
-      'icon': Icons.edit_calendar_outlined,
-      'selectedIcon': Icons.edit_calendar_rounded,
-    },
-    {
-      'label': 'Requests',
-      'icon': Icons.chat_bubble_outline_rounded,
-      'selectedIcon': Icons.chat_bubble_rounded,
-    },
-  ];
+  List<Map<String, dynamic>> _navItemsForRole(bool isSuperAdmin) => [
+        {
+          'id': 'overview',
+          'label': 'Overview',
+          'icon': Icons.dashboard_outlined,
+          'selectedIcon': Icons.dashboard_rounded,
+        },
+        {
+          'id': 'users',
+          'label': 'Users',
+          'icon': Icons.people_outline,
+          'selectedIcon': Icons.people_rounded,
+        },
+        if (isSuperAdmin)
+          {
+            'id': 'dietitians',
+            'label': 'Dietitians',
+            'icon': Icons.medical_services_outlined,
+            'selectedIcon': Icons.medical_services_rounded,
+          },
+        {
+          'id': 'foods',
+          'label': 'Food Library',
+          'icon': Icons.restaurant_menu_outlined,
+          'selectedIcon': Icons.restaurant_menu_rounded,
+        },
+        {
+          'id': 'plan-builder',
+          'label': 'Plan Builder',
+          'icon': Icons.edit_calendar_outlined,
+          'selectedIcon': Icons.edit_calendar_rounded,
+        },
+        {
+          'id': 'requests',
+          'label': 'Requests',
+          'icon': Icons.chat_bubble_outline_rounded,
+          'selectedIcon': Icons.chat_bubble_rounded,
+        },
+        {
+          'id': 'reports-billing',
+          'label': 'Reports & Billing',
+          'icon': Icons.receipt_long_outlined,
+          'selectedIcon': Icons.receipt_long_rounded,
+        },
+      ];
 
   @override
   void initState() {
     super.initState();
     _selectedIndex = widget.initialIndex;
-    if (_selectedIndex >= _pages.length) _selectedIndex = 0;
+    _pendingSection = widget.initialSection;
+  }
+
+  int _resolveIndexForSection(
+      String sectionId, List<Map<String, dynamic>> navItems) {
+    final idx = navItems.indexWhere((item) => item['id'] == sectionId);
+    return idx >= 0 ? idx : 0;
   }
 
   void _showMobileMoreSheet(
     BuildContext context,
     int pendingCount,
     int openRequestsCount,
+    List<Map<String, dynamic>> navItems,
   ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor =
-        isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
+    const surfaceColor = AppColors.surfaceLight;
+    const textColor = AppColors.textLight;
 
     showModalBottomSheet(
       context: context,
@@ -102,58 +135,30 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.restaurant_menu_rounded,
-                    color: Color(0xFF10B981)),
-                title: Text(
-                  'Food & Recipe Library',
-                  style:
-                      TextStyle(color: textColor, fontWeight: FontWeight.bold),
-                ),
-                subtitle: const Text(
-                    '50+ clinical recipes and macro formulations'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() => _selectedIndex = 2);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.edit_calendar_rounded,
-                    color: Color(0xFFEAB308)),
-                title: Text(
-                  'Plan Builder',
-                  style:
-                      TextStyle(color: textColor, fontWeight: FontWeight.bold),
-                ),
-                subtitle: const Text('Circadian meal plans & schedules'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() => _selectedIndex = 3);
-                },
-              ),
-              ListTile(
-                leading: Badge.count(
-                  count: openRequestsCount,
-                  isLabelVisible: openRequestsCount > 0,
-                  backgroundColor: AppColors.primary,
-                  child: const Icon(Icons.chat_bubble_rounded,
-                      color: Color(0xFF6366F1)),
-                ),
-                title: Text(
-                  'Help Requests',
-                  style:
-                      TextStyle(color: textColor, fontWeight: FontWeight.bold),
-                ),
-                subtitle:
-                    const Text('Patient communication and ticket triage'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() => _selectedIndex = 4);
-                },
-              ),
+              ...navItems.asMap().entries.map((entry) {
+                final item = entry.value;
+                return ListTile(
+                  leading: Icon(
+                    item['selectedIcon'] as IconData,
+                    color: AppColors.primaryLight,
+                  ),
+                  title: Text(
+                    item['label'] as String,
+                    style: const TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() {
+                      _pendingSection = null;
+                      _selectedIndex = entry.key;
+                    });
+                  },
+                );
+              }),
             ],
           ),
         ),
@@ -164,8 +169,17 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserModelProvider).value;
+    final isSuperAdmin = user?.isSuperAdmin == true;
+    final pages = _pagesForRole(isSuperAdmin);
+    final navItems = _navItemsForRole(isSuperAdmin);
+
+    if (_pendingSection != null) {
+      _selectedIndex = _resolveIndexForSection(_pendingSection!, navItems);
+      _pendingSection = null;
+    }
+    final activeIndex = _selectedIndex.clamp(0, pages.length - 1);
+
     final isDesktop = MediaQuery.of(context).size.width >= 860;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final pendingSubmissionsAsync = ref.watch(pendingSubmissionsProvider);
     final pendingCount = pendingSubmissionsAsync.value?.length ?? 0;
@@ -174,22 +188,14 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
     final openRequestsCount =
         allRequestsAsync.value?.where((r) => r.status == 'open').length ?? 0;
 
-    final primaryColor = isDark
-        ? AppColors.primaryDark
-        : AppColors.primaryLight;
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
-    final secondaryTextColor = isDark
-        ? AppColors.secondaryTextDark
-        : AppColors.secondaryTextLight;
+    const primaryColor = AppColors.primaryLight;
+    const surfaceColor = AppColors.surfaceLight;
+    const borderColor = AppColors.borderLight;
+    const textColor = AppColors.textLight;
+    const secondaryTextColor = AppColors.secondaryTextLight;
 
     return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
+      backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
         title: Row(
           children: [
@@ -200,7 +206,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: const Color(0xFFDFBA63),
+                  color: primaryColor,
                   width: 1.5,
                 ),
               ),
@@ -223,13 +229,14 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.selectedSurfaceDark
-                    : AppColors.selectedSurfaceLight,
+                color: AppColors.selectedSurfaceLight,
                 borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: borderColor),
               ),
               child: Text(
-                'Dietitian Workspace',
+                user?.isSuperAdmin == true
+                    ? 'Super Admin Portal'
+                    : 'Dietitian Workspace',
                 style: AppTypography.caption(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -247,9 +254,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.selectedSurfaceDark
-                    : AppColors.card,
+                color: AppColors.card,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
@@ -275,9 +280,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
           const SizedBox(width: 8),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: isDark
-                  ? AppColors.selectedSurfaceDark
-                  : AppColors.peachSurface,
+              backgroundColor: AppColors.peachSurface,
               foregroundColor: primaryColor,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -309,13 +312,20 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                           planTitle: plan.planTitle,
                           meals: plan.meals,
                           notes: plan.clinicalGuidelines,
-                          adminId: adminUser?.displayName ?? 'Dr. Ananya Sharma, RD',
+                          adminId: adminUser?.uid ?? '',
                         );
-                  }
-                  if (context.mounted) {
-                    final targetUid = patient?.uid ?? '7SeXe3jk5Qhrys5HzwyoviiBtzT2';
-                    context.push(
-                      '/care/users/$targetUid/plan?name=${Uri.encodeComponent(plan.patientName)}',
+                    if (context.mounted) {
+                      context.push(
+                        '/care/users/${patient.uid}/plan?name=${Uri.encodeComponent(plan.patientName)}',
+                      );
+                    }
+                  } else if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Select or assign a patient before attaching an uploaded plan.',
+                        ),
+                      ),
                     );
                   }
                 },
@@ -341,9 +351,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
             TextButton.icon(
               style: TextButton.styleFrom(
                 foregroundColor: primaryColor,
-                backgroundColor: isDark
-                    ? AppColors.selectedSurfaceDark
-                    : AppColors.selectedSurfaceLight,
+                backgroundColor: AppColors.selectedSurfaceLight,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 shape: RoundedRectangleBorder(
@@ -377,13 +385,11 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
           if (isDesktop)
             NavigationRail(
               backgroundColor: surfaceColor,
-              selectedIndex: _selectedIndex,
+              selectedIndex: activeIndex,
               onDestinationSelected: (index) =>
                   setState(() => _selectedIndex = index),
               labelType: NavigationRailLabelType.all,
-              indicatorColor: isDark
-                  ? AppColors.selectedSurfaceDark
-                  : AppColors.selectedSurfaceLight,
+              indicatorColor: AppColors.selectedSurfaceLight,
               selectedLabelTextStyle: AppTypography.caption(
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
@@ -393,7 +399,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                 fontSize: 13,
                 color: secondaryTextColor,
               ),
-              destinations: _navItems.map((item) {
+              destinations: navItems.map((item) {
                 final label = item['label'] as String;
                 int badgeCount = 0;
                 if (label == 'Requests') badgeCount = openRequestsCount;
@@ -433,7 +439,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
             VerticalDivider(thickness: 1, width: 1, color: borderColor),
 
           // Main area
-          Expanded(child: _pages[_selectedIndex]),
+          Expanded(child: pages[activeIndex]),
         ],
       ),
       bottomNavigationBar: isDesktop
@@ -446,9 +452,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
               child: SafeArea(
                 child: NavigationBarTheme(
                   data: NavigationBarThemeData(
-                    indicatorColor: isDark
-                        ? AppColors.selectedSurfaceDark
-                        : AppColors.selectedSurfaceLight,
+                    indicatorColor: AppColors.selectedSurfaceLight,
                     labelTextStyle: WidgetStateProperty.resolveWith((states) {
                       if (states.contains(WidgetState.selected)) {
                         return AppTypography.caption(
@@ -470,14 +474,18 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                       final isCompact = screenWidth < 720;
 
                       if (isCompact) {
+                        final planIdx =
+                            _resolveIndexForSection('plan-builder', navItems);
+                        final reqIdx =
+                            _resolveIndexForSection('requests', navItems);
                         int compactIndex;
-                        if (_selectedIndex == 0) {
+                        if (activeIndex == 0) {
                           compactIndex = 0;
-                        } else if (_selectedIndex == 1) {
+                        } else if (activeIndex == 1) {
                           compactIndex = 1;
-                        } else if (_selectedIndex == 5) {
+                        } else if (activeIndex == planIdx) {
                           compactIndex = 2;
-                        } else if (_selectedIndex == 3) {
+                        } else if (activeIndex == reqIdx) {
                           compactIndex = 3;
                         } else {
                           compactIndex = 4;
@@ -495,14 +503,15 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                             } else if (idx == 1) {
                               setState(() => _selectedIndex = 1);
                             } else if (idx == 2) {
-                              setState(() => _selectedIndex = 5);
+                              setState(() => _selectedIndex = planIdx);
                             } else if (idx == 3) {
-                              setState(() => _selectedIndex = 3);
+                              setState(() => _selectedIndex = reqIdx);
                             } else if (idx == 4) {
                               _showMobileMoreSheet(
                                 context,
                                 pendingCount,
                                 openRequestsCount,
+                                navItems,
                               );
                             }
                           },
@@ -522,10 +531,17 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                               selectedIcon: Icon(Icons.edit_calendar_rounded, size: 22),
                               label: 'Plans',
                             ),
-                            const NavigationDestination(
-                              icon: Icon(Icons.manage_history_outlined, size: 22),
-                              selectedIcon: Icon(Icons.manage_history_rounded, size: 22),
-                              label: 'Logs',
+                            NavigationDestination(
+                              icon: openRequestsCount > 0
+                                  ? Badge.count(
+                                      count: openRequestsCount,
+                                      backgroundColor: AppColors.primary,
+                                      textColor: Colors.white,
+                                      child: const Icon(Icons.chat_bubble_outline_rounded, size: 22),
+                                    )
+                                  : const Icon(Icons.chat_bubble_outline_rounded, size: 22),
+                              selectedIcon: const Icon(Icons.chat_bubble_rounded, size: 22),
+                              label: 'Requests',
                             ),
                             NavigationDestination(
                               icon: totalMoreBadges > 0
@@ -546,10 +562,10 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                       return NavigationBar(
                         height: 64,
                         backgroundColor: Colors.transparent,
-                        selectedIndex: _selectedIndex,
+                        selectedIndex: activeIndex,
                         onDestinationSelected: (index) =>
                             setState(() => _selectedIndex = index),
-                        destinations: _navItems.map((item) {
+                        destinations: navItems.map((item) {
                           final label = item['label'] as String;
                           int badgeCount = 0;
                           if (label == 'Requests') badgeCount = openRequestsCount;

@@ -19,13 +19,14 @@ class HealthTrackerRepository {
     return _firestore
         .collection('weight_logs')
         .where('userId', isEqualTo: userId)
-        .orderBy('timestamp', descending: true)
-        .limit(30)
+        .limit(60)
         .snapshots()
-        .map(
-          (snap) =>
-              snap.docs.map((doc) => WeightLog.fromFirestore(doc)).toList(),
-        );
+        .map((snap) {
+          final list =
+              snap.docs.map((doc) => WeightLog.fromFirestore(doc)).toList();
+          list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+          return list;
+        });
   }
 
   Future<void> logWeight(
@@ -48,22 +49,29 @@ class HealthTrackerRepository {
     await docRef.set(item.toMap());
   }
 
-  // Water
+  // Water (no hardcoded fake glasses fallback)
   Stream<WaterLog?> streamTodayWater(String userId, String date) {
     final docId = '${userId}_$date';
-    final fallback = WaterLog(
-      id: docId,
-      userId: userId,
-      date: date,
-      glasses: 6,
-      targetGlasses: 8,
-    );
     return _firestore.collection('water_logs').doc(docId).snapshots().map((
       doc,
     ) {
-      if (!doc.exists) return fallback;
+      if (!doc.exists) return null;
       return WaterLog.fromFirestore(doc);
-    }).handleError((_) => fallback);
+    });
+  }
+
+  Stream<List<WaterLog>> streamWaterHistory(String userId, {int limit = 30}) {
+    return _firestore
+        .collection('water_logs')
+        .where('userId', isEqualTo: userId)
+        .limit(limit)
+        .snapshots()
+        .map((snap) {
+          final list =
+              snap.docs.map((doc) => WaterLog.fromFirestore(doc)).toList();
+          list.sort((a, b) => b.date.compareTo(a.date));
+          return list;
+        });
   }
 
   Future<void> setWater(
@@ -121,6 +129,20 @@ class HealthTrackerRepository {
     });
   }
 
+  Stream<List<StepLog>> streamStepHistory(String userId, {int limit = 30}) {
+    return _firestore
+        .collection('step_logs')
+        .where('userId', isEqualTo: userId)
+        .limit(limit)
+        .snapshots()
+        .map((snap) {
+          final list =
+              snap.docs.map((doc) => StepLog.fromFirestore(doc)).toList();
+          list.sort((a, b) => b.date.compareTo(a.date));
+          return list;
+        });
+  }
+
   Future<void> setSteps(
     String userId,
     String date,
@@ -159,6 +181,20 @@ class HealthTrackerRepository {
     });
   }
 
+  Stream<List<SleepLog>> streamSleepHistory(String userId, {int limit = 30}) {
+    return _firestore
+        .collection('sleep_logs')
+        .where('userId', isEqualTo: userId)
+        .limit(limit)
+        .snapshots()
+        .map((snap) {
+          final list =
+              snap.docs.map((doc) => SleepLog.fromFirestore(doc)).toList();
+          list.sort((a, b) => b.date.compareTo(a.date));
+          return list;
+        });
+  }
+
   Future<void> logSleep(SleepLog log) async {
     final docId = '${log.userId}_${log.date}';
     await _firestore
@@ -172,12 +208,14 @@ class HealthTrackerRepository {
     return _firestore
         .collection('bgl_logs')
         .where('userId', isEqualTo: userId)
-        .orderBy('timestamp', descending: true)
-        .limit(30)
+        .limit(60)
         .snapshots()
-        .map(
-          (snap) => snap.docs.map((doc) => BglLog.fromFirestore(doc)).toList(),
-        );
+        .map((snap) {
+          final list =
+              snap.docs.map((doc) => BglLog.fromFirestore(doc)).toList();
+          list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+          return list;
+        });
   }
 
   Future<void> logBgl(BglLog log) async {
@@ -208,10 +246,9 @@ class HealthTrackerRepository {
     });
   }
 
-  // Consultation Bookings ("Consult a Nutritionist - Upload my details then give book now")
+  // Consultation Bookings
   Future<void> bookConsultation(ConsultationBooking booking) async {
     await _firestore.collection('consultation_bookings').add(booking.toMap());
-    // Also record audit or notification for admin
     await _firestore.collection('users').doc(booking.userId).set({
       'hasPendingConsultation': true,
       'consultationRequestedAt': FieldValue.serverTimestamp(),
@@ -222,12 +259,149 @@ class HealthTrackerRepository {
     return _firestore
         .collection('consultation_bookings')
         .where('userId', isEqualTo: userId)
-        .orderBy('createdAt', descending: true)
         .snapshots()
-        .map(
-          (snap) => snap.docs
+        .map((snap) {
+          final list = snap.docs
               .map((doc) => ConsultationBooking.fromFirestore(doc))
-              .toList(),
-        );
+              .toList();
+          list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          return list;
+        });
+  }
+
+  Stream<List<ConsultationBooking>> streamStaffBookings({
+    required bool isSuperAdmin,
+    required Set<String> assignedPatientIds,
+  }) {
+    if (!isSuperAdmin && assignedPatientIds.isEmpty) {
+      return Stream.value(const []);
+    }
+    return _firestore.collection('consultation_bookings').snapshots().map((snap) {
+      final list = snap.docs
+          .map((doc) => ConsultationBooking.fromFirestore(doc))
+          .where((b) => isSuperAdmin || assignedPatientIds.contains(b.userId))
+          .toList();
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Future<void> updateConsultationBooking({
+    required String bookingId,
+    required String status,
+    String? dietitianNotes,
+    String? staffUid,
+    String? staffName,
+  }) async {
+    await _firestore.collection('consultation_bookings').doc(bookingId).update({
+      'status': status,
+      'dietitianNotes': ?dietitianNotes,
+      'assignedDietitianId': ?staffUid,
+      'assignedDietitianName': ?staffName,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // Medical Reports (Storage + Firestore Metadata)
+  Stream<List<MedicalReportItem>> streamMedicalReports(String userId) {
+    return _firestore
+        .collection('medical_reports')
+        .where('userId', isEqualTo: userId)
+        .snapshots()
+        .map((snap) {
+          final list = snap.docs
+              .map((doc) => MedicalReportItem.fromFirestore(doc))
+              .toList();
+          list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          return list;
+        });
+  }
+
+  Future<void> createMedicalReport(MedicalReportItem report) async {
+    await _firestore.collection('medical_reports').add(report.toMap());
+  }
+
+  Future<void> reviewMedicalReport({
+    required String reportId,
+    required String status,
+    String? clinicalNotes,
+  }) async {
+    await _firestore.collection('medical_reports').doc(reportId).update({
+      'status': status,
+      'clinicalNotes': ?clinicalNotes,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // Invoices & Billing
+  Stream<List<InvoiceItem>> streamUserInvoices(String userId) {
+    return _firestore
+        .collection('invoices')
+        .where('userId', isEqualTo: userId)
+        .snapshots()
+        .map((snap) {
+          final list =
+              snap.docs.map((doc) => InvoiceItem.fromFirestore(doc)).toList();
+          list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          return list;
+        });
+  }
+
+  Stream<List<InvoiceItem>> streamAllInvoices() {
+    return _firestore.collection('invoices').snapshots().map((snap) {
+      final list =
+          snap.docs.map((doc) => InvoiceItem.fromFirestore(doc)).toList();
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return list;
+    });
+  }
+
+  Future<void> createInvoice(InvoiceItem invoice) async {
+    await _firestore.collection('invoices').add(invoice.toMap());
+  }
+
+  Future<void> updateInvoiceStatus(String invoiceId, String status) async {
+    await _firestore.collection('invoices').doc(invoiceId).update({
+      'status': status,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // Workout Activity Logs
+  Stream<List<WorkoutLogEntry>> streamWorkoutLogs(String userId) {
+    return _firestore
+        .collection('workout_logs')
+        .where('userId', isEqualTo: userId)
+        .snapshots()
+        .map((snap) {
+          final list = snap.docs
+              .map((doc) => WorkoutLogEntry.fromFirestore(doc))
+              .toList();
+          list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+          return list;
+        });
+  }
+
+  Future<void> logWorkoutCompletion({
+    required String userId,
+    required String workoutId,
+    required String title,
+    required String duration,
+    required String intensity,
+    required String date,
+    required bool completed,
+  }) async {
+    final docId = '${userId}_${date}_$workoutId';
+    await _firestore.collection('workout_logs').doc(docId).set({
+      'userId': userId,
+      'workoutId': workoutId,
+      'title': title,
+      'duration': duration,
+      'intensity': intensity,
+      'date': date,
+      'completed': completed,
+      'timestamp': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 }

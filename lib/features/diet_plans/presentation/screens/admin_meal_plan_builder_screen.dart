@@ -5,6 +5,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/meal_plan_editor.dart';
 import '../../../auth/controllers/auth_controller.dart';
+import '../../../meals/controllers/meal_controller.dart';
+import '../../../meals/models/meal_log_model.dart';
 import '../../controllers/diet_plan_controller.dart';
 import '../../models/diet_plan_model.dart';
 import '../../models/meal_model.dart';
@@ -28,26 +30,72 @@ class AdminMealPlanBuilderScreen extends ConsumerStatefulWidget {
 
 class _AdminMealPlanBuilderScreenState
     extends ConsumerState<AdminMealPlanBuilderScreen> {
-  late String _selectedUserId;
-  late String _selectedUserName;
-  late DateTime _selectedDate;
+  String _selectedUserId = '';
+  late DateTime _selectedStartDate;
+  int _durationDays = 7;
   bool _isSaving = false;
+  int _editorSeed = 0;
 
-  final List<Map<String, String>> _assignedPatients = [
-    {'id': 'martha_demo', 'name': 'Martha Jenkins (72y)'},
-    {'id': 'david_demo', 'name': 'David Vance (45y)'},
-  ];
+  final _titleController = TextEditingController(
+    text: 'Personalized Clinical Nutrition Plan',
+  );
+  final _notesController = TextEditingController(
+    text: 'Follow circadian timings and warm hydration before main meals.',
+  );
+
+  List<PlanSlotDraft>? _loadedTemplateSlots;
+  String? _editingDraftId;
 
   @override
   void initState() {
     super.initState();
-    _selectedUserId = widget.initialUserId ?? _assignedPatients.first['id']!;
-    _selectedUserName =
-        widget.initialUserName ?? _assignedPatients.first['name']!;
-    _selectedDate = DateTime.now();
+    _selectedUserId = widget.initialUserId ?? '';
+    _selectedStartDate = DateTime.now();
   }
 
-  List<PlanSlotDraft> _buildDefaultSlots(bool isToday) {
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  List<PlanSlotDraft> _buildSlots({
+    required Set<String> completedSlotIds,
+    DietPlanModel? seedPlan,
+  }) {
+    if (_loadedTemplateSlots != null) {
+      return _loadedTemplateSlots!.map((s) {
+        s.isCompletedAndProtected =
+            completedSlotIds.contains(s.slotId.toLowerCase());
+        return s;
+      }).toList();
+    }
+
+    if (seedPlan != null && seedPlan.meals.isNotEmpty) {
+      return seedPlan.meals.map((m) {
+        final slotKey = m.mealId.isNotEmpty ? m.mealId : m.mealType;
+        return PlanSlotDraft(
+          slotId: slotKey,
+          label: _prettyLabel(m.mealType, m.name),
+          foodId: m.mealId,
+          name: m.name,
+          portion: m.portion,
+          time: m.time,
+          dietitianNote: m.instructions,
+          imageUrl: m.imageUrl,
+          videoUrl: m.videoUrl,
+          calories: m.calories,
+          proteinGrams: m.proteinGrams,
+          carbsGrams: m.carbsGrams,
+          fatsGrams: m.fatsGrams,
+          isCompletedAndProtected:
+              completedSlotIds.contains(slotKey.toLowerCase()) ||
+              completedSlotIds.contains(m.mealType.toLowerCase()),
+        );
+      }).toList();
+    }
+
     return [
       PlanSlotDraft(
         slotId: 'breakfast',
@@ -58,11 +106,11 @@ class _AdminMealPlanBuilderScreenState
         time: standardFoodLibrary[0].defaultTime,
         dietitianNote: standardFoodLibrary[0].note,
         imageUrl: standardFoodLibrary[0].imageUrl,
-        isCompletedAndProtected:
-            isToday &&
-            _selectedUserId.contains(
-              'martha',
-            ), // Martha has breakfast checked in today
+        calories: 320,
+        proteinGrams: 11,
+        carbsGrams: 54,
+        fatsGrams: 6,
+        isCompletedAndProtected: completedSlotIds.contains('breakfast'),
       ),
       PlanSlotDraft(
         slotId: 'lunch',
@@ -73,7 +121,29 @@ class _AdminMealPlanBuilderScreenState
         time: standardFoodLibrary[1].defaultTime,
         dietitianNote: standardFoodLibrary[1].note,
         imageUrl: standardFoodLibrary[1].imageUrl,
-        isCompletedAndProtected: false,
+        calories: 460,
+        proteinGrams: 16,
+        carbsGrams: 72,
+        fatsGrams: 10,
+        isCompletedAndProtected: completedSlotIds.contains('lunch'),
+      ),
+      PlanSlotDraft(
+        slotId: 'evening_snack',
+        label: 'Evening Snack',
+        foodId: 'food_makhana_tea',
+        name: 'Roasted Foxnuts (Makhana) with Tulsi Green Tea',
+        portion: '1 bowl (30g roasted makhana) + 1 cup warm herbal infusion',
+        time: '04:45 PM',
+        dietitianNote:
+            'Light polyphenol-rich afternoon snack to curb cravings cleanly.',
+        imageUrl: 'assets/images/idli.jpg',
+        calories: 140,
+        proteinGrams: 4,
+        carbsGrams: 22,
+        fatsGrams: 3,
+        isCompletedAndProtected:
+            completedSlotIds.contains('evening_snack') ||
+            completedSlotIds.contains('snack'),
       ),
       PlanSlotDraft(
         slotId: 'dinner',
@@ -84,55 +154,122 @@ class _AdminMealPlanBuilderScreenState
         time: standardFoodLibrary[2].defaultTime,
         dietitianNote: standardFoodLibrary[2].note,
         imageUrl: standardFoodLibrary[2].imageUrl,
-        isCompletedAndProtected: false,
+        calories: 380,
+        proteinGrams: 12,
+        carbsGrams: 58,
+        fatsGrams: 9,
+        isCompletedAndProtected: completedSlotIds.contains('dinner'),
       ),
     ];
   }
 
+  String _prettyLabel(String mealType, String fallback) {
+    final lower = mealType.toLowerCase();
+    if (lower.contains('breakfast')) return 'Breakfast';
+    if (lower.contains('lunch')) return 'Lunch';
+    if (lower.contains('evening') || lower.contains('snack')) return 'Snack';
+    if (lower.contains('dinner')) return 'Dinner';
+    if (lower.contains('morning') || lower.contains('wake')) return 'Early';
+    return fallback.split(' ').first;
+  }
+
+  void _addCustomSlot(List<PlanSlotDraft> currentSlots) {
+    final idx = currentSlots.length + 1;
+    setState(() {
+      _loadedTemplateSlots = [
+        ...currentSlots,
+        PlanSlotDraft(
+          slotId: 'custom_$idx',
+          label: 'Slot $idx',
+          foodId: 'custom_$idx',
+          name: 'Warm Herbal Infusion & Soaked Almonds',
+          portion: '1 glass warm water + 5 soaked peeled almonds',
+          time: '07:15 AM',
+          dietitianNote: 'Supports gut motility and steady morning energy.',
+          calories: 80,
+          proteinGrams: 3,
+          carbsGrams: 4,
+          fatsGrams: 6,
+        ),
+      ];
+      _editorSeed++;
+    });
+  }
+
   Future<void> _handleSavePlan(
+    String targetUserId,
+    String targetUserName,
     List<PlanSlotDraft> slots,
     bool isPublish,
   ) async {
     setState(() => _isSaving = true);
 
     try {
-      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
-      final meals = slots
-          .map(
-            (s) => MealModel(
-              mealId: s.slotId,
-              name: s.name,
-              mealType: s.slotId,
-              time: s.time,
-              portion: s.portion,
-              description: s.dietitianNote,
-              instructions: s.dietitianNote,
-              imageUrl: s.imageUrl,
-              videoUrl: s.videoUrl,
-            ),
-          )
-          .toList();
+      final adminUid = ref.read(authStateProvider).value?.uid ?? '';
+      final startStr = DateFormat('yyyy-MM-dd').format(_selectedStartDate);
+      final endDate = _selectedStartDate.add(Duration(days: _durationDays - 1));
+      final endStr = DateFormat('yyyy-MM-dd').format(endDate);
+
+      final meals = slots.asMap().entries.map((entry) {
+        final idx = entry.key;
+        final s = entry.value;
+        return MealModel(
+          mealId: s.slotId,
+          name: s.name,
+          mealType: s.slotId,
+          time: s.time,
+          portion: s.portion,
+          description: s.dietitianNote,
+          instructions: s.dietitianNote,
+          imageUrl: s.imageUrl,
+          videoUrl: s.videoUrl,
+          order: idx,
+          calories: s.calories,
+          proteinGrams: s.proteinGrams,
+          carbsGrams: s.carbsGrams,
+          fatsGrams: s.fatsGrams,
+        );
+      }).toList();
 
       final plan = DietPlanModel(
-        planId: '${_selectedUserId}_$dateStr',
-        userId: _selectedUserId,
-        title: 'Personalized Daily Plan for $dateStr',
-        effectiveStartDate: dateStr,
-        effectiveEndDate: dateStr,
+        planId: _editingDraftId ?? 'draft_${targetUserId}_${DateTime.now().millisecondsSinceEpoch}',
+        userId: targetUserId,
+        title: _titleController.text.trim().isNotEmpty
+            ? _titleController.text.trim()
+            : 'Personalized $_durationDays-Day Nutrition Plan',
+        notes: _notesController.text.trim(),
+        effectiveStartDate: startStr,
+        effectiveEndDate: endStr,
         meals: meals,
         status: isPublish ? 'published' : 'draft',
         version: 1,
+        publishedBy: adminUid,
       );
 
-      await ref.read(dietPlanControllerProvider.notifier).publishPlan(plan);
+      if (isPublish) {
+        final publishedId = await ref
+            .read(dietPlanControllerProvider.notifier)
+            .publish(plan: plan, adminId: adminUid);
+        if (publishedId == null) {
+          throw Exception('Failed to publish diet plan.');
+        }
+        _editingDraftId = null;
+      } else {
+        final saved = await ref
+            .read(dietPlanControllerProvider.notifier)
+            .saveDraft(plan);
+        if (!saved) {
+          throw Exception('Failed to save diet plan draft.');
+        }
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               isPublish
-                  ? 'Plan published successfully for $_selectedUserName on $dateStr!'
-                  : 'Draft plan saved.',
+                  ? 'New immutable plan version published for $targetUserName ($startStr to $endStr)!'
+                  : 'Draft saved for $targetUserName without altering active mobile plan.',
             ),
             backgroundColor: AppColors.primary,
           ),
@@ -154,40 +291,142 @@ class _AdminMealPlanBuilderScreenState
     }
   }
 
+  void _loadPlanIntoBuilder(DietPlanModel plan, {required bool asFutureClone}) {
+    setState(() {
+      _titleController.text = asFutureClone
+          ? '${plan.title.replaceAll(' (Revised)', '')} (Next Phase)'
+          : plan.title;
+      _notesController.text = plan.notes;
+      _editingDraftId = (!asFutureClone && plan.isDraft) ? plan.planId : null;
+      _selectedStartDate = asFutureClone
+          ? DateTime.now().add(const Duration(days: 1))
+          : (DateTime.tryParse(plan.effectiveStartDate) ?? DateTime.now());
+      _loadedTemplateSlots = plan.meals
+          .map(
+            (m) => PlanSlotDraft(
+              slotId: m.mealId.isNotEmpty ? m.mealId : m.mealType,
+              label: _prettyLabel(m.mealType, m.name),
+              foodId: m.mealId,
+              name: m.name,
+              portion: m.portion,
+              time: m.time,
+              dietitianNote: m.instructions,
+              imageUrl: m.imageUrl,
+              videoUrl: m.videoUrl,
+              calories: m.calories,
+              proteinGrams: m.proteinGrams,
+              carbsGrams: m.carbsGrams,
+              fatsGrams: m.fatsGrams,
+            ),
+          )
+          .toList();
+      _editorSeed++;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          asFutureClone
+              ? 'Cloned v${plan.version} into future schedule starting tomorrow (${DateFormat('yyyy-MM-dd').format(_selectedStartDate)}).'
+              : 'Loaded ${plan.isDraft ? "Draft" : "v${plan.version}"} into builder.',
+        ),
+        backgroundColor: AppColors.primary,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
+    final surfaceColor = AppColors.surfaceLight;
+    final borderColor = AppColors.borderLight;
+    final textColor = AppColors.textLight;
 
     final allPatientsAsync = ref.watch(allPatientsProvider);
     final patientModels = allPatientsAsync.value ?? [];
-    final patients = patientModels.isNotEmpty
-        ? patientModels
-            .map((p) => {
-                  'id': p.uid,
-                  'name': '${p.displayName}${(p.age ?? 0) > 0 ? " (${p.age}y)" : ""}',
-                })
-            .toList()
-        : _assignedPatients;
+
+    if (allPatientsAsync.isLoading && patientModels.isEmpty) {
+      return const Scaffold(
+        backgroundColor: AppColors.backgroundLight,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
+
+    if (patientModels.isEmpty) {
+      return Scaffold(
+        backgroundColor: AppColors.backgroundLight,
+        appBar: AppBar(
+          title: Text(
+            'Meal Plan Builder',
+            style: AppTypography.serifHeading(fontSize: 22, color: textColor),
+          ),
+        ),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.people_outline_rounded, size: 48, color: AppColors.textSecondary),
+                SizedBox(height: 12),
+                Text(
+                  'No patients assigned to your care yet.',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Once a patient is assigned by the Super Admin, you can compose, save drafts, and publish plans here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final patients = patientModels.map((p) {
+      return {
+        'id': p.uid,
+        'name': '${p.displayName}${(p.age ?? 0) > 0 ? " (${p.age}y)" : ""}',
+      };
+    }).toList();
 
     final effectiveSelectedId = patients.any((p) => p['id'] == _selectedUserId)
         ? _selectedUserId
         : patients.first['id']!;
+    final effectiveSelectedName = patients.firstWhere(
+      (p) => p['id'] == effectiveSelectedId,
+      orElse: () => patients.first,
+    )['name']!;
 
-    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final startDateStr = DateFormat('yyyy-MM-dd').format(_selectedStartDate);
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final isToday = dateStr == todayStr;
+    final isToday = startDateStr == todayStr;
 
-    final slots = _buildDefaultSlots(isToday);
+    final userPlansAsync = ref.watch(userAllPlansProvider(effectiveSelectedId));
+    final allUserPlans = userPlansAsync.value ?? [];
+    final publishedPlans = allUserPlans.where((p) => p.isPublished).toList();
+    final activePublished = publishedPlans.isNotEmpty ? publishedPlans.first : null;
+
+    final todayLogsStream = isToday
+        ? ref.watch(_patientDateMealsProvider('${effectiveSelectedId}_$todayStr'))
+        : const AsyncValue<Map<String, MealLogModel>>.data({});
+    final completedSlotIds = <String>{
+      for (final m
+          in (todayLogsStream.value ?? const <String, MealLogModel>{}).values)
+        if (m.completed) m.mealId.toLowerCase(),
+    };
+
+    final slots = _buildSlots(
+      completedSlotIds: completedSlotIds,
+      seedPlan: _loadedTemplateSlots == null ? activePublished : null,
+    );
 
     return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
+      backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
         title: Text(
           'Meal Plan Builder',
@@ -196,9 +435,7 @@ class _AdminMealPlanBuilderScreenState
         actions: [
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: isDark
-                  ? AppColors.selectedSurfaceDark
-                  : AppColors.peachSurface,
+              backgroundColor: AppColors.peachSurface,
               foregroundColor: AppColors.primary,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -208,12 +445,13 @@ class _AdminMealPlanBuilderScreenState
             onPressed: () {
               AdminDocumentUploadSheet.show(
                 context,
-                onPlanParsedAndApproved: (plan) {
+                onPlanParsedAndApproved: (parsed) {
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => AdminDietPlanEditorScreen(
-                        targetUserId: _selectedUserId,
-                        targetUserName: plan.patientName,
+                        targetUserId: effectiveSelectedId,
+                        targetUserName: effectiveSelectedName,
+                        initialParsedPlan: parsed,
                       ),
                     ),
                   );
@@ -229,11 +467,11 @@ class _AdminMealPlanBuilderScreenState
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 820),
+              constraints: const BoxConstraints(maxWidth: 920),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Patient & Date Filter Row
+                  // Patient, Duration & Schedule Controls
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -246,7 +484,7 @@ class _AdminMealPlanBuilderScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Select Patient & Target Date',
+                          'Patient, Plan Duration & Versioning',
                           style: AppTypography.title(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -254,11 +492,12 @@ class _AdminMealPlanBuilderScreenState
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Row(
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
                           children: [
-                            // Patient Selector
-                            Expanded(
-                              flex: 3,
+                            SizedBox(
+                              width: 320,
                               child: DropdownButtonFormField<String>(
                                 initialValue: effectiveSelectedId,
                                 decoration: InputDecoration(
@@ -284,21 +523,16 @@ class _AdminMealPlanBuilderScreenState
                                   if (val != null) {
                                     setState(() {
                                       _selectedUserId = val;
-                                      _selectedUserName = patients
-                                          .firstWhere(
-                                            (p) => p['id'] == val,
-                                            orElse: () => patients.first,
-                                          )['name']!;
+                                      _loadedTemplateSlots = null;
+                                      _editingDraftId = null;
+                                      _editorSeed++;
                                     });
                                   }
                                 },
                               ),
                             ),
-                            const SizedBox(width: 12),
-
-                            // Date Picker Button
-                            Expanded(
-                              flex: 2,
+                            SizedBox(
+                              width: 170,
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size(double.infinity, 50),
@@ -309,51 +543,113 @@ class _AdminMealPlanBuilderScreenState
                                 onPressed: () async {
                                   final picked = await showDatePicker(
                                     context: context,
-                                    initialDate: _selectedDate,
+                                    initialDate: _selectedStartDate,
                                     firstDate: DateTime.now().subtract(
-                                      const Duration(days: 7),
+                                      const Duration(days: 1),
                                     ),
                                     lastDate: DateTime.now().add(
-                                      const Duration(days: 30),
+                                      const Duration(days: 60),
                                     ),
                                   );
                                   if (picked != null) {
-                                    setState(() => _selectedDate = picked);
+                                    setState(() {
+                                      _selectedStartDate = picked;
+                                      _editorSeed++;
+                                    });
                                   }
                                 },
                                 icon: const Icon(Icons.event_rounded, size: 18),
                                 label: Text(
-                                  DateFormat('d MMM').format(_selectedDate),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                  'Start: ${DateFormat('d MMM').format(_selectedStartDate)}',
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 170,
+                              child: DropdownButtonFormField<int>(
+                                initialValue: _durationDays,
+                                decoration: InputDecoration(
+                                  labelText: 'Plan Duration',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 12,
                                   ),
                                 ),
+                                items: const [
+                                  DropdownMenuItem(value: 1, child: Text('1 Day')),
+                                  DropdownMenuItem(value: 7, child: Text('7 Days (1 Wk)')),
+                                  DropdownMenuItem(value: 14, child: Text('14 Days (2 Wk)')),
+                                  DropdownMenuItem(value: 30, child: Text('30 Days (1 Mo)')),
+                                ],
+                                onChanged: (val) {
+                                  if (val != null) setState(() => _durationDays = val);
+                                },
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
-
-                        // Direct Shortcut to Full Clinical Editor
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => AdminDietPlanEditorScreen(
-                                    targetUserId: effectiveSelectedId,
-                                    targetUserName: _selectedUserName,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _titleController,
+                                decoration: InputDecoration(
+                                  labelText: 'Plan Title',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
+                                  isDense: true,
                                 ),
-                              );
-                            },
-                            icon: const Icon(Icons.tune_rounded, size: 16),
-                            label: Text(
-                              'Open Advanced Clinical Editor (Multi-Version & Macros) for $_selectedUserName →',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                controller: _notesController,
+                                decoration: InputDecoration(
+                                  labelText: 'Clinical Instructions',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () => _addCustomSlot(slots),
+                              icon: const Icon(Icons.add, size: 16),
+                              label: const Text('Add Custom Meal Slot'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => AdminDietPlanEditorScreen(
+                                      targetUserId: effectiveSelectedId,
+                                      targetUserName: effectiveSelectedName,
+                                      existingPlanId: activePublished?.planId,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.tune_rounded, size: 16),
+                              label: const Text(
+                                'Open Multi-Meal Clinical Editor →',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -363,12 +659,140 @@ class _AdminMealPlanBuilderScreenState
 
                   // MealPlanEditor
                   MealPlanEditor(
-                    dateString: dateStr,
-                    patientName: _selectedUserName,
+                    key: ValueKey('${effectiveSelectedId}_${startDateStr}_$_editorSeed'),
+                    dateString: '$startDateStr (${_durationDays}d)',
+                    patientName: effectiveSelectedName,
                     slots: slots,
-                    reviewedIntakeRevision: 1,
+                    reviewedIntakeRevision:
+                        activePublished != null ? activePublished.version + 1 : 1,
                     isSaving: _isSaving,
-                    onSave: _handleSavePlan,
+                    onSave: (draftSlots, isPublish) => _handleSavePlan(
+                      effectiveSelectedId,
+                      effectiveSelectedName,
+                      draftSlots,
+                      isPublish,
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Historical Plan Versions & Saved Drafts
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: surfaceColor,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: borderColor, width: 1.2),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.history_rounded, color: AppColors.primary),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Plan History & Drafts (${allUserPlans.length})',
+                              style: AppTypography.title(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Published plan versions are immutable for historical audit consistency. Clone a past version to publish future updates.',
+                          style: AppTypography.caption(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (allUserPlans.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Text(
+                              'No saved drafts or published plans yet for this patient.',
+                              style: TextStyle(color: AppColors.textSecondary),
+                            ),
+                          )
+                        else
+                          ...allUserPlans.map((p) {
+                            final isDraft = p.isDraft;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.background,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDraft
+                                          ? AppColors.amber.withValues(alpha: 0.14)
+                                          : const Color(0xFF10B981)
+                                              .withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      isDraft ? 'DRAFT' : 'v${p.version} LIVE',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: isDraft
+                                            ? const Color(0xFFB45309)
+                                            : const Color(0xFF047857),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p.title,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${p.effectiveStartDate}${p.effectiveEndDate != null ? ' → ${p.effectiveEndDate}' : ''} • ${p.meals.length} meals',
+                                          style: AppTypography.caption(fontSize: 12),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () => _loadPlanIntoBuilder(
+                                      p,
+                                      asFutureClone: !isDraft,
+                                    ),
+                                    icon: Icon(
+                                      isDraft
+                                          ? Icons.edit_note_rounded
+                                          : Icons.copy_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      isDraft ? 'Resume Draft' : 'Future Version',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -379,3 +803,13 @@ class _AdminMealPlanBuilderScreenState
     );
   }
 }
+
+final _patientDateMealsProvider =
+    StreamProvider.family<Map<String, MealLogModel>, String>(
+  (ref, compoundKey) {
+    final idx = compoundKey.lastIndexOf('_');
+    final uid = compoundKey.substring(0, idx);
+    final date = compoundKey.substring(idx + 1);
+    return ref.watch(mealRepositoryProvider).getMealLogsForDateStream(uid, date);
+  },
+);

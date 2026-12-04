@@ -2,13 +2,17 @@ class UserModel {
   final String uid;
   final String email;
   final String displayName;
-  final String role; // 'user' or 'admin'
+  final String role; // 'user', 'patient', 'dietitian', 'super_admin', or legacy 'admin'
   final String timezone; // default 'Asia/Kolkata'
   final int? age;
+  final String? phone;
+  final String? specialization;
   final String? assignedAdminId;
+  final String? assignedAdminName;
   final String? currentPlanId;
   final int? currentPlanVersion;
   final bool hasActivePlan;
+  final bool isAvailable;
   final String status;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -20,23 +24,42 @@ class UserModel {
     this.role = 'user',
     this.timezone = 'Asia/Kolkata',
     this.age,
+    this.phone,
+    this.specialization,
     this.assignedAdminId,
+    this.assignedAdminName,
     this.currentPlanId,
     this.currentPlanVersion,
     this.hasActivePlan = false,
+    this.isAvailable = true,
     this.status = 'active',
     this.createdAt,
     this.updatedAt,
   });
 
-  bool get isAdmin =>
-      role == 'admin' ||
-      role == 'dietitian' ||
-      email.toLowerCase().contains('admin') ||
-      email.toLowerCase().contains('dietitian') ||
-      displayName.toLowerCase().contains('sarah') ||
-      displayName.toLowerCase().contains('dietitian') ||
-      displayName.toLowerCase().contains('ananya');
+  /// Normalized role identifier.
+  String get normalizedRole => role.trim().toLowerCase();
+
+  /// Platform-wide Super Admin (privileged management, dietitian provisioning, billing, audit).
+  bool get isSuperAdmin =>
+      normalizedRole == 'super_admin' || normalizedRole == 'admin';
+
+  /// Clinical Dietitian managing assigned patients.
+  bool get isDietitian => normalizedRole == 'dietitian';
+
+  /// Any authorized portal staff (Super Admin or Dietitian).
+  bool get isStaff => isSuperAdmin || isDietitian;
+
+  /// Backwards-compatible getter for portal routing (derived strictly from role, never email/name).
+  bool get isAdmin => isStaff;
+
+  bool get isPatient => !isStaff;
+
+  String get roleLabel {
+    if (isSuperAdmin) return 'Super Admin';
+    if (isDietitian) return 'Dietitian';
+    return 'Patient';
+  }
 
   bool get hasPendingApproval =>
       status == 'pending_approval' ||
@@ -68,14 +91,18 @@ class UserModel {
     return UserModel(
       uid: id,
       email: map['email'] as String? ?? '',
-      displayName: map['displayName'] as String? ?? 'Friend',
+      displayName: map['displayName'] as String? ?? 'Member',
       role: map['role'] as String? ?? 'user',
       timezone: map['timezone'] as String? ?? 'Asia/Kolkata',
       age: (map['age'] as num?)?.toInt(),
+      phone: map['phone'] as String?,
+      specialization: map['specialization'] as String?,
       assignedAdminId: map['assignedAdminId'] as String?,
+      assignedAdminName: map['assignedAdminName'] as String?,
       currentPlanId: map['currentPlanId'] as String?,
       currentPlanVersion: (map['currentPlanVersion'] as num?)?.toInt(),
       hasActivePlan: map['hasActivePlan'] as bool? ?? false,
+      isAvailable: map['isAvailable'] as bool? ?? true,
       status: computedStatus,
       createdAt: _parseDateTime(map['createdAt']),
       updatedAt: _parseDateTime(map['updatedAt']),
@@ -90,10 +117,14 @@ class UserModel {
       'role': role,
       'timezone': timezone,
       if (age != null) 'age': age,
+      if (phone != null) 'phone': phone,
+      if (specialization != null) 'specialization': specialization,
       if (assignedAdminId != null) 'assignedAdminId': assignedAdminId,
+      if (assignedAdminName != null) 'assignedAdminName': assignedAdminName,
       if (currentPlanId != null) 'currentPlanId': currentPlanId,
       if (currentPlanVersion != null) 'currentPlanVersion': currentPlanVersion,
       'hasActivePlan': hasActivePlan,
+      'isAvailable': isAvailable,
       'status': status,
     };
   }
@@ -103,10 +134,14 @@ class UserModel {
     String? role,
     String? timezone,
     int? age,
+    String? phone,
+    String? specialization,
     String? assignedAdminId,
+    String? assignedAdminName,
     String? currentPlanId,
     int? currentPlanVersion,
     bool? hasActivePlan,
+    bool? isAvailable,
     String? status,
   }) {
     return UserModel(
@@ -116,10 +151,14 @@ class UserModel {
       role: role ?? this.role,
       timezone: timezone ?? this.timezone,
       age: age ?? this.age,
+      phone: phone ?? this.phone,
+      specialization: specialization ?? this.specialization,
       assignedAdminId: assignedAdminId ?? this.assignedAdminId,
+      assignedAdminName: assignedAdminName ?? this.assignedAdminName,
       currentPlanId: currentPlanId ?? this.currentPlanId,
       currentPlanVersion: currentPlanVersion ?? this.currentPlanVersion,
       hasActivePlan: hasActivePlan ?? this.hasActivePlan,
+      isAvailable: isAvailable ?? this.isAvailable,
       status: status ?? this.status,
       createdAt: createdAt,
       updatedAt: updatedAt,

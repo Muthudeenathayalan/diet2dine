@@ -50,9 +50,8 @@ class Diet2DineApp extends ConsumerWidget {
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       routerConfig: router,
-      themeMode: a11y.flutterThemeMode,
+      themeMode: ThemeMode.light,
       theme: AppTheme.lightTheme(fontScale: a11y.fontScaleMultiplier),
-      darkTheme: AppTheme.darkTheme(fontScale: a11y.fontScaleMultiplier),
     );
   }
 }

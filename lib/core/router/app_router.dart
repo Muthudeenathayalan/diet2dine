@@ -44,6 +44,7 @@ class RouterNotifier extends ChangeNotifier {
       (previous, next) => notifyListeners(),
     );
     _ref.listen(authStateProvider, (previous, next) => notifyListeners());
+    _ref.listen(authTokenRoleProvider, (previous, next) => notifyListeners());
     _ref.listen(clinicalIntakeProvider, (previous, next) => notifyListeners());
   }
 }
@@ -61,8 +62,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final authAsync = ref.read(authStateProvider);
       final userModelAsync = ref.read(currentUserModelProvider);
+      final claimRoleAsync = ref.read(authTokenRoleProvider);
 
-      final isAuthLoading = authAsync.isLoading || userModelAsync.isLoading;
+      final isAuthLoading = authAsync.isLoading ||
+          claimRoleAsync.isLoading ||
+          (authAsync.value != null && userModelAsync.isLoading);
       final firebaseUser = authAsync.value;
       final userModel = userModelAsync.value;
 
@@ -108,8 +112,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       }
 
       // 3. Role enforcement: ordinary user cannot access /care or /admin
+      final isSuperAdmin = userModel?.isSuperAdmin ?? false;
       if ((loc.startsWith('/care') || loc.startsWith('/admin')) && !isAdmin) {
         return '/app/today';
+      }
+      if (loc.startsWith('/care/dietitians') && !isSuperAdmin) {
+        return '/care/overview';
       }
 
       // 4. Root landing redirection
@@ -250,31 +258,38 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/care/foods',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 2),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'foods'),
       ),
       GoRoute(
         path: '/admin/food-library',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 2),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'foods'),
       ),
       GoRoute(
         path: '/clinical-recipes',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 2),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'foods'),
       ),
       GoRoute(
         path: '/care/plan-builder',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 3),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'plan-builder'),
       ),
       GoRoute(
         path: '/admin/plan-builder',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 3),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'plan-builder'),
       ),
       GoRoute(
         path: '/diet-plan-builder',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 3),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'plan-builder'),
       ),
       GoRoute(
         path: '/admin/plan-editor',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 3),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'plan-builder'),
       ),
       GoRoute(
         path: '/care/users/:uid/plan',
@@ -290,8 +305,19 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: '/care/dietitians',
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'dietitians'),
+      ),
+      GoRoute(
         path: '/care/requests',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 6),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'requests'),
+      ),
+      GoRoute(
+        path: '/care/reports-billing',
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'reports-billing'),
       ),
 
       // Legacy & Aliased Routes for Backwards Compatibility
@@ -381,7 +407,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/admin/requests',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 4),
+        builder: (context, state) =>
+            const AdminMainScaffold(initialSection: 'requests'),
       ),
       GoRoute(
         path: '/consult-nutritionist',

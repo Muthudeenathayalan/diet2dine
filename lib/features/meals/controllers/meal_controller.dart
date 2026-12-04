@@ -90,6 +90,8 @@ class MealActionController extends Notifier<MealActionState> {
     required String localDate,
     required bool completed,
     required int totalAssignedMeals,
+    String? photoUrl,
+    String? patientNote,
     String timezone = 'Asia/Kolkata',
   }) async {
     // Prevent rapid duplicate clicks
@@ -111,6 +113,8 @@ class MealActionController extends Notifier<MealActionState> {
         localDate: localDate,
         completed: completed,
         totalAssignedMeals: totalAssignedMeals,
+        photoUrl: photoUrl,
+        patientNote: patientNote,
         timezone: timezone,
       );
 
