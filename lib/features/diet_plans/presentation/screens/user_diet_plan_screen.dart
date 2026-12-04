@@ -58,23 +58,6 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
     );
   }
 
-  String _formatMealTime(String raw) {
-    var clean = raw.trim();
-    if (clean.isEmpty) return '';
-    if (clean.contains('30 :00') || clean.contains('30:00 AM') || clean == '30:00') {
-      return '11:30 AM';
-    }
-    final regex = RegExp(r'^(\d{1,2}):(\d{2}):\d{2}\s*(AM|PM)?$', caseSensitive: false);
-    final match = regex.firstMatch(clean);
-    if (match != null) {
-      final h = match.group(1);
-      final m = match.group(2);
-      final period = match.group(3) ?? '';
-      return '$h:$m ${period.toUpperCase()}'.trim();
-    }
-    return clean;
-  }
-
   void _openMealDetails(
     MealModel meal,
     String planId,
@@ -438,11 +421,24 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                         );
                       }
 
+                      // Track combo counts per slot so multiple Breakfast/Lunch/Dinner combos label clearly
+                      final slotTotals = <String, int>{};
+                      for (final m in plan.meals) {
+                        final k = m.mealType.toLowerCase();
+                        slotTotals[k] = (slotTotals[k] ?? 0) + 1;
+                      }
+                      final slotSeen = <String, int>{};
+
                       return Column(
                         children: plan.meals.map((meal) {
                           final slotKey = meal.mealType.isNotEmpty
                               ? meal.mealType.toLowerCase()
                               : meal.mealId;
+                          final idxInSlot = (slotSeen[slotKey] ?? 0) + 1;
+                          slotSeen[slotKey] = idxInSlot;
+                          final comboTotal = slotTotals[slotKey] ?? 1;
+                          final comboTag =
+                              comboTotal > 1 ? 'Combo $idxInSlot' : null;
                           final isCompleted =
                               completedMap[meal.mealId]?.completed ??
                               completedMap[slotKey]?.completed ??
@@ -462,6 +458,7 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                               primaryColor,
                               textColor,
                               secondaryTextColor,
+                              comboTag: comboTag,
                             ),
                           );
                         }).toList(),
@@ -488,8 +485,9 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
     Color borderColor,
     Color primaryColor,
     Color textColor,
-    Color secondaryTextColor,
-  ) {
+    Color secondaryTextColor, {
+    String? comboTag,
+  }) {
     ref.watch(mealSwapProvider);
     final swapController = ref.watch(mealSwapProvider.notifier);
     final isSwapped = swapController.isSlotSwapped(meal.mealType);
@@ -578,7 +576,9 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  displayedMeal.mealType.toUpperCase(),
+                                  comboTag != null
+                                      ? '${displayedMeal.mealType.toUpperCase()} • ${comboTag.toUpperCase()}'
+                                      : displayedMeal.mealType.toUpperCase(),
                                   style: AppTypography.caption(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
@@ -656,7 +656,7 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                _formatMealTime(displayedMeal.time),
+                                displayedMeal.time,
                                 style: AppTypography.caption(
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold,

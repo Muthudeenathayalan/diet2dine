@@ -289,16 +289,87 @@ class HealthTrackerRepository {
   Future<void> updateConsultationBooking({
     required String bookingId,
     required String status,
+    String? userId,
+    String? preferredDate,
+    String? preferredTimeSlot,
     String? dietitianNotes,
     String? staffUid,
     String? staffName,
   }) async {
     await _firestore.collection('consultation_bookings').doc(bookingId).update({
       'status': status,
+      'preferredDate': ?preferredDate,
+      'preferredTimeSlot': ?preferredTimeSlot,
       'dietitianNotes': ?dietitianNotes,
       'assignedDietitianId': ?staffUid,
       'assignedDietitianName': ?staffName,
       'updatedAt': FieldValue.serverTimestamp(),
+    });
+
+    if (userId != null && userId.isNotEmpty) {
+      await _firestore.collection('users').doc(userId).set({
+        'hasPendingConsultation': status == 'Pending',
+        'preferredCallTime': ?preferredTimeSlot,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (status == 'Confirmed' && preferredTimeSlot != null) {
+        await _firestore
+            .collection('users')
+            .doc(userId)
+            .collection('notifications')
+            .add({
+          'title': 'Call Timing Assigned',
+          'body':
+              '${staffName ?? "Your Dietitian"} confirmed your call on ${preferredDate ?? "upcoming date"} at $preferredTimeSlot.',
+          'type': 'consultation_confirmed',
+          'read': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+    }
+  }
+
+  Future<void> assignSksAndFollowUp({
+    required String userId,
+    required String startHabit,
+    required String keepHabit,
+    required String stopHabit,
+    required String followUpDate,
+    required String followUpFocus,
+    required String followUpInstructions,
+    required String staffName,
+  }) async {
+    await _firestore.collection('users').doc(userId).set({
+      'sksPrescription': {
+        'start': startHabit,
+        'keep': keepHabit,
+        'stop': stopHabit,
+        'updatedBy': staffName,
+        'updatedAt': FieldValue.serverTimestamp(),
+      },
+      'followUpPlan': {
+        'nextDate': followUpDate,
+        'focus': followUpFocus,
+        'instructions': followUpInstructions,
+        'status': 'scheduled',
+        'updatedBy': staffName,
+        'updatedAt': FieldValue.serverTimestamp(),
+      },
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('notifications')
+        .add({
+      'title': 'Updated Follow-Up & SKS Plan',
+      'body':
+          '$staffName updated your Start•Keep•Stop habits and follow-up plan ($followUpDate).',
+      'type': 'sks_follow_up',
+      'read': false,
+      'createdAt': FieldValue.serverTimestamp(),
     });
   }
 

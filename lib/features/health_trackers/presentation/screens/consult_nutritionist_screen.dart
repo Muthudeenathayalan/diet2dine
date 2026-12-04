@@ -140,7 +140,7 @@ class _ConsultNutritionistScreenState
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
-          'Consult a Nutritionist',
+          'Book a Call',
           style: AppTypography.serifHeading(fontSize: 22),
         ),
         backgroundColor: AppColors.background,
@@ -353,54 +353,77 @@ class _ConsultNutritionistScreenState
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Your Consultation Requests',
-                      style: AppTypography.serifHeading(fontSize: 20),
-                    ),
-                    const SizedBox(height: 12),
-                    ...bookings.map(
-                      (b) => NourishCard(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.event_available,
-                              color: AppColors.primary,
-                              size: 28,
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Date: ${b.preferredDate} (${b.preferredTimeSlot})',
-                                    style: AppTypography.title(fontSize: 15),
-                                  ),
-                                  Text(
-                                    'Status: ${b.status} • Goal: ${b.healthGoals}',
-                                    style: AppTypography.caption(fontSize: 13),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Chip(
-                              label: Text(
-                                b.status,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                  Text(
+                    'Your Booked Calls & Assigned Timings',
+                    style: AppTypography.serifHeading(fontSize: 20),
+                  ),
+                  const SizedBox(height: 12),
+                  ...bookings.map((b) {
+                    final isConfirmed = b.status == 'Confirmed';
+                    return NourishCard(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isConfirmed
+                                ? Icons.phone_in_talk_rounded
+                                : Icons.event_available,
+                            color: isConfirmed
+                                ? const Color(0xFF15803D)
+                                : AppColors.primary,
+                            size: 28,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isConfirmed
+                                      ? 'Call Scheduled: ${b.preferredDate} at ${b.preferredTimeSlot}'
+                                      : 'Requested: ${b.preferredDate} (${b.preferredTimeSlot})',
+                                  style: AppTypography.title(fontSize: 15),
                                 ),
-                              ),
-                              backgroundColor: b.status == 'Confirmed'
-                                  ? AppColors.peachSurface
-                                  : AppColors.card,
+                                Text(
+                                  'Status: ${b.status}${b.assignedDietitianName != null ? ' • Dietitian: ${b.assignedDietitianName}' : ''}',
+                                  style: AppTypography.caption(fontSize: 13),
+                                ),
+                                if (b.dietitianNotes != null &&
+                                    b.dietitianNotes!.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Admin Note: ${b.dietitianNotes!}',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          Chip(
+                            label: Text(
+                              b.status,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: isConfirmed
+                                    ? const Color(0xFF15803D)
+                                    : AppColors.textMain,
+                              ),
+                            ),
+                            backgroundColor: isConfirmed
+                                ? const Color(0xFFDCFCE7)
+                                : AppColors.peachSurface,
+                          ),
+                        ],
                       ),
-                    ),
+                    );
+                  }),
                   ],
                 );
               },

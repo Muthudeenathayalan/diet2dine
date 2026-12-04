@@ -165,35 +165,193 @@ class _AdminMealPlanBuilderScreenState
 
   String _prettyLabel(String mealType, String fallback) {
     final lower = mealType.toLowerCase();
-    if (lower.contains('breakfast')) return 'Breakfast';
-    if (lower.contains('lunch')) return 'Lunch';
+    if (lower.startsWith('breakfast')) return 'Breakfast';
+    if (lower.startsWith('lunch')) return 'Lunch';
     if (lower.contains('evening') || lower.contains('snack')) return 'Snack';
-    if (lower.contains('dinner')) return 'Dinner';
+    if (lower.startsWith('dinner')) return 'Dinner';
     if (lower.contains('morning') || lower.contains('wake')) return 'Early';
-    return fallback.split(' ').first;
+    return mealType.isNotEmpty && !lower.startsWith('custom_')
+        ? mealType
+        : fallback.split(' ').first;
   }
 
-  void _addCustomSlot(List<PlanSlotDraft> currentSlots) {
-    final idx = currentSlots.length + 1;
-    setState(() {
-      _loadedTemplateSlots = [
-        ...currentSlots,
-        PlanSlotDraft(
-          slotId: 'custom_$idx',
-          label: 'Slot $idx',
-          foodId: 'custom_$idx',
-          name: 'Warm Herbal Infusion & Soaked Almonds',
-          portion: '1 glass warm water + 5 soaked peeled almonds',
-          time: '07:15 AM',
-          dietitianNote: 'Supports gut motility and steady morning energy.',
-          calories: 80,
-          proteinGrams: 3,
-          carbsGrams: 4,
-          fatsGrams: 6,
-        ),
-      ];
-      _editorSeed++;
-    });
+  String _normalizedMealType(String slotId, String label) {
+    final lower = slotId.toLowerCase();
+    if (lower.startsWith('breakfast')) return 'breakfast';
+    if (lower.startsWith('lunch')) return 'lunch';
+    if (lower.startsWith('dinner')) return 'dinner';
+    if (lower.contains('snack')) return 'snack';
+    return label.trim().isNotEmpty ? label.trim().toLowerCase() : 'custom';
+  }
+
+  Future<void> _showAddComboOrCustomDialog(
+    BuildContext context,
+    List<PlanSlotDraft> currentSlots, {
+    required String presetCategory,
+  }) async {
+    String selectedCategory = presetCategory;
+    final customLabelCtrl = TextEditingController(text: 'Mid-Morning');
+    final nameCtrl = TextEditingController();
+    final portionCtrl = TextEditingController(text: '1 serving');
+    final noteCtrl = TextEditingController();
+    TimeOfDay selectedTime = switch (presetCategory) {
+      'breakfast' => const TimeOfDay(hour: 8, minute: 30),
+      'lunch' => const TimeOfDay(hour: 13, minute: 0),
+      'dinner' => const TimeOfDay(hour: 20, minute: 0),
+      'snack' => const TimeOfDay(hour: 16, minute: 45),
+      _ => const TimeOfDay(hour: 10, minute: 30),
+    };
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final dt = DateTime(2026, 1, 1, selectedTime.hour, selectedTime.minute);
+          final formattedTime = DateFormat('hh:mm a').format(dt);
+          return AlertDialog(
+            title: Text(
+              presetCategory == 'custom'
+                  ? 'Add Custom Meal & Eating Time'
+                  : 'Add ${presetCategory[0].toUpperCase()}${presetCategory.substring(1)} Combo',
+              style: AppTypography.serifHeading(fontSize: 20),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'Meal Slot',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'breakfast', child: Text('Breakfast Combo')),
+                      DropdownMenuItem(value: 'lunch', child: Text('Lunch Combo')),
+                      DropdownMenuItem(value: 'snack', child: Text('Evening Snack Combo')),
+                      DropdownMenuItem(value: 'dinner', child: Text('Dinner Combo')),
+                      DropdownMenuItem(value: 'custom', child: Text('Custom Meal Slot')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => selectedCategory = v);
+                    },
+                  ),
+                  if (selectedCategory == 'custom') ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: customLabelCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Custom Meal Name / Slot (e.g. Pre-Workout, Bedtime)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Food / Combo Items *',
+                      hintText: 'e.g. Paneer Bhurji + 2 Multigrain Rotis',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: portionCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Portion / Quantity',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Scheduled Time to Eat'),
+                    subtitle: Text(
+                      formattedTime,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    trailing: OutlinedButton.icon(
+                      icon: const Icon(Icons.access_time_rounded, size: 16),
+                      label: const Text('Pick Time'),
+                      onPressed: () async {
+                        final picked = await showTimePicker(
+                          context: ctx,
+                          initialTime: selectedTime,
+                        );
+                        if (picked != null) {
+                          setDialogState(() => selectedTime = picked);
+                        }
+                      },
+                    ),
+                  ),
+                  TextField(
+                    controller: noteCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Instructions / Notes (Optional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () {
+                  final existingCount = currentSlots
+                      .where((s) => s.slotId.toLowerCase().startsWith(selectedCategory))
+                      .length;
+                  final nextNum = existingCount + 1;
+                  final displayLabel = selectedCategory == 'custom'
+                      ? (customLabelCtrl.text.trim().isNotEmpty
+                          ? customLabelCtrl.text.trim()
+                          : 'Custom #$nextNum')
+                      : '${selectedCategory[0].toUpperCase()}${selectedCategory.substring(1)} #$nextNum';
+                  final newSlotId =
+                      '${selectedCategory}_combo_${DateTime.now().millisecondsSinceEpoch}';
+                  final foodName = nameCtrl.text.trim().isNotEmpty
+                      ? nameCtrl.text.trim()
+                      : '$displayLabel Meal Option';
+
+                  setState(() {
+                    _loadedTemplateSlots = [
+                      ...currentSlots,
+                      PlanSlotDraft(
+                        slotId: newSlotId,
+                        label: displayLabel,
+                        foodId: newSlotId,
+                        name: foodName,
+                        portion: portionCtrl.text.trim().isNotEmpty
+                            ? portionCtrl.text.trim()
+                            : '1 serving',
+                        time: formattedTime,
+                        dietitianNote: noteCtrl.text.trim().isNotEmpty
+                            ? noteCtrl.text.trim()
+                            : 'Assigned by dietitian.',
+                      ),
+                    ];
+                    _editorSeed++;
+                  });
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Add to Plan'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _handleSavePlan(
@@ -216,7 +374,7 @@ class _AdminMealPlanBuilderScreenState
         return MealModel(
           mealId: s.slotId,
           name: s.name,
-          mealType: s.slotId,
+          mealType: _normalizedMealType(s.slotId, s.label),
           time: s.time,
           portion: s.portion,
           description: s.dietitianNote,
@@ -623,13 +781,53 @@ class _AdminMealPlanBuilderScreenState
                           ],
                         ),
                         const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          alignment: WrapAlignment.spaceBetween,
                           children: [
-                            OutlinedButton.icon(
-                              onPressed: () => _addCustomSlot(slots),
-                              icon: const Icon(Icons.add, size: 16),
-                              label: const Text('Add Custom Meal Slot'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: () => _showAddComboOrCustomDialog(
+                                    context,
+                                    slots,
+                                    presetCategory: 'breakfast',
+                                  ),
+                                  icon: const Icon(Icons.add, size: 15),
+                                  label: const Text('+ Breakfast Combo'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _showAddComboOrCustomDialog(
+                                    context,
+                                    slots,
+                                    presetCategory: 'lunch',
+                                  ),
+                                  icon: const Icon(Icons.add, size: 15),
+                                  label: const Text('+ Lunch Combo'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _showAddComboOrCustomDialog(
+                                    context,
+                                    slots,
+                                    presetCategory: 'dinner',
+                                  ),
+                                  icon: const Icon(Icons.add, size: 15),
+                                  label: const Text('+ Dinner Combo'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _showAddComboOrCustomDialog(
+                                    context,
+                                    slots,
+                                    presetCategory: 'custom',
+                                  ),
+                                  icon: const Icon(Icons.access_time_rounded, size: 15),
+                                  label: const Text('+ Custom Meal & Time'),
+                                ),
+                              ],
                             ),
                             TextButton.icon(
                               onPressed: () {

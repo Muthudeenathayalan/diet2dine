@@ -517,90 +517,177 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
         return Column(
           children: bookings.map((b) {
             final noteCtrl = TextEditingController(text: b.dietitianNotes ?? '');
-            return NourishCard(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${b.patientName} • ${b.preferredDate} (${b.preferredTimeSlot})',
-                          style: AppTypography.title(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+            final timeCtrl = TextEditingController(text: b.preferredTimeSlot);
+            String selectedDate = b.preferredDate;
+
+            return StatefulBuilder(
+              builder: (ctx, setCardState) => NourishCard(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Book a Call Request • ${b.patientName}',
+                            style: AppTypography.title(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
-                      Chip(
-                        label: Text(b.status),
-                        backgroundColor: b.status == 'Confirmed'
-                            ? const Color(0xFFDCFCE7)
-                            : AppColors.peachSurface,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Phone: ${b.phone} • Age: ${b.age} • Goals: ${b.healthGoals}',
-                    style: AppTypography.caption(fontSize: 13),
-                  ),
-                  if (b.medicalNotes.isNotEmpty) ...[
+                        Chip(
+                          label: Text(
+                            b.status,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: b.status == 'Confirmed'
+                                  ? const Color(0xFF15803D)
+                                  : AppColors.primary,
+                            ),
+                          ),
+                          backgroundColor: b.status == 'Confirmed'
+                              ? const Color(0xFFDCFCE7)
+                              : AppColors.peachSurface,
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 6),
                     Text(
-                      'Medical Notes: ${b.medicalNotes}',
-                      style: AppTypography.bodyText(fontSize: 14),
+                      'Requested Slot: ${b.preferredDate} • ${b.preferredTimeSlot} | Phone: ${b.phone}',
+                      style: AppTypography.caption(fontSize: 13),
                     ),
-                  ],
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: noteCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Consultation Notes / Call Link',
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
+                    if (b.healthGoals.isNotEmpty)
+                      Text(
+                        'Goals: ${b.healthGoals}',
+                        style: AppTypography.caption(fontSize: 13),
                       ),
-                      const SizedBox(width: 10),
-                      ElevatedButton(
-                        onPressed: () async {
-                          await ref
-                              .read(healthTrackerRepositoryProvider)
-                              .updateConsultationBooking(
-                                bookingId: b.id,
-                                status: 'Confirmed',
-                                dietitianNotes: noteCtrl.text.trim(),
-                                staffUid: staff?.uid,
-                                staffName: staff?.displayName,
-                              );
-                        },
-                        child: const Text('Confirm'),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: () async {
-                          await ref
-                              .read(healthTrackerRepositoryProvider)
-                              .updateConsultationBooking(
-                                bookingId: b.id,
-                                status: 'Completed',
-                                dietitianNotes: noteCtrl.text.trim(),
-                                staffUid: staff?.uid,
-                                staffName: staff?.displayName,
-                              );
-                        },
-                        child: const Text('Complete'),
+                    if (b.medicalNotes.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Medical Notes: ${b.medicalNotes}',
+                        style: AppTypography.bodyText(fontSize: 14),
                       ),
                     ],
-                  ),
-                ],
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_today, size: 16),
+                          label: Text('Date: $selectedDate'),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: DateTime.tryParse(selectedDate) ??
+                                  DateTime.now().add(const Duration(days: 1)),
+                              firstDate: DateTime.now(),
+                              lastDate:
+                                  DateTime.now().add(const Duration(days: 60)),
+                            );
+                            if (picked != null) {
+                              setCardState(() {
+                                selectedDate =
+                                    DateFormat('yyyy-MM-dd').format(picked);
+                              });
+                            }
+                          },
+                        ),
+                        SizedBox(
+                          width: 240,
+                          child: TextField(
+                            controller: timeCtrl,
+                            decoration: InputDecoration(
+                              labelText: 'Admin Assigned Call Time',
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.access_time_rounded,
+                                    size: 18),
+                                onPressed: () async {
+                                  final picked = await showTimePicker(
+                                    context: ctx,
+                                    initialTime:
+                                        const TimeOfDay(hour: 11, minute: 0),
+                                  );
+                                  if (picked != null && ctx.mounted) {
+                                    timeCtrl.text = picked.format(ctx);
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 260,
+                          child: TextField(
+                            controller: noteCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Call Instructions / Link',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.schedule_send_rounded, size: 16),
+                          label: const Text('Assign Timing & Confirm'),
+                          onPressed: () async {
+                            final assignedSlot = timeCtrl.text.trim().isNotEmpty
+                                ? timeCtrl.text.trim()
+                                : b.preferredTimeSlot;
+                            await ref
+                                .read(healthTrackerRepositoryProvider)
+                                .updateConsultationBooking(
+                                  bookingId: b.id,
+                                  userId: b.userId,
+                                  preferredDate: selectedDate,
+                                  preferredTimeSlot: assignedSlot,
+                                  status: 'Confirmed',
+                                  dietitianNotes: noteCtrl.text.trim(),
+                                  staffUid: staff?.uid,
+                                  staffName: staff?.displayName,
+                                );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Confirmed call for ${b.patientName} at $assignedSlot ($selectedDate).',
+                                  ),
+                                  backgroundColor: AppColors.primary,
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await ref
+                                .read(healthTrackerRepositoryProvider)
+                                .updateConsultationBooking(
+                                  bookingId: b.id,
+                                  userId: b.userId,
+                                  status: 'Completed',
+                                  dietitianNotes: noteCtrl.text.trim(),
+                                  staffUid: staff?.uid,
+                                  staffName: staff?.displayName,
+                                );
+                          },
+                          child: const Text('Complete'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             );
           }).toList(),

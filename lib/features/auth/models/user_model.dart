@@ -14,6 +14,9 @@ class UserModel {
   final bool hasActivePlan;
   final bool isAvailable;
   final String status;
+  final String? preferredCallTime;
+  final Map<String, dynamic>? sksPrescription;
+  final Map<String, dynamic>? followUpPlan;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -33,6 +36,9 @@ class UserModel {
     this.hasActivePlan = false,
     this.isAvailable = true,
     this.status = 'active',
+    this.preferredCallTime,
+    this.sksPrescription,
+    this.followUpPlan,
     this.createdAt,
     this.updatedAt,
   });
@@ -104,6 +110,13 @@ class UserModel {
       hasActivePlan: map['hasActivePlan'] as bool? ?? false,
       isAvailable: map['isAvailable'] as bool? ?? true,
       status: computedStatus,
+      preferredCallTime: map['preferredCallTime'] as String?,
+      sksPrescription: map['sksPrescription'] is Map
+          ? Map<String, dynamic>.from(map['sksPrescription'] as Map)
+          : null,
+      followUpPlan: map['followUpPlan'] is Map
+          ? Map<String, dynamic>.from(map['followUpPlan'] as Map)
+          : null,
       createdAt: _parseDateTime(map['createdAt']),
       updatedAt: _parseDateTime(map['updatedAt']),
     );
@@ -126,6 +139,9 @@ class UserModel {
       'hasActivePlan': hasActivePlan,
       'isAvailable': isAvailable,
       'status': status,
+      if (preferredCallTime != null) 'preferredCallTime': preferredCallTime,
+      if (sksPrescription != null) 'sksPrescription': sksPrescription,
+      if (followUpPlan != null) 'followUpPlan': followUpPlan,
     };
   }
 

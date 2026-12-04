@@ -1354,15 +1354,20 @@ class _AdminDietPlanEditorScreenState
           ),
           const SizedBox(height: 24),
 
-          // Assigned Meals Section with Food & Recipe Library Actions
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Assigned Meals Section with Multi-Combo & Custom Timed Meal Controls
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                'Assigned Meals (${_meals.length})',
+                'Assigned Meals & Combos (${_meals.length})',
                 style: AppTypography.serifHeading(fontSize: 22),
               ),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
@@ -1381,10 +1386,63 @@ class _AdminDietPlanEditorScreenState
                     ),
                     onPressed: _openRecipeLibraryDialog,
                   ),
-                  const SizedBox(width: 8),
                   OutlinedButton.icon(
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Custom'),
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('+ Breakfast Combo'),
+                    onPressed: () => setState(() {
+                      _meals.add(
+                        MealModel(
+                          mealId: 'breakfast_combo_${DateTime.now().millisecondsSinceEpoch}',
+                          name: 'Breakfast Combo Option',
+                          mealType: 'breakfast',
+                          time: '09:00 AM',
+                          portion: '1 serving',
+                          description: 'Balanced morning combo.',
+                          instructions: 'Serve fresh.',
+                          order: _meals.length,
+                        ),
+                      );
+                    }),
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('+ Lunch Combo'),
+                    onPressed: () => setState(() {
+                      _meals.add(
+                        MealModel(
+                          mealId: 'lunch_combo_${DateTime.now().millisecondsSinceEpoch}',
+                          name: 'Lunch Combo Option',
+                          mealType: 'lunch',
+                          time: '01:15 PM',
+                          portion: '1 plate',
+                          description: 'Balanced midday combo.',
+                          instructions: 'Eat unhurried.',
+                          order: _meals.length,
+                        ),
+                      );
+                    }),
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('+ Dinner Combo'),
+                    onPressed: () => setState(() {
+                      _meals.add(
+                        MealModel(
+                          mealId: 'dinner_combo_${DateTime.now().millisecondsSinceEpoch}',
+                          name: 'Dinner Combo Option',
+                          mealType: 'dinner',
+                          time: '08:00 PM',
+                          portion: '1 serving',
+                          description: 'Light nourishing evening combo.',
+                          instructions: 'Finish 2 hours before bed.',
+                          order: _meals.length,
+                        ),
+                      );
+                    }),
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.access_time_rounded, size: 16),
+                    label: const Text('+ Custom Meal & Time'),
                     onPressed: _addBlankMeal,
                   ),
                 ],
@@ -1436,37 +1494,124 @@ class _AdminDietPlanEditorScreenState
   }
 
   Widget _buildMealItemEditor(int index, MealModel meal) {
+    final slotKey = meal.mealType.toLowerCase();
+    final sameTypeMeals = _meals
+        .where((m) => m.mealType.toLowerCase() == slotKey)
+        .toList();
+    final comboIndex = sameTypeMeals.indexWhere((m) => m.mealId == meal.mealId) + 1;
+    final hasMultipleCombos = sameTypeMeals.length > 1;
+    const presetTypes = [
+      'breakfast',
+      'lunch',
+      'snack',
+      'dinner',
+      'pre-workout',
+      'mid-morning',
+      'bedtime',
+      'custom',
+    ];
+    final dropdownVal = presetTypes.contains(slotKey) ? slotKey : 'custom';
+
     return NourishCard(
       padding: const EdgeInsets.all(20),
       margin: const EdgeInsets.only(bottom: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              CircleAvatar(
-                backgroundColor: AppColors.peachSurface,
-                foregroundColor: AppColors.primary,
-                radius: 16,
-                child: Text(
-                  '${index + 1}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  meal.mealType.toUpperCase(),
-                  style: AppTypography.caption(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    backgroundColor: AppColors.peachSurface,
+                    foregroundColor: AppColors.primary,
+                    radius: 16,
+                    child: Text(
+                      '${index + 1}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: dropdownVal,
+                      isDense: true,
+                      style: AppTypography.caption(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                      items: presetTypes
+                          .map(
+                            (t) => DropdownMenuItem(
+                              value: t,
+                              child: Text(t.toUpperCase()),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _meals[index] = _meals[index].copyWith(mealType: val);
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  if (hasMultipleCombos) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.peachSurface,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Combo $comboIndex',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, color: AppColors.error),
-                tooltip: 'Remove meal',
-                onPressed: () => _removeMeal(index),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _meals.insert(
+                          index + 1,
+                          meal.copyWith(
+                            mealId:
+                                '${slotKey}_combo_${DateTime.now().millisecondsSinceEpoch}',
+                            name: '${meal.name} (Combo ${sameTypeMeals.length + 1})',
+                            order: index + 1,
+                          ),
+                        );
+                      });
+                    },
+                    icon: const Icon(Icons.copy_all_rounded, size: 16),
+                    label: const Text('+ Combo'),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                    tooltip: 'Remove meal',
+                    onPressed: () => _removeMeal(index),
+                  ),
+                ],
               ),
             ],
           ),

@@ -901,14 +901,34 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   ) {
     final goals = [
       {
+        'title': 'Weight loss',
+        'icon': Icons.trending_down_rounded,
+        'subtitle': 'Sustainable calorie deficit with high satiety',
+      },
+      {
+        'title': 'Weight gain',
+        'icon': Icons.trending_up_rounded,
+        'subtitle': 'Nutrient-dense surplus for healthy weight gain',
+      },
+      {
+        'title': 'Body recom',
+        'icon': Icons.balance_rounded,
+        'subtitle': 'Simultaneous fat loss and lean muscle preservation',
+      },
+      {
+        'title': 'Muscle building',
+        'icon': Icons.fitness_center_rounded,
+        'subtitle': 'High-protein meals timed around strength training',
+      },
+      {
+        'title': 'Sports',
+        'icon': Icons.directions_run_rounded,
+        'subtitle': 'Athletic endurance, recovery & fueling nutrition',
+      },
+      {
         'title': 'Thyroid Care & Caloric Deficit',
         'icon': Icons.health_and_safety_rounded,
         'subtitle': 'Endocrine metabolic pacing & iodine balance',
-      },
-      {
-        'title': 'Weight Loss & Fat Reduction',
-        'icon': Icons.trending_down_rounded,
-        'subtitle': 'Caloric deficit with high-protein satiety',
       },
       {
         'title': 'PCOS / PCOD Management',
@@ -919,11 +939,6 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         'title': 'Type 2 Diabetes Balance',
         'icon': Icons.bloodtype_rounded,
         'subtitle': 'Low glycemic index & postprandial control',
-      },
-      {
-        'title': 'Muscle Tone & Sustained Energy',
-        'icon': Icons.fitness_center_rounded,
-        'subtitle': 'Distributed amino acids & sustained endurance',
       },
     ];
 

@@ -12,6 +12,7 @@ import 'package:nourish/features/diet_plans/presentation/screens/user_diet_plan_
 import 'package:nourish/features/meals/presentation/screens/user_progress_screen.dart';
 import 'package:nourish/features/meals/presentation/screens/meal_details_screen.dart';
 import 'package:nourish/features/user_dashboard/presentation/screens/user_details_screen.dart';
+import 'package:nourish/features/user_dashboard/presentation/screens/user_follow_up_sks_screen.dart';
 import 'package:nourish/features/user_dashboard/presentation/screens/user_profile_settings_screen.dart';
 import 'package:nourish/features/diet_plans/models/meal_model.dart';
 import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
@@ -413,6 +414,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/consult-nutritionist',
         builder: (context, state) => const ConsultNutritionistScreen(),
+      ),
+      GoRoute(
+        path: '/consult',
+        builder: (context, state) => const ConsultNutritionistScreen(),
+      ),
+      GoRoute(
+        path: '/follow-up-sks',
+        builder: (context, state) => const UserFollowUpSksScreen(),
       ),
       GoRoute(
         path: '/weight',

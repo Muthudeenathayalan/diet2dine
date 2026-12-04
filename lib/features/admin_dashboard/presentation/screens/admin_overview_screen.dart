@@ -207,10 +207,6 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
               _buildQuickClinicalToolbar(context, currentUser),
               const SizedBox(height: 20),
 
-              // Visual Patient Cohort Readiness Breakdown
-              _buildCohortReadinessBar(context, patients, pendingIntakeCount),
-              const SizedBox(height: 20),
-
               // 8 Operational KPI Cards (100% Real Data)
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -367,6 +363,10 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
                 consultations: consultations,
                 requests: allRequests,
               ),
+              const SizedBox(height: 24),
+
+              // Patient Care Readiness & Action Breakdown (Placed at end)
+              _buildCohortReadinessBar(context, patients, pendingIntakeCount),
             ],
           ),
         ),

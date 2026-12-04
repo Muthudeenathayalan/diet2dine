@@ -230,24 +230,28 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
 
           const SizedBox(height: 18),
 
-          // Slot Selector Tabs (Breakfast, Lunch, Dinner)
-          Row(
-            children: _slots.asMap().entries.map((entry) {
-              final index = entry.key;
-              final slot = entry.value;
-              final isSelected = index == _activeSlotIndex;
+          // Slot & Combo Selector Tabs (Scrollable for Multiple Combos & Custom Meals)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _slots.asMap().entries.map((entry) {
+                final index = entry.key;
+                final slot = entry.value;
+                final isSelected = index == _activeSlotIndex;
 
-              return Expanded(
-                child: Padding(
+                return Padding(
                   padding: EdgeInsets.only(
-                    left: index == 0 ? 0 : 4,
-                    right: index == _slots.length - 1 ? 0 : 4,
+                    right: index == _slots.length - 1 ? 0 : 8,
                   ),
                   child: InkWell(
                     onTap: () => setState(() => _activeSlotIndex = index),
                     borderRadius: BorderRadius.circular(14),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      constraints: const BoxConstraints(minWidth: 108),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 14,
+                      ),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? primaryColor
@@ -265,13 +269,24 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                           Text(
                             slot.label,
                             style: AppTypography.title(
-                              fontSize: 14,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.bold,
                               color: isSelected
                                   ? (isDark
                                         ? AppColors.onPrimaryDark
                                         : AppColors.onPrimaryLight)
                                   : textColor,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            slot.time,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: isSelected
+                                  ? Colors.white.withValues(alpha: 0.9)
+                                  : secondaryTextColor,
                             ),
                           ),
                           if (slot.isCompletedAndProtected)
@@ -291,9 +306,9 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                       ),
                     ),
                   ),
-                ),
-              );
-            }).toList(),
+                );
+              }).toList(),
+            ),
           ),
 
           const SizedBox(height: 20),

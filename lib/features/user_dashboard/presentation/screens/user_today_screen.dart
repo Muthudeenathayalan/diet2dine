@@ -127,6 +127,19 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
         : 'Log BGL';
     final meds = ref.watch(medicationsProvider).value ?? const [];
     final medsMetricStr = meds.isNotEmpty ? '${meds.length} scheduled' : 'None active';
+    final bookings = ref.watch(userConsultationsProvider).value ?? const [];
+    final bookCallMetric = bookings.isNotEmpty
+        ? (bookings.first.status == 'Confirmed'
+            ? '${bookings.first.preferredDate} • ${bookings.first.preferredTimeSlot}'
+            : 'Call ${bookings.first.status}')
+        : 'Schedule slot';
+    final followUpDate =
+        (user.followUpPlan?['nextDate'] as String?)?.trim() ?? '';
+    final followUpMetric =
+        followUpDate.isNotEmpty ? 'Next: $followUpDate' : 'Admin SKS';
+    final sksStart = (user.sksPrescription?['start'] as String?)?.trim();
+    final sksKeep = (user.sksPrescription?['keep'] as String?)?.trim();
+    final sksStop = (user.sksPrescription?['stop'] as String?)?.trim();
 
     return Scaffold(
       backgroundColor: isDark
@@ -330,6 +343,8 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                                         sleepMetric: sleepMetricStr,
                                         bglMetric: bglMetricStr,
                                         medsMetric: medsMetricStr,
+                                        bookCallMetric: bookCallMetric,
+                                        followUpMetric: followUpMetric,
                                       ),
 
                                       const SizedBox(height: 24),
@@ -384,7 +399,20 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                                       const SizedBox(height: 16),
 
                                       // SKS Habit Prescription (Start • Keep • Stop)
-                                      const SksHabitCard(),
+                                      SksHabitCard(
+                                        startHabit: (sksStart != null &&
+                                                sksStart.isNotEmpty)
+                                            ? sksStart
+                                            : 'Warm water in morning (300 ml)',
+                                        keepHabit: (sksKeep != null &&
+                                                sksKeep.isNotEmpty)
+                                            ? sksKeep
+                                            : 'Keep walking for 40 min daily',
+                                        stopHabit: (sksStop != null &&
+                                                sksStop.isNotEmpty)
+                                            ? sksStop
+                                            : 'Taking coffee or tea on empty stomach',
+                                      ),
 
                                       const SizedBox(height: 16),
 
@@ -554,6 +582,8 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                               sleepMetric: sleepMetricStr,
                               bglMetric: bglMetricStr,
                               medsMetric: medsMetricStr,
+                              bookCallMetric: bookCallMetric,
+                              followUpMetric: followUpMetric,
                             ),
 
                             const SizedBox(height: 22),
@@ -572,7 +602,18 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                             const SizedBox(height: 18),
 
                             // SKS Habit Prescription (Start • Keep • Stop)
-                            const SksHabitCard(),
+                            SksHabitCard(
+                              startHabit:
+                                  (sksStart != null && sksStart.isNotEmpty)
+                                      ? sksStart
+                                      : 'Warm water in morning (300 ml)',
+                              keepHabit: (sksKeep != null && sksKeep.isNotEmpty)
+                                  ? sksKeep
+                                  : 'Keep walking for 40 min daily',
+                              stopHabit: (sksStop != null && sksStop.isNotEmpty)
+                                  ? sksStop
+                                  : 'Taking coffee or tea on empty stomach',
+                            ),
 
                             const SizedBox(height: 22),
 
@@ -1986,6 +2027,8 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     String sleepMetric = 'Log sleep',
     String bglMetric = 'Log BGL',
     String medsMetric = 'None active',
+    String bookCallMetric = 'Schedule slot',
+    String followUpMetric = 'Admin SKS',
   }) {
     // In wide desktop mode, left column has ~680px -> 4 columns gives balanced 3 rows of 4 cards!
     // In tablet mode -> 4 columns.
@@ -2064,6 +2107,20 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
         icon: Icons.soup_kitchen_outlined,
         color: const Color(0xFFF57C00), // amber
         route: '/recipes',
+      ),
+      _FeatureItem(
+        title: 'Book a Call',
+        metric: bookCallMetric,
+        icon: Icons.phone_in_talk_rounded,
+        color: AppColors.primary,
+        route: '/consult-nutritionist',
+      ),
+      _FeatureItem(
+        title: 'Follow-Up & SKS',
+        metric: followUpMetric,
+        icon: Icons.fact_check_outlined,
+        color: const Color(0xFFB45309),
+        route: '/follow-up-sks',
       ),
       _FeatureItem(
         title: 'Terms & conditions',
