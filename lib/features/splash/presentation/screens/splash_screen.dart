@@ -149,23 +149,23 @@ class _SplashScreenState extends State<SplashScreen>
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF040711),
+      backgroundColor: const Color(0xFFFFF8F1),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _navigateToHome,
         child: Stack(
           fit: StackFit.expand,
           children: [
-          // Background: Deep Midnight Cosmic Gradient
+          // Background: Diet2Dine Warm Cream Radial Glow (Light-only)
           Container(
             decoration: const BoxDecoration(
               gradient: RadialGradient(
                 center: Alignment.center,
-                radius: 1.1,
+                radius: 1.15,
                 colors: [
-                  Color(0xFF0E1A38), // Rich deep navy core
-                  Color(0xFF080E20), // Dark indigo transition
-                  Color(0xFF040711), // Midnight black boundary
+                  Color(0xFFFFFDFA), // Bright warm card cream core
+                  Color(0xFFFFF8F1), // Canonical Warm Cream background
+                  Color(0xFFFAE8DC), // Soft peach vignette edge
                 ],
                 stops: [0.0, 0.55, 1.0],
               ),
@@ -216,7 +216,7 @@ class _SplashScreenState extends State<SplashScreen>
             },
           ),
 
-          // Top-Right Skip Button
+          // Top-Right Skip Pill Button
           SafeArea(
             child: Align(
               alignment: Alignment.topRight,
@@ -225,22 +225,22 @@ class _SplashScreenState extends State<SplashScreen>
                 child: TextButton(
                   onPressed: _navigateToHome,
                   style: TextButton.styleFrom(
-                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    backgroundColor: const Color(0xFFFAE8DC),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 9,
+                      horizontal: 20,
+                      vertical: 10,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      side: BorderSide(
-                        color: const Color(0xFFDFBA63).withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(999),
+                      side: const BorderSide(
+                        color: Color(0xFFE6B5A3),
                       ),
                     ),
                   ),
                   child: const Text(
                     'SKIP',
                     style: TextStyle(
-                      color: Color(0xFFDFBA63),
+                      color: Color(0xFFA63E27),
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 2.0,
@@ -251,13 +251,13 @@ class _SplashScreenState extends State<SplashScreen>
             ),
           ),
 
-          // Exit fade overlay for smooth handoff
+          // Exit fade overlay for smooth handoff to Warm Cream app
           AnimatedBuilder(
             animation: _exitFade,
             builder: (context, _) {
               return IgnorePointer(
                 child: Container(
-                  color: Colors.black.withValues(alpha: _exitFade.value * 0.4),
+                  color: const Color(0xFFFFF8F1).withValues(alpha: _exitFade.value * 0.65),
                 ),
               );
             },
@@ -294,11 +294,11 @@ class _SplashScreenState extends State<SplashScreen>
                       begin: Alignment(-1.5 + slide, -1.0),
                       end: Alignment(0.5 + slide, 1.0),
                       colors: const [
-                        Color(0xFFE5C16C),
-                        Color(0xFFFFF2C2),
-                        Color(0xFFB88934),
-                        Color(0xFFFFFAEB),
+                        Color(0xFFA63E27),
+                        Color(0xFFC96845),
+                        Color(0xFF8C311D),
                         Color(0xFFDFBA63),
+                        Color(0xFFA63E27),
                       ],
                       stops: const [0.0, 0.3, 0.55, 0.75, 1.0],
                     ).createShader(bounds);
@@ -330,9 +330,9 @@ class _SplashScreenState extends State<SplashScreen>
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        Color(0xFFFFF3CF),
-                        Color(0xFFDFBA63),
-                        Color(0xFFBF8F35),
+                        Color(0xFFC96845),
+                        Color(0xFFA63E27),
+                        Color(0xFF3C2E27),
                       ],
                     ).createShader(bounds);
                   },
@@ -363,9 +363,9 @@ class _SplashScreenState extends State<SplashScreen>
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        Color(0xFFFFF3CF),
-                        Color(0xFFDFBA63),
-                        Color(0xFFBF8F35),
+                        Color(0xFFC96845),
+                        Color(0xFFA63E27),
+                        Color(0xFF3C2E27),
                       ],
                     ).createShader(bounds);
                   },
@@ -429,7 +429,7 @@ class _AmbientStarsPainter extends CustomPainter {
         _drawDiamond(canvas, Offset(curX, curY), s.radius * 2.2, opacity);
       } else {
         final paint = Paint()
-          ..color = const Color(0xFFDFBA63).withValues(alpha: opacity)
+          ..color = const Color(0xFFC96845).withValues(alpha: opacity * 0.45)
           ..style = PaintingStyle.fill;
         canvas.drawCircle(Offset(curX, curY), s.radius, paint);
       }
@@ -438,7 +438,7 @@ class _AmbientStarsPainter extends CustomPainter {
 
   void _drawDiamond(Canvas canvas, Offset center, double size, double opacity) {
     final paint = Paint()
-      ..color = const Color(0xFFFFF3CF).withValues(alpha: opacity)
+      ..color = const Color(0xFFA63E27).withValues(alpha: opacity * 0.35)
       ..style = PaintingStyle.fill;
 
     final path = Path()

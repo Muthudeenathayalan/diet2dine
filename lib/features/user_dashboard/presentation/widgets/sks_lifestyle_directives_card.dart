@@ -21,15 +21,10 @@ class SksLifestyleDirectivesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor =
-        isDark ? const Color(0xFF1E2533) : const Color(0xFFFFFFFF);
-    final borderColor =
-        isDark ? const Color(0xFF2C3549) : const Color(0xFFE5DEEE);
-    final textColor =
-        isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B);
-    final secondaryTextColor =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    const surfaceColor = AppColors.surfaceLight;
+    const borderColor = AppColors.borderLight;
+    const textColor = AppColors.textLight;
+    const secondaryTextColor = AppColors.secondaryTextLight;
 
     final startHabits = customStart ??
         const [
@@ -57,7 +52,7 @@ class SksLifestyleDirectivesCard extends StatelessWidget {
         border: Border.all(color: borderColor, width: 1.3),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+            color: AppColors.shadow,
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -99,10 +94,10 @@ class SksLifestyleDirectivesCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2.5),
+                              horizontal: 10, vertical: 3),
                           decoration: BoxDecoration(
                             color: const Color(0xFFEDE9FE),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(999),
                           ),
                           child: const Text(
                             'Key Concept',
@@ -139,7 +134,7 @@ class SksLifestyleDirectivesCard extends StatelessWidget {
             subtitle: 'New therapeutic routines to initiate',
             icon: Icons.play_arrow_rounded,
             badgeColor: const Color(0xFF16A34A), // Green
-            bgColor: isDark ? const Color(0xFF14291E) : const Color(0xFFF0FDF4),
+            bgColor: const Color(0xFFF0FDF4),
             borderColor: const Color(0xFF86EFAC).withValues(alpha: 0.6),
             items: startHabits,
             textColor: textColor,
@@ -153,7 +148,7 @@ class SksLifestyleDirectivesCard extends StatelessWidget {
             subtitle: 'Healthy baseline habits to maintain',
             icon: Icons.check_circle_outline_rounded,
             badgeColor: const Color(0xFF2563EB), // Blue
-            bgColor: isDark ? const Color(0xFF172554) : const Color(0xFFEFF6FF),
+            bgColor: const Color(0xFFEFF6FF),
             borderColor: const Color(0xFF93C5FD).withValues(alpha: 0.6),
             items: keepHabits,
             textColor: textColor,
@@ -167,7 +162,7 @@ class SksLifestyleDirectivesCard extends StatelessWidget {
             subtitle: 'Detrimental habits to discontinue',
             icon: Icons.block_rounded,
             badgeColor: const Color(0xFFDC2626), // Red
-            bgColor: isDark ? const Color(0xFF2E1719) : const Color(0xFFFEF2F2),
+            bgColor: const Color(0xFFFEF2F2),
             borderColor: const Color(0xFFFCA5A5).withValues(alpha: 0.6),
             items: stopHabits,
             textColor: textColor,

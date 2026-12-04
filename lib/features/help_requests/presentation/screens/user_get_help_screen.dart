@@ -114,25 +114,15 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserModelProvider).value;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final primaryColor = isDark
-        ? AppColors.primaryDark
-        : AppColors.primaryLight;
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
-    final secondaryTextColor = isDark
-        ? AppColors.secondaryTextDark
-        : AppColors.secondaryTextLight;
+    const primaryColor = AppColors.primaryLight;
+    const surfaceColor = AppColors.surfaceLight;
+    const borderColor = AppColors.borderLight;
+    const textColor = AppColors.textLight;
+    const secondaryTextColor = AppColors.secondaryTextLight;
 
     if (user == null) {
       return Scaffold(
-        backgroundColor: isDark
-            ? AppColors.backgroundDark
-            : AppColors.backgroundLight,
+        backgroundColor: AppColors.backgroundLight,
         body: Center(child: CircularProgressIndicator(color: primaryColor)),
       );
     }
@@ -140,9 +130,7 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
     final requestsAsync = ref.watch(userRequestsProvider(user.uid));
 
     return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
+      backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
         title: Text(
           'Get Help & Ask Dietitian',
@@ -230,10 +218,8 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: isDark
-                                      ? AppColors.selectedSurfaceDark
-                                      : AppColors.selectedSurfaceLight,
-                                  borderRadius: BorderRadius.circular(10),
+                                  color: AppColors.selectedSurfaceLight,
+                                  borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -398,20 +384,16 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                                     ),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
+                                        horizontal: 10,
+                                        vertical: 4,
                                       ),
                                       decoration: BoxDecoration(
                                         color: isReplied
-                                            ? (isDark
-                                                  ? AppColors
-                                                        .selectedSurfaceDark
-                                                  : AppColors
-                                                        .selectedSurfaceLight)
+                                            ? AppColors.selectedSurfaceLight
                                             : AppColors.amber.withValues(
                                                 alpha: 0.15,
                                               ),
-                                        borderRadius: BorderRadius.circular(8),
+                                        borderRadius: BorderRadius.circular(999),
                                       ),
                                       child: Text(
                                         isReplied ? 'Replied' : 'Pending',
@@ -451,10 +433,8 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                                   Container(
                                     padding: const EdgeInsets.all(16),
                                     decoration: BoxDecoration(
-                                      color: isDark
-                                          ? AppColors.selectedSurfaceDark
-                                          : AppColors.selectedSurfaceLight,
-                                      borderRadius: BorderRadius.circular(16),
+                                      color: AppColors.selectedSurfaceLight,
+                                      borderRadius: BorderRadius.circular(18),
                                       border: Border.all(
                                         color: primaryColor.withValues(
                                           alpha: 0.4,

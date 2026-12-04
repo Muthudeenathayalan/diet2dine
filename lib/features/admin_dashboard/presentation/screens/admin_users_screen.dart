@@ -1314,9 +1314,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   }
 
   Widget _buildSquarePatientCard(UserModel p) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark ? const Color(0xFF1E2533) : Colors.white;
-    final borderColor = isDark ? const Color(0xFF2C3549) : const Color(0xFFE2E8F0);
+    const surfaceColor = AppColors.card;
+    const borderColor = AppColors.border;
 
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
@@ -1362,15 +1361,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     return Container(
       decoration: BoxDecoration(
         color: surfaceColor,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: AppColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,

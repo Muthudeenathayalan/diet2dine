@@ -107,10 +107,10 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
     final days7 = _buildLast7DaysSeries(completedToday, totalPrescribedMeals);
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.border),
         boxShadow: AppColors.cardShadow,
       ),
@@ -163,12 +163,12 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
                   color: overallScore >= 70
                       ? const Color(0xFFDCFCE7)
                       : AppColors.peachSurface,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
                   children: [
@@ -277,13 +277,15 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                 );
               }
 
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 6, child: adherenceChart),
-                  const SizedBox(width: 14),
-                  Expanded(flex: 5, child: weightChart),
-                ],
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 6, child: adherenceChart),
+                    const SizedBox(width: 14),
+                    Expanded(flex: 5, child: weightChart),
+                  ],
+                ),
               );
             },
           ),
@@ -292,10 +294,10 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
 
           // Actionable "Where to Improve & Recommended Next Steps" Section
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: AppColors.background,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.border),
             ),
             child: Column(
@@ -322,10 +324,10 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                 ...improvements.map(
                   (item) => Container(
                     margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: item.severityColor.withValues(alpha: 0.25),
                       ),
@@ -340,10 +342,10 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              padding: const EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(9),
                               decoration: BoxDecoration(
                                 color: item.severityColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
                                 item.icon,
@@ -352,28 +354,30 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 12),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 650),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${item.area}: ${item.observation}',
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.textMain,
+                            Flexible(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 620),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${item.area}: ${item.observation}',
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textMain,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Next step: ${item.nextStep}',
-                                    style: AppTypography.caption(
-                                      fontSize: 12.5,
-                                      color: AppColors.textSecondary,
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Next step: ${item.nextStep}',
+                                      style: AppTypography.caption(
+                                        fontSize: 12.5,
+                                        color: AppColors.textSecondary,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -383,11 +387,13 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                             onPressed: item.onAction,
                             style: OutlinedButton.styleFrom(
                               foregroundColor: item.severityColor,
+                              minimumSize: const Size(0, 38),
+                              shape: const StadiumBorder(),
                               side: BorderSide(
                                 color: item.severityColor.withValues(alpha: 0.45),
                               ),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                                horizontal: 16,
                                 vertical: 8,
                               ),
                             ),
@@ -455,7 +461,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -530,7 +536,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -759,7 +765,7 @@ class _GaugeMetricCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(

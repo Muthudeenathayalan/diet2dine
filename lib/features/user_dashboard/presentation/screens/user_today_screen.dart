@@ -1238,12 +1238,12 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
               'assets/images/diet2dine_logo.png',
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) => Container(
-                color: const Color(0xFF060A12),
+                color: AppColors.selectedSurfaceLight,
                 child: const Center(
                   child: Text(
                     '2',
                     style: TextStyle(
-                      color: Color(0xFFDFBA63),
+                      color: AppColors.primaryLight,
                       fontSize: 26,
                       fontWeight: FontWeight.bold,
                       fontFamily: 'serif',

@@ -146,18 +146,11 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
       widget.meal.mealId,
     );
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = isDark
-        ? AppColors.primaryDark
-        : AppColors.primaryLight;
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
-    final secondaryTextColor = isDark
-        ? AppColors.secondaryTextDark
-        : AppColors.secondaryTextLight;
+    const primaryColor = AppColors.primaryLight;
+    const surfaceColor = AppColors.surfaceLight;
+    const borderColor = AppColors.borderLight;
+    const textColor = AppColors.textLight;
+    const secondaryTextColor = AppColors.secondaryTextLight;
 
     ref.watch(mealSwapProvider);
     final swapController = ref.watch(mealSwapProvider.notifier);
@@ -198,9 +191,7 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
     final ingredients = _extractIngredients();
 
     return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
+      backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
         title: Text(
           displayedMeal.name,
@@ -293,10 +284,8 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: isDark
-                                        ? AppColors.selectedSurfaceDark
-                                        : AppColors.selectedSurfaceLight,
-                                    borderRadius: BorderRadius.circular(8),
+                                    color: AppColors.selectedSurfaceLight,
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
                                     displayedMeal.mealType.toUpperCase(),
@@ -415,9 +404,8 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                             return Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? AppColors.selectedSurfaceDark
-                                    : const Color(0xFFF9F5FF),
+                                color: AppColors.selectedSurfaceLight
+                                    .withValues(alpha: 0.55),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: primaryColor.withValues(alpha: 0.25),
@@ -830,15 +818,11 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                             },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _isCompleted
-                            ? (isDark
-                                  ? AppColors.selectedSurfaceDark
-                                  : AppColors.selectedSurfaceLight)
+                            ? AppColors.selectedSurfaceLight
                             : primaryColor,
                         foregroundColor: _isCompleted
                             ? primaryColor
-                            : (isDark
-                                  ? AppColors.onPrimaryDark
-                                  : AppColors.onPrimaryLight),
+                            : AppColors.onPrimaryLight,
                         elevation: 0,
                         side: _isCompleted
                             ? BorderSide(color: primaryColor, width: 1.8)

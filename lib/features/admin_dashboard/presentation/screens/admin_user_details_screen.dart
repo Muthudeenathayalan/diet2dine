@@ -909,10 +909,10 @@ class _AdminUserDetailsScreenState
                     ? widget.userId
                     : patients.first.uid;
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.background,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: AppColors.border),
                   ),
                   child: DropdownButtonHideUnderline(
@@ -954,9 +954,10 @@ class _AdminUserDetailsScreenState
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.textMain,
               side: const BorderSide(color: AppColors.border),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(999),
               ),
             ),
             icon: const Icon(Icons.manage_history_rounded, size: 16),
@@ -973,9 +974,10 @@ class _AdminUserDetailsScreenState
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(999),
               ),
             ),
             icon: const Icon(Icons.upload_file_rounded, size: 16),
@@ -1194,10 +1196,10 @@ class _AdminUserDetailsScreenState
         .join(' • ');
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.border),
         boxShadow: AppColors.cardShadow,
       ),
@@ -1243,12 +1245,12 @@ class _AdminUserDetailsScreenState
                           if (demoSuffix.isNotEmpty)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 10,
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
                                 color: AppColors.peachSurface,
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
                                 demoSuffix,
@@ -1280,14 +1282,14 @@ class _AdminUserDetailsScreenState
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
+                      horizontal: 12,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: p.hasActivePlan
                           ? const Color(0xFFDCFCE7)
                           : const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       p.hasActivePlan
@@ -1304,12 +1306,12 @@ class _AdminUserDetailsScreenState
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
+                      horizontal: 12,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.background,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Text(
@@ -1323,15 +1325,15 @@ class _AdminUserDetailsScreenState
                   ),
                   InkWell(
                     onTap: _showScheduleDialog,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
+                        horizontal: 12,
+                        vertical: 6,
                       ),
                       decoration: BoxDecoration(
                         color: AppColors.peachSurface.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(999),
                         border: Border.all(
                           color: AppColors.primary.withValues(alpha: 0.3),
                         ),
@@ -1364,141 +1366,153 @@ class _AdminUserDetailsScreenState
 
           const Divider(height: 24, color: AppColors.border),
 
-          // 4 Scannable Essential Metric Cards
+          // 4 Scannable Equal-Height Essential Metric Cards
           LayoutBuilder(
             builder: (context, constraints) {
-              final tileWidth = constraints.maxWidth >= 960
-                  ? (constraints.maxWidth - 36) / 4
-                  : (constraints.maxWidth >= 560
-                      ? (constraints.maxWidth - 12) / 2
-                      : constraints.maxWidth);
+              final programTile = Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'PROGRAM TYPE',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textSecondary,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Builder(builder: (context) {
+                      const basePrograms = [
+                        'Weight loss',
+                        'Weight gain',
+                        'Body recom',
+                        'Muscle building',
+                        'Sports',
+                        'Thyroid Care & Caloric Deficit',
+                        'Metabolic Reversal & Caloric Deficit',
+                        'PCOS Management & Hormonal Balance',
+                        'Type 2 Diabetes Reversal',
+                        'Cardiovascular Wellness',
+                      ];
+                      final dropdownItems = [
+                        if (_primaryGoal.isNotEmpty &&
+                            !basePrograms.contains(_primaryGoal))
+                          _primaryGoal,
+                        ...basePrograms,
+                      ];
+                      final activeVal = dropdownItems.contains(_primaryGoal)
+                          ? _primaryGoal
+                          : 'Weight loss';
+                      return DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          isExpanded: true,
+                          isDense: true,
+                          value: activeVal,
+                          icon: const Icon(
+                            Icons.arrow_drop_down,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textMain,
+                          ),
+                          items: dropdownItems
+                              .map(
+                                (v) => DropdownMenuItem(
+                                  value: v,
+                                  child: Text(v, overflow: TextOverflow.ellipsis),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) async {
+                            if (val != null) {
+                              setState(() => _primaryGoal = val);
+                              await FirebaseConfig.firestore
+                                  .collection('users')
+                                  .doc(p.uid)
+                                  .set({
+                                'primaryGoal': val,
+                                'clinicalIntake': {'primaryGoal': val},
+                                'updatedAt': FieldValue.serverTimestamp(),
+                              }, SetOptions(merge: true));
+                            }
+                          },
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 6),
+                    Text(
+                      _medicalConditions.isNotEmpty
+                          ? 'Conditions: ${_medicalConditions.join(', ')}'
+                          : 'No conditions reported',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.caption(fontSize: 12),
+                    ),
+                  ],
+                ),
+              );
+
+              final weightTile = _essentialMetricBox(
+                label: 'WEIGHT & BMI',
+                primary:
+                    '${liveWeightKg.toStringAsFixed(1)} kg  →  ${_targetWeight.toStringAsFixed(1)} kg',
+                secondary:
+                    'BMI $_currentBmi ($_bmiCategory) • ${_heightCm.toStringAsFixed(0)} cm',
+              );
+
+              final adherenceTile = _essentialMetricBox(
+                label: 'ADHERENCE & STATUS',
+                primary: '$currentStreak day streak',
+                secondary:
+                    'Account: ${p.status.toUpperCase()} • Started ${p.createdAt != null ? DateFormat('dd MMM yyyy').format(p.createdAt!) : 'Active'}',
+              );
+
+              final medicationTile = _essentialMetricBox(
+                label: 'MEDICATIONS',
+                primary: _medicationStatus,
+                secondary: 'Open Medication or Reports tab to update',
+              );
+
+              if (constraints.maxWidth >= 960) {
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: programTile),
+                      const SizedBox(width: 12),
+                      Expanded(child: weightTile),
+                      const SizedBox(width: 12),
+                      Expanded(child: adherenceTile),
+                      const SizedBox(width: 12),
+                      Expanded(child: medicationTile),
+                    ],
+                  ),
+                );
+              }
+
+              final tileWidth = constraints.maxWidth >= 560
+                  ? (constraints.maxWidth - 12) / 2
+                  : constraints.maxWidth;
               return Wrap(
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  SizedBox(
-                    width: tileWidth,
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'PROGRAM TYPE',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textSecondary,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Builder(builder: (context) {
-                            const basePrograms = [
-                              'Weight loss',
-                              'Weight gain',
-                              'Body recom',
-                              'Muscle building',
-                              'Sports',
-                              'Thyroid Care & Caloric Deficit',
-                              'Metabolic Reversal & Caloric Deficit',
-                              'PCOS Management & Hormonal Balance',
-                              'Type 2 Diabetes Reversal',
-                              'Cardiovascular Wellness',
-                            ];
-                            final dropdownItems = [
-                              if (_primaryGoal.isNotEmpty &&
-                                  !basePrograms.contains(_primaryGoal))
-                                _primaryGoal,
-                              ...basePrograms,
-                            ];
-                            final activeVal = dropdownItems.contains(_primaryGoal)
-                                ? _primaryGoal
-                                : 'Weight loss';
-                            return DropdownButtonHideUnderline(
-                              child: DropdownButton<String>(
-                                isExpanded: true,
-                                isDense: true,
-                                value: activeVal,
-                                icon: const Icon(
-                                  Icons.arrow_drop_down,
-                                  size: 18,
-                                  color: AppColors.primary,
-                                ),
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textMain,
-                                ),
-                                items: dropdownItems
-                                    .map(
-                                      (v) => DropdownMenuItem(
-                                        value: v,
-                                        child: Text(v, overflow: TextOverflow.ellipsis),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (val) async {
-                                  if (val != null) {
-                                    setState(() => _primaryGoal = val);
-                                    await FirebaseConfig.firestore
-                                        .collection('users')
-                                        .doc(p.uid)
-                                        .set({
-                                      'primaryGoal': val,
-                                      'clinicalIntake': {'primaryGoal': val},
-                                      'updatedAt': FieldValue.serverTimestamp(),
-                                    }, SetOptions(merge: true));
-                                  }
-                                },
-                              ),
-                            );
-                          }),
-                          const SizedBox(height: 4),
-                          Text(
-                            _medicalConditions.isNotEmpty
-                                ? 'Conditions: ${_medicalConditions.join(', ')}'
-                                : 'No conditions reported',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.caption(fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: tileWidth,
-                    child: _essentialMetricBox(
-                      label: 'WEIGHT & BMI',
-                      primary:
-                          '${liveWeightKg.toStringAsFixed(1)} kg  →  ${_targetWeight.toStringAsFixed(1)} kg',
-                      secondary:
-                          'BMI $_currentBmi ($_bmiCategory) • ${_heightCm.toStringAsFixed(0)} cm',
-                    ),
-                  ),
-                  SizedBox(
-                    width: tileWidth,
-                    child: _essentialMetricBox(
-                      label: 'ADHERENCE & STATUS',
-                      primary: '$currentStreak day streak',
-                      secondary:
-                          'Account: ${p.status.toUpperCase()} • Started ${p.createdAt != null ? DateFormat('dd MMM yyyy').format(p.createdAt!) : 'Active'}',
-                    ),
-                  ),
-                  SizedBox(
-                    width: tileWidth,
-                    child: _essentialMetricBox(
-                      label: 'MEDICATIONS',
-                      primary: _medicationStatus,
-                      secondary: 'Open Medication or Reports tab to update',
-                    ),
-                  ),
+                  SizedBox(width: tileWidth, child: programTile),
+                  SizedBox(width: tileWidth, child: weightTile),
+                  SizedBox(width: tileWidth, child: adherenceTile),
+                  SizedBox(width: tileWidth, child: medicationTile),
                 ],
               );
             },
@@ -1514,14 +1528,15 @@ class _AdminUserDetailsScreenState
     required String secondary,
   }) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.background,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
@@ -1532,7 +1547,7 @@ class _AdminUserDetailsScreenState
               letterSpacing: 0.5,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             primary,
             maxLines: 1,
@@ -1543,7 +1558,7 @@ class _AdminUserDetailsScreenState
               color: AppColors.textMain,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             secondary,
             maxLines: 1,
@@ -1580,11 +1595,12 @@ class _AdminUserDetailsScreenState
     ];
 
     return Container(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
+        boxShadow: AppColors.cardShadow,
       ),
       child: _buildTabPillRow(tabs),
     );
@@ -1592,8 +1608,8 @@ class _AdminUserDetailsScreenState
 
   Widget _buildTabPillRow(List<_TabDef> tabs) {
     return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      spacing: 8,
+      runSpacing: 8,
       children: tabs.map((t) {
         final isSelected = _selectedTabIndex == t.targetIndex &&
             (t.name != 'Patient Logs') &&
@@ -1611,12 +1627,12 @@ class _AdminUserDetailsScreenState
               _activeSubTab = t.name;
             });
           },
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(999),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
               color: isSelected ? AppColors.primary : AppColors.background,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(999),
               border: Border.all(
                 color: isSelected ? AppColors.primary : AppColors.border,
               ),
@@ -1637,14 +1653,14 @@ class _AdminUserDetailsScreenState
                   const SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1.5,
+                      horizontal: 7,
+                      vertical: 2,
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? Colors.white.withValues(alpha: 0.25)
                           : AppColors.peachSurface,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       t.badge!,
@@ -1719,12 +1735,12 @@ class _AdminUserDetailsScreenState
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
+                      horizontal: 10,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFE8F5E9),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -3188,18 +3204,27 @@ class _AdminUserDetailsScreenState
                       ),
                     ],
                   ),
-                  Chip(
-                    label: Text(
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: hasPending
+                          ? const Color(0xFFFEF3C7)
+                          : const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
                       hasPending ? 'APPROVAL REQUIRED' : 'ACTIVE & APPROVED',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: hasPending ? const Color(0xFFB45309) : const Color(0xFF16A34A),
+                        color: hasPending
+                            ? const Color(0xFFB45309)
+                            : const Color(0xFF16A34A),
                       ),
                     ),
-                    backgroundColor: hasPending
-                        ? const Color(0xFFFEF3C7)
-                        : const Color(0xFFDCFCE7),
                   ),
                 ],
               ),
@@ -3278,12 +3303,21 @@ class _AdminUserDetailsScreenState
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.help_outline_rounded, size: 18),
-                      label: const Text('Request Clarification'),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                        ),
+                        icon: const Icon(Icons.help_outline_rounded, size: 18),
+                        label: const Text('Request Clarification'),
                       onPressed: () {
                         _clarificationController.text =
                             'Please clarify your updated weight/schedule before we approve the clinical plan.';
@@ -3357,7 +3391,9 @@ class _AdminUserDetailsScreenState
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.success,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        minimumSize: const Size(0, 44),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                       ),
                       onPressed: () async {
                         final ok = await ref
@@ -3389,7 +3425,8 @@ class _AdminUserDetailsScreenState
                         setState(() {});
                       },
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               ] else ...[
                 // Display active intake details
@@ -3434,10 +3471,10 @@ class _AdminUserDetailsScreenState
 
   Widget _buildChangeChip(String label, String oldVal, String newVal) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: const Color(0xFFFEF3C7),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: const Color(0xFFFDE68A)),
       ),
       child: Text(
@@ -3453,11 +3490,11 @@ class _AdminUserDetailsScreenState
 
   Widget _buildActiveBadge(String label, String val, IconData icon) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

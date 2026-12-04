@@ -227,10 +227,10 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
             ),
             const SizedBox(width: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
               decoration: BoxDecoration(
                 color: AppColors.selectedSurfaceLight,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(999),
                 border: Border.all(color: borderColor),
               ),
               child: Text(
@@ -250,12 +250,12 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
           // Universal Quick Search & Command Bar
           InkWell(
             onTap: () => AdminCommandSearchModal.show(context),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(999),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.card,
-                borderRadius: BorderRadius.circular(10),
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(999),
                 border: Border.all(color: borderColor),
               ),
               child: Row(
@@ -283,9 +283,10 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
               backgroundColor: AppColors.peachSurface,
               foregroundColor: primaryColor,
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(999),
               ),
             ),
             icon: const Icon(Icons.upload_file_rounded, size: 16),
@@ -352,10 +353,11 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
               style: TextButton.styleFrom(
                 foregroundColor: primaryColor,
                 backgroundColor: AppColors.selectedSurfaceLight,
+                minimumSize: const Size(0, 40),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(999),
                 ),
               ),
               icon: const Icon(Icons.smartphone_rounded, size: 16),

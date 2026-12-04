@@ -149,13 +149,12 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppColors.primary,
                                       foregroundColor: Colors.white,
+                                      minimumSize: const Size(0, 44),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
+                                        horizontal: 18,
                                         vertical: 11,
                                       ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
+                                      shape: const StadiumBorder(),
                                     ),
                                     onPressed: () => context.push('/care/users'),
                                     icon: const Icon(Icons.people_alt_rounded, size: 18),
@@ -165,13 +164,12 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
                                     style: OutlinedButton.styleFrom(
                                       foregroundColor: AppColors.primary,
                                       side: const BorderSide(color: AppColors.border),
+                                      minimumSize: const Size(0, 44),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
+                                        horizontal: 18,
                                         vertical: 11,
                                       ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
+                                      shape: const StadiumBorder(),
                                     ),
                                     onPressed: () =>
                                         context.push('/care/plan-builder'),
