@@ -27,7 +27,6 @@ import 'package:nourish/features/meals/models/meal_log_model.dart';
 import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
 import 'package:nourish/features/questionnaires/controllers/questionnaire_controller.dart';
 import 'package:nourish/features/questionnaires/models/submission_model.dart';
-import '../widgets/admin_patient_quick_drawer.dart';
 import '../widgets/admin_log_patient_data_dialog.dart';
 import '../widgets/admin_patient_datewise_logs_dialog.dart';
 
@@ -68,11 +67,7 @@ class _AdminUserDetailsScreenState
   double _heightCm = 154.0;
   String _primaryGoal = 'Metabolic Reversal & Caloric Deficit';
   String _medicationStatus = 'No active Rx logged';
-  final String _insulinStatus = 'No (Non-Insulin Dependent)';
   String _preferredCallTime = '11:00 AM - 01:00 PM';
-  final String _programStage = 'Active Clinical Monitoring';
-  final String _packageDuration = 'Clinical Care Protocol';
-  final String _cgmStatus = 'Not linked';
   List<String> _medicalConditions = [];
 
   // Vitals State
@@ -130,12 +125,6 @@ class _AdminUserDetailsScreenState
     if (_heightCm <= 0) return 24.5;
     final hM = _heightCm / 100.0;
     return double.parse((_currentWeight / (hM * hM)).toStringAsFixed(1));
-  }
-
-  double get _startBmi {
-    if (_heightCm <= 0) return 26.0;
-    final hM = _heightCm / 100.0;
-    return double.parse((_startWeight / (hM * hM)).toStringAsFixed(1));
   }
 
   String get _bmiCategory {
@@ -676,12 +665,6 @@ class _AdminUserDetailsScreenState
     }
   }
 
-  void _previewPatientDashboard() {
-    if (_patient != null) {
-      AdminPatientQuickDrawer.show(context, patient: _patient!);
-    }
-  }
-
   Future<void> _saveAdminNote() async {
     final noteText = _adminNoteController.text.trim();
     if (noteText.isEmpty) return;
@@ -884,36 +867,35 @@ class _AdminUserDetailsScreenState
         0;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.card,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFE2E8F0), height: 1),
+          child: Container(color: AppColors.border, height: 1),
         ),
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             CircleAvatar(
-              radius: 14,
-              backgroundColor: const Color(0xFF0F172A),
+              radius: 15,
+              backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               child: Text(
                 livePatient.displayName.isNotEmpty
                     ? livePatient.displayName[0].toUpperCase()
                     : 'P',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
               ),
             ),
             const SizedBox(width: 10),
             Text(
-              '${livePatient.displayName}\'s EHR',
-              style: const TextStyle(
-                fontSize: 16,
+              livePatient.displayName,
+              style: AppTypography.title(
+                fontSize: 17,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF0F172A),
               ),
             ),
             const SizedBox(width: 10),
@@ -926,19 +908,23 @@ class _AdminUserDetailsScreenState
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border),
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       value: currentUid,
                       isDense: true,
-                      icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF475569), size: 18),
+                      icon: const Icon(
+                        Icons.arrow_drop_down,
+                        color: AppColors.textSecondary,
+                        size: 18,
+                      ),
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.textMain,
                       ),
                       items: patients.map((pt) {
                         return DropdownMenuItem<String>(
@@ -961,47 +947,47 @@ class _AdminUserDetailsScreenState
           ],
         ),
         actions: [
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0F172A),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            icon: const Icon(Icons.manage_history_rounded, size: 16),
-            label: const Text('Patient Logs', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
-            onPressed: () => AdminPatientDatewiseLogsDialog.show(context, patient: livePatient),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            icon: const Icon(Icons.upload_file_rounded, size: 16),
-            label: const Text('Upload & Auto-Plan', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
-            onPressed: _openUploadDocumentSheet,
-          ),
-          const SizedBox(width: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF334155),
-              side: const BorderSide(color: Color(0xFFCBD5E1)),
+              foregroundColor: AppColors.textMain,
+              side: const BorderSide(color: AppColors.border),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
-            icon: const Icon(Icons.phone_android_rounded, size: 16),
-            label: const Text('Patient Mobile App', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
-            onPressed: _previewPatientDashboard,
+            icon: const Icon(Icons.manage_history_rounded, size: 16),
+            label: const Text(
+              'Patient Logs',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+            ),
+            onPressed: () =>
+                AdminPatientDatewiseLogsDialog.show(context, patient: livePatient),
           ),
           const SizedBox(width: 8),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            icon: const Icon(Icons.upload_file_rounded, size: 16),
+            label: const Text(
+              'Upload & Auto-Plan',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+            ),
+            onPressed: _openUploadDocumentSheet,
+          ),
+          const SizedBox(width: 6),
           IconButton(
-            icon: const Icon(Icons.edit_calendar, color: Color(0xFF475569)),
-            tooltip: livePatient.hasActivePlan ? 'Diet Plan Builder' : 'Author Diet Plan',
+            icon: const Icon(Icons.edit_calendar_outlined, color: AppColors.primary),
+            tooltip: livePatient.hasActivePlan
+                ? 'Edit Diet Plan'
+                : 'Create Diet Plan',
             onPressed: () {
               context.push(
                 '/admin/plan-editor/${widget.userId}?name=${Uri.encodeComponent(livePatient.displayName)}',
@@ -1012,23 +998,19 @@ class _AdminUserDetailsScreenState
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1400),
+            constraints: const BoxConstraints(maxWidth: 1320),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. Top Patient Clinical Demographic & Anthropometric Matrix Banner
+                // 1. Clean Essential Patient Summary Card
                 _buildPatientClinicalBanner(livePatient, streakAsync, weightLogsAsync),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
 
-                // 2. 3-Row Clinical Tab Navigation Toolbar (Benchmark Match)
+                // 2. Single-Row Essential EHR Tabs
                 _buildClinicalTabBar(pendingSubmissionsCount),
-                const SizedBox(height: 10),
-
-                // 3. Action Sub-Bar (Benchmark Match: Suitable Time, Onboarding Profile, WhatsApp)
-                _buildActionSubBar(livePatient),
                 const SizedBox(height: 16),
 
                 // 4. Active Clinical Tab Body with Real-Time Stream Synchronization
@@ -1190,516 +1172,402 @@ class _AdminUserDetailsScreenState
     );
   }
 
-  Widget _buildActionSubBar(UserModel livePatient) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x04000000),
-            blurRadius: 6,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFFDCFCE7),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0xFF86EFAC)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.circle, size: 7, color: Color(0xFF16A34A)),
-                const SizedBox(width: 6),
-                Text(
-                  '${livePatient.displayName} • Active Clinical Protocol',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF15803D),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          ElevatedButton(
-            onPressed: _showScheduleDialog,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF38BDF8),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-            ),
-            child: const Text('Check Suitable Time', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton(
-            onPressed: () => setState(() {
-              _selectedTabIndex = 0;
-              _activeSubTab = 'Profile';
-            }),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-            ),
-            child: const Text('Onboarding Profile', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton.icon(
-            onPressed: () => AdminPatientDatewiseLogsDialog.show(context, patient: livePatient),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0F172A),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-            ),
-            icon: const Icon(Icons.manage_history_rounded, size: 14),
-            label: const Text('Patient Logs (Date & Meal Wise)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            onPressed: _openUploadDocumentSheet,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF334155),
-              side: const BorderSide(color: Color(0xFFCBD5E1)),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-            ),
-            icon: const Icon(Icons.upload_file_rounded, size: 14),
-            label: const Text('Upload Plan Document', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
-          ),
-          const Spacer(),
-          ElevatedButton.icon(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Opening WhatsApp link for ${livePatient.displayName} ($_phone)...'),
-                  backgroundColor: const Color(0xFF15803D),
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFACC15),
-              foregroundColor: const Color(0xFF713F12),
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-            ),
-            icon: const Icon(Icons.chat_bubble_rounded, size: 14, color: Color(0xFF713F12)),
-            label: const Text('View messages on WhatsApp', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildPatientClinicalBanner(
     UserModel p,
     AsyncValue<dynamic> streakAsync, [
     AsyncValue<List<WeightLog>>? weightLogsAsync,
   ]) {
-    final currentStreak = streakAsync.value?.currentStreak ?? 4;
+    final currentStreak = streakAsync.value?.currentStreak ?? 0;
     final liveWeightKg = weightLogsAsync?.value?.isNotEmpty == true
         ? weightLogsAsync!.value!.first.weightKg
         : _currentWeight;
 
+    final ageLabel = (p.age ?? 0) > 0 ? '${p.age} yrs' : null;
+    final genderLabel =
+        (_gender != 'Not specified' && _gender.isNotEmpty) ? _gender : null;
+    final demoSuffix = [ageLabel, genderLabel]
+        .whereType<String>()
+        .join(' • ');
+
     return Container(
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x06000000),
-            blurRadius: 10,
-            offset: Offset(0, 2),
-          ),
-        ],
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppColors.cardShadow,
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final isStacked = width < 900;
-
-          // Column 1: Patient Identity, Contact, & Status
-          final col1 = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${p.displayName} (${p.age ?? 37} YRS • ${_gender.toUpperCase()})',
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 5),
-              _buildClinicalRow('Mobile No:', _phone),
-              _buildClinicalRow('Last Energy Score:', '8.5 / 10'),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4.5),
-                child: Row(
-                  children: [
-                    const Text(
-                      'Preferred Call: ',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                    InkWell(
-                      onTap: _showScheduleDialog,
-                      child: Text(
-                        _preferredCallTime,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2563EB),
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    InkWell(
-                      onTap: () => setState(() {
-                        _selectedTabIndex = 8;
-                        _activeSubTab = 'Chat History';
-                      }),
-                      child: const Text(
-                        'Communication History',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2563EB),
-                        ),
-                      ),
-                    ),
-                    const Text('  |  ', style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 11)),
-                    InkWell(
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Opening WhatsApp link for ${p.displayName} ($_phone)...'),
-                            backgroundColor: const Color(0xFF15803D),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        'WhatsApp',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF16A34A),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: const Color(0xFF86EFAC)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.circle, size: 7, color: Color(0xFF16A34A)),
-                        const SizedBox(width: 4),
-                        Text(
-                          p.hasActivePlan ? 'Active Care Plan' : 'Plan Pending',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF15803D),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
-                    ),
-                    child: Text(
-                      'Streak: $currentStreak Days 🔥',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFFB45309),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              _buildClinicalRow(
-                'Start Date:',
-                p.createdAt != null
-                    ? DateFormat('dd MMM yyyy').format(p.createdAt!)
-                    : 'Active',
-              ),
-              _buildClinicalRow('Preferred Call:', _preferredCallTime),
-              _buildClinicalRow('Account Status:', p.status.toUpperCase()),
-              _buildClinicalRow('Diet Plan:', p.hasActivePlan ? 'Published v${p.currentPlanVersion ?? 1}' : 'Pending'),
-            ],
-          );
-
-          // Column 2: Program Information & Status
-          final col2 = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top Essential Identity & Status Row
+          Wrap(
+            spacing: 16,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Program Type: ',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                  DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: [
-                        'Thyroid Care & Caloric Deficit',
-                        'Metabolic Reversal & Caloric Deficit',
-                        'PCOS Management & Hormonal Balance',
-                        'Type 2 Diabetes Reversal',
-                        'Cardiovascular Wellness',
-                      ].contains(_primaryGoal)
-                          ? _primaryGoal
-                          : 'Metabolic Reversal & Caloric Deficit',
-                      isDense: true,
-                      icon: const Icon(Icons.arrow_drop_down, size: 16, color: AppColors.primaryLight),
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: AppColors.peachSurface,
+                    foregroundColor: AppColors.primary,
+                    child: Text(
+                      p.displayName.isNotEmpty
+                          ? p.displayName[0].toUpperCase()
+                          : 'P',
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
                       ),
-                      items: const [
-                        'Thyroid Care & Caloric Deficit',
-                        'Metabolic Reversal & Caloric Deficit',
-                        'PCOS Management & Hormonal Balance',
-                        'Type 2 Diabetes Reversal',
-                        'Cardiovascular Wellness',
-                      ].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                      onChanged: (val) async {
-                        if (val != null) {
-                          setState(() => _primaryGoal = val);
-                          await FirebaseConfig.firestore
-                              .collection('users')
-                              .doc(p.uid)
-                              .set({
-                            'clinicalIntake': {'primaryGoal': val},
-                            'updatedAt': FieldValue.serverTimestamp(),
-                          }, SetOptions(merge: true));
-                        }
-                      },
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            p.displayName,
+                            style: AppTypography.serifHeading(fontSize: 21),
+                          ),
+                          if (demoSuffix.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.peachSurface,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                demoSuffix,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${p.email}${_phone != 'Not provided' && _phone.isNotEmpty ? ' • $_phone' : ''}',
+                        style: AppTypography.caption(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.hasActivePlan
+                          ? const Color(0xFFDCFCE7)
+                          : const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      p.hasActivePlan
+                          ? 'Active Plan v${p.currentPlanVersion ?? 1}'
+                          : 'Plan Pending',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: p.hasActivePlan
+                            ? const Color(0xFF15803D)
+                            : const Color(0xFFB45309),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      'Dietitian: ${p.assignedAdminName ?? 'Unassigned'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMain,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: _showScheduleDialog,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.peachSurface.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.call_outlined,
+                            size: 14,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Call: $_preferredCallTime',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 5),
-              _buildClinicalRow('Program Stage:', _programStage),
-              _buildClinicalRow('Package Duration:', _packageDuration),
-              _buildClinicalRow('Timezone:', p.timezone),
-              _buildClinicalRow('CGM Sensor Device:', _cgmStatus),
-              _buildClinicalRow('Clinical Cadence:', 'Bi-Weekly Review'),
             ],
-          );
+          ),
 
-          // Column 3: Biometrics, Anthropometrics & Streak
-          final col3 = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildClinicalRow('Current Streak:', '$currentStreak consecutive day(s)'),
-              _buildClinicalRow('Current BMI:', '$_currentBmi ($_bmiCategory)'),
-              _buildClinicalRow('Start BMI:', '$_startBmi'),
-              _buildClinicalRow('Current Weight:', '${liveWeightKg.toStringAsFixed(1)} kg'),
-              _buildClinicalRow('Target Weight:', '${_targetWeight.toStringAsFixed(1)} kg'),
-              _buildClinicalRow('Height:', '${_heightCm.toStringAsFixed(0)} cm • Ideal: $_idealWeightRange'),
-            ],
-          );
+          const Divider(height: 24, color: AppColors.border),
 
-          // Column 4: Clinical Team & Medications
-          final col4 = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildClinicalRow('Medication Status:', _medicationStatus),
-              _buildClinicalRow('Insulin Status:', _insulinStatus),
-              _buildClinicalRow(
-                'Conditions:',
-                _medicalConditions.isNotEmpty
-                    ? _medicalConditions.join(', ')
-                    : 'None reported',
-              ),
-              _buildClinicalRow(
-                'Assigned Dietitian:',
-                p.assignedAdminName ?? 'Unassigned',
-              ),
-              _buildClinicalRow('Patient UID:', p.uid),
-            ],
-          );
-
-          if (isStacked) {
-            return Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          // 4 Scannable Essential Metric Cards
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final tileWidth = constraints.maxWidth >= 960
+                  ? (constraints.maxWidth - 36) / 4
+                  : (constraints.maxWidth >= 560
+                      ? (constraints.maxWidth - 12) / 2
+                      : constraints.maxWidth);
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
                 children: [
-                  col1,
-                  const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                  col2,
-                  const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                  col3,
-                  const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                  col4,
+                  SizedBox(
+                    width: tileWidth,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'CARE PROGRAM',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textSecondary,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              isExpanded: true,
+                              isDense: true,
+                              value: const [
+                                'Thyroid Care & Caloric Deficit',
+                                'Metabolic Reversal & Caloric Deficit',
+                                'PCOS Management & Hormonal Balance',
+                                'Type 2 Diabetes Reversal',
+                                'Cardiovascular Wellness',
+                              ].contains(_primaryGoal)
+                                  ? _primaryGoal
+                                  : 'Metabolic Reversal & Caloric Deficit',
+                              icon: const Icon(
+                                Icons.arrow_drop_down,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textMain,
+                              ),
+                              items: const [
+                                'Thyroid Care & Caloric Deficit',
+                                'Metabolic Reversal & Caloric Deficit',
+                                'PCOS Management & Hormonal Balance',
+                                'Type 2 Diabetes Reversal',
+                                'Cardiovascular Wellness',
+                              ]
+                                  .map(
+                                    (v) => DropdownMenuItem(
+                                      value: v,
+                                      child: Text(v, overflow: TextOverflow.ellipsis),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (val) async {
+                                if (val != null) {
+                                  setState(() => _primaryGoal = val);
+                                  await FirebaseConfig.firestore
+                                      .collection('users')
+                                      .doc(p.uid)
+                                      .set({
+                                    'clinicalIntake': {'primaryGoal': val},
+                                    'updatedAt': FieldValue.serverTimestamp(),
+                                  }, SetOptions(merge: true));
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _medicalConditions.isNotEmpty
+                                ? 'Conditions: ${_medicalConditions.join(', ')}'
+                                : 'No conditions reported',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.caption(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: tileWidth,
+                    child: _essentialMetricBox(
+                      label: 'WEIGHT & BMI',
+                      primary:
+                          '${liveWeightKg.toStringAsFixed(1)} kg  →  ${_targetWeight.toStringAsFixed(1)} kg',
+                      secondary:
+                          'BMI $_currentBmi ($_bmiCategory) • ${_heightCm.toStringAsFixed(0)} cm',
+                    ),
+                  ),
+                  SizedBox(
+                    width: tileWidth,
+                    child: _essentialMetricBox(
+                      label: 'ADHERENCE & STATUS',
+                      primary: '$currentStreak day streak',
+                      secondary:
+                          'Account: ${p.status.toUpperCase()} • Started ${p.createdAt != null ? DateFormat('dd MMM yyyy').format(p.createdAt!) : 'Active'}',
+                    ),
+                  ),
+                  SizedBox(
+                    width: tileWidth,
+                    child: _essentialMetricBox(
+                      label: 'MEDICATIONS',
+                      primary: _medicationStatus,
+                      secondary: 'Open Medication or Reports tab to update',
+                    ),
+                  ),
                 ],
-              ),
-            );
-          }
-
-          return IntrinsicHeight(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 3, child: col1),
-                  Container(width: 1, margin: const EdgeInsets.symmetric(horizontal: 14), color: const Color(0xFFE2E8F0)),
-                  Expanded(flex: 3, child: col2),
-                  Container(width: 1, margin: const EdgeInsets.symmetric(horizontal: 14), color: const Color(0xFFE2E8F0)),
-                  Expanded(flex: 3, child: col3),
-                  Container(width: 1, margin: const EdgeInsets.symmetric(horizontal: 14), color: const Color(0xFFE2E8F0)),
-                  Expanded(flex: 3, child: col4),
-                ],
-              ),
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildClinicalRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4.5),
-      child: Text.rich(
-        TextSpan(
-          text: '$label ',
-          style: const TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF64748B),
-          ),
-          children: [
-            TextSpan(
-              text: value,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0F172A),
-              ),
+  Widget _essentialMetricBox({
+    required String label,
+    required String primary,
+    required String secondary,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textSecondary,
+              letterSpacing: 0.5,
             ),
-          ],
-        ),
-        softWrap: true,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            primary,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textMain,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            secondary,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.caption(fontSize: 12),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildClinicalTabBar(int pendingIntakeCount) {
-    final row1 = [
-      _TabDef('Profile', 0, badge: pendingIntakeCount > 0 ? '$pendingIntakeCount' : null),
-      const _TabDef('Patient Logs', 0, badge: 'Date & Meal Wise'),
-      const _TabDef('Insights', 0),
+    final tabs = [
+      _TabDef(
+        'Overview',
+        0,
+        badge: pendingIntakeCount > 0 ? '$pendingIntakeCount' : null,
+      ),
+      const _TabDef('Patient Logs', 0, badge: 'Date & Meal'),
       const _TabDef('Diet Chart', 1),
-      const _TabDef('Fitness Chart', 4),
-      const _TabDef('Fitness Events', 4),
-      const _TabDef('Appointments', 9),
-      const _TabDef('HbA1c', 5),
       const _TabDef('Weight / BMI', 2),
-      const _TabDef('BGL & Vitals', 5),
-      const _TabDef('Steps', 4),
-      const _TabDef('Calorie Eaten', 1),
-      const _TabDef('Calorie Burnt', 4),
       const _TabDef('Water', 3),
-    ];
-
-    final row2 = [
+      const _TabDef('Steps', 4),
+      const _TabDef('BGL & Vitals', 5),
       const _TabDef('Medication', 6),
-      const _TabDef('HbA1c Log', 5),
-      const _TabDef('Medical Reports', 7, badge: '2 Verified'),
-      const _TabDef('Schedule', 1),
-      const _TabDef('Tiny Habit', 0),
-      const _TabDef('Chat History', 8),
-      const _TabDef('Journey', 9),
-      const _TabDef('Program Freeze', 9),
-      const _TabDef('Payment History', 9),
-      const _TabDef('Goals', 0),
-      const _TabDef('Onboarding Messages', 0),
-    ];
-
-    final row3 = [
-      const _TabDef('Fitness Video Tracking', 4),
-      const _TabDef('Offer & Plan', 1),
-      const _TabDef('Health Test Payment', 9),
-      const _TabDef('Tracking', 5),
-      const _TabDef('Communications', 8),
-      const _TabDef('My Posts', 8),
-      const _TabDef('Generate Payment Link', 9),
+      const _TabDef('Medical Reports', 7),
       const _TabDef('Clinical Notes', 8),
+      const _TabDef('Appointments', 9),
     ];
 
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildTabPillRow(row1),
-          const SizedBox(height: 6),
-          _buildTabPillRow(row2),
-          const SizedBox(height: 6),
-          _buildTabPillRow(row3),
-        ],
-      ),
+      child: _buildTabPillRow(tabs),
     );
   }
 
@@ -1709,7 +1577,10 @@ class _AdminUserDetailsScreenState
       child: Row(
         children: tabs.map((t) {
           final isSelected = _selectedTabIndex == t.targetIndex &&
-              (_activeSubTab == t.name || (_selectedTabIndex == t.targetIndex && _activeSubTab.isEmpty));
+              (t.name != 'Patient Logs') &&
+              (_activeSubTab == t.name ||
+                  (_selectedTabIndex == t.targetIndex &&
+                      (_activeSubTab.isEmpty || _activeSubTab == 'Profile')));
           return Padding(
             padding: const EdgeInsets.only(right: 6),
             child: InkWell(
@@ -1723,24 +1594,15 @@ class _AdminUserDetailsScreenState
                   _activeSubTab = t.name;
                 });
               },
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(8),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF0F172A) : Colors.white,
-                  borderRadius: BorderRadius.circular(6),
+                  color: isSelected ? AppColors.primary : AppColors.background,
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+                    color: isSelected ? AppColors.primary : AppColors.border,
                   ),
-                  boxShadow: isSelected
-                      ? const [
-                          BoxShadow(
-                            color: Color(0x1F000000),
-                            blurRadius: 4,
-                            offset: Offset(0, 1),
-                          ),
-                        ]
-                      : null,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1748,33 +1610,32 @@ class _AdminUserDetailsScreenState
                     Text(
                       t.name,
                       style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected ? Colors.white : const Color(0xFF334155),
+                        fontSize: 12.5,
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.w600,
+                        color: isSelected ? Colors.white : AppColors.textMain,
                       ),
                     ),
                     if (t.badge != null) ...[
-                      const SizedBox(width: 5),
+                      const SizedBox(width: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
                         decoration: BoxDecoration(
                           color: isSelected
                               ? Colors.white.withValues(alpha: 0.25)
-                              : (t.badge!.contains('Verified')
-                                  ? const Color(0xFFDCFCE7)
-                                  : const Color(0xFFFEF3C7)),
+                              : AppColors.peachSurface,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           t.badge!,
                           style: TextStyle(
-                            fontSize: 9.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.bold,
-                            color: isSelected
-                                ? Colors.white
-                                : (t.badge!.contains('Verified')
-                                    ? const Color(0xFF15803D)
-                                    : const Color(0xFFB45309)),
+                            color:
+                                isSelected ? Colors.white : AppColors.primary,
                           ),
                         ),
                       ),
