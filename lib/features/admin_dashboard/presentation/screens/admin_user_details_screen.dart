@@ -1036,7 +1036,8 @@ class _AdminUserDetailsScreenState
                     _buildMedicationSection(livePatient),                           // 6: Medication
                     _buildDiagnosticsSection(livePatient),                          // 7: Medical Reports
                     _buildClinicalNotesSection(livePatient),                        // 8: Clinical Notes
-                    _buildAuditJourneySection(livePatient, streakAsync),            // 9: Audit & Journey
+                    _buildAuditJourneySection(livePatient, streakAsync),            // 9: Appointments & Journey
+                    _buildFollowUpSksSection(livePatient),                          // 10: Follow-Up & SKS
                   ],
                 ),
                 const SizedBox(height: 32),
@@ -1563,14 +1564,19 @@ class _AdminUserDetailsScreenState
       ),
       const _TabDef('Patient Logs', 0, badge: 'Date & Meal'),
       const _TabDef('Diet Chart', 1),
+      _TabDef(
+        'Follow-Up & SKS',
+        10,
+        badge: _hasFollowUpOrSksAssigned() ? 'Assigned' : 'Set Plan',
+      ),
       const _TabDef('Weight / BMI', 2),
       const _TabDef('Water', 3),
       const _TabDef('Steps', 4),
       const _TabDef('BGL & Vitals', 5),
       const _TabDef('Medication', 6),
       const _TabDef('Medical Reports', 7),
-      const _TabDef('Clinical Notes', 8),
       const _TabDef('Appointments', 9),
+      const _TabDef('Clinical Notes', 8),
     ];
 
     return Container(
@@ -2496,7 +2502,17 @@ class _AdminUserDetailsScreenState
     );
   }
 
-  Widget _buildClinicalNotesSection(UserModel p) {
+  bool _hasFollowUpOrSksAssigned() {
+    final p = _patient;
+    if (p == null) return false;
+    final hasSks = p.sksPrescription != null &&
+        p.sksPrescription!.values.any((v) => v.toString().trim().isNotEmpty);
+    final hasFu = p.followUpPlan != null &&
+        p.followUpPlan!.values.any((v) => v.toString().trim().isNotEmpty);
+    return hasSks || hasFu;
+  }
+
+  Widget _buildFollowUpSksSection(UserModel p) {
     final sksMap = p.sksPrescription ?? const <String, dynamic>{};
     final fuMap = p.followUpPlan ?? const <String, dynamic>{};
     final startCtrl = TextEditingController(
@@ -2690,7 +2706,14 @@ class _AdminUserDetailsScreenState
             ],
           ),
         ),
-        const SizedBox(height: 18),
+      ],
+    );
+  }
+
+  Widget _buildClinicalNotesSection(UserModel p) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         NourishCard(
           padding: const EdgeInsets.all(20),
           child: Column(
