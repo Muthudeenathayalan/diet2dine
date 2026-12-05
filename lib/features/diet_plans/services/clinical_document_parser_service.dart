@@ -663,7 +663,7 @@ class ClinicalDocumentParserService {
   static ParsedClinicalPlan getDrKayalClinicalSample() {
     return parseClinicalText(
       text: '''
-Name : Dr Kayal vilizhi                                              Age: 37 Years
+Name : Rumetha                                                      Age: 37 Years
 Weight: 65 kgs                                                             Height: 154 cm
 BMI: 27.4                                                                     Gender: Female
 Diet Preference: Non - Vegetarian
@@ -671,7 +671,7 @@ Food Allergies : Nil
 Dislike Food: Plain milk, cheese, Paneer, Butter, Ghee 
 Date: 1/2/2026 - 7/2/2026
 
-Note: This diet plan is fully curated and personalized exclusively for Dr Kayal vilizhi based on the client's calorie expenditure & health concerns.
+Note: This diet plan is fully curated and personalized exclusively for Rumetha based on the client's calorie expenditure & health concerns.
 
 Early Morning (6 -7 am)
 Combo 1: Water - 250 ml Combo 2: Warm Jeera Water - 250 ml (Soak 1 tsp Jeera in 250ml water for overnight morning boil it and drink them warm)
@@ -706,7 +706,7 @@ Make sure to include one vegetable in every meal.
 Include protein daily from dals, pulses, eggs, fish, chicken, low fat paneer.
 Drink 3.5 Litres of water daily.
 ''',
-      fileName: 'Diet plan - 1 (Dr Kayal vilizhi).docx',
+      fileName: 'Diet plan - 1 (Rumetha).docx',
     );
   }
 }

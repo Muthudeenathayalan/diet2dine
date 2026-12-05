@@ -1,17 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/meal_plan_editor.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../meals/controllers/meal_controller.dart';
 import '../../../meals/models/meal_log_model.dart';
 import '../../controllers/diet_plan_controller.dart';
+import '../../data/clinical_recipes_data.dart';
 import '../../models/diet_plan_model.dart';
+import '../../models/meal_combo_models.dart';
+import '../../models/meal_combo_template_model.dart';
 import '../../models/meal_model.dart';
+import '../../repositories/meal_combo_template_repository.dart';
+import '../../repositories/recipe_repository.dart';
+import '../widgets/combo_library_table_editor.dart';
+import '../widgets/custom_meal_combo_builder.dart';
+import '../widgets/patient_combo_assignment_builder.dart';
 import 'admin_diet_plan_editor_screen.dart';
-import '../widgets/admin_document_upload_sheet.dart';
+import 'admin_food_library_screen.dart';
+
+enum _PlanBuilderMode { assignPlan, comboLibrary, customSlots }
 
 class AdminMealPlanBuilderScreen extends ConsumerStatefulWidget {
   final String? initialUserId;
@@ -32,9 +42,13 @@ class _AdminMealPlanBuilderScreenState
     extends ConsumerState<AdminMealPlanBuilderScreen> {
   String _selectedUserId = '';
   late DateTime _selectedStartDate;
-  int _durationDays = 7;
+  int _durationDays = 14;
   bool _isSaving = false;
   int _editorSeed = 0;
+  _PlanBuilderMode _workspaceMode = _PlanBuilderMode.assignPlan;
+  bool _showCustomComboBuilder = true;
+  MealModel? _editingCombo;
+  String? _editingComboDocId;
 
   final _titleController = TextEditingController(
     text: 'Personalized Clinical Nutrition Plan',
@@ -44,6 +58,8 @@ class _AdminMealPlanBuilderScreenState
   );
 
   List<PlanSlotDraft>? _loadedTemplateSlots;
+  String? _slotsOwnerUserId;
+  String? _seededFromPlanId;
   String? _editingDraftId;
 
   @override
@@ -51,6 +67,35 @@ class _AdminMealPlanBuilderScreenState
     super.initState();
     _selectedUserId = widget.initialUserId ?? '';
     _selectedStartDate = DateTime.now();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        final uid = ref.read(authStateProvider).value?.uid;
+        ref
+            .read(mealComboTemplateRepositoryProvider)
+            .ensureStarterTemplatesSeeded(adminId: uid)
+            .catchError((e) {
+          debugPrint('[PlanBuilder] Starter combo seeding skipped: $e');
+        });
+      } catch (e) {
+        debugPrint('[PlanBuilder] Starter combo seeding skipped cleanly: $e');
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminMealPlanBuilderScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialUserId != null &&
+        widget.initialUserId!.isNotEmpty &&
+        widget.initialUserId != oldWidget.initialUserId) {
+      setState(() {
+        _selectedUserId = widget.initialUserId!;
+        _loadedTemplateSlots = null;
+        _editingDraftId = null;
+        _editorSeed++;
+      });
+    }
   }
 
   @override
@@ -61,19 +106,32 @@ class _AdminMealPlanBuilderScreenState
   }
 
   List<PlanSlotDraft> _buildSlots({
+    required String ownerUserId,
     required Set<String> completedSlotIds,
     DietPlanModel? seedPlan,
   }) {
+    if (_slotsOwnerUserId != ownerUserId) {
+      _slotsOwnerUserId = ownerUserId;
+      _loadedTemplateSlots = null;
+      _seededFromPlanId = null;
+    }
+
     if (_loadedTemplateSlots != null) {
-      return _loadedTemplateSlots!.map((s) {
-        s.isCompletedAndProtected =
-            completedSlotIds.contains(s.slotId.toLowerCase());
-        return s;
-      }).toList();
+      // Only upgrade default slots if an active published plan arrived asynchronously after initial build
+      if (_seededFromPlanId == null && seedPlan != null && seedPlan.meals.isNotEmpty) {
+        _seededFromPlanId = seedPlan.planId;
+      } else {
+        return _loadedTemplateSlots!.map((s) {
+          s.isCompletedAndProtected =
+              completedSlotIds.contains(s.slotId.toLowerCase());
+          return s;
+        }).toList();
+      }
     }
 
     if (seedPlan != null && seedPlan.meals.isNotEmpty) {
-      return seedPlan.meals.map((m) {
+      _seededFromPlanId = seedPlan.planId;
+      _loadedTemplateSlots = seedPlan.meals.map((m) {
         final slotKey = m.mealId.isNotEmpty ? m.mealId : m.mealType;
         return PlanSlotDraft(
           slotId: slotKey,
@@ -94,9 +152,10 @@ class _AdminMealPlanBuilderScreenState
               completedSlotIds.contains(m.mealType.toLowerCase()),
         );
       }).toList();
+      return _loadedTemplateSlots!;
     }
 
-    return [
+    _loadedTemplateSlots = [
       PlanSlotDraft(
         slotId: 'breakfast',
         label: 'Breakfast',
@@ -161,6 +220,7 @@ class _AdminMealPlanBuilderScreenState
         isCompletedAndProtected: completedSlotIds.contains('dinner'),
       ),
     ];
+    return _loadedTemplateSlots!;
   }
 
   String _prettyLabel(String mealType, String fallback) {
@@ -271,7 +331,7 @@ class _AdminMealPlanBuilderScreenState
                       formattedTime,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
+                        color: AdminColors.primary,
                       ),
                     ),
                     trailing: OutlinedButton.icon(
@@ -305,7 +365,7 @@ class _AdminMealPlanBuilderScreenState
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: AdminColors.primary,
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () {
@@ -363,7 +423,12 @@ class _AdminMealPlanBuilderScreenState
     setState(() => _isSaving = true);
 
     try {
-      final adminUid = ref.read(authStateProvider).value?.uid ?? '';
+      final adminUid = ref.read(authStateProvider).value?.uid ??
+          ref.read(currentUserModelProvider).value?.uid ??
+          '';
+      if (adminUid.isEmpty) {
+        throw Exception('Clinician sign-in session not found.');
+      }
       final startStr = DateFormat('yyyy-MM-dd').format(_selectedStartDate);
       final endDate = _selectedStartDate.add(Duration(days: _durationDays - 1));
       final endStr = DateFormat('yyyy-MM-dd').format(endDate);
@@ -398,6 +463,7 @@ class _AdminMealPlanBuilderScreenState
         notes: _notesController.text.trim(),
         effectiveStartDate: startStr,
         effectiveEndDate: endStr,
+        durationDays: _durationDays,
         meals: meals,
         status: isPublish ? 'published' : 'draft',
         version: 1,
@@ -409,9 +475,12 @@ class _AdminMealPlanBuilderScreenState
             .read(dietPlanControllerProvider.notifier)
             .publish(plan: plan, adminId: adminUid);
         if (publishedId == null) {
-          throw Exception('Failed to publish diet plan.');
+          final controllerErr = ref.read(dietPlanControllerProvider).error;
+          throw Exception(controllerErr ?? 'Failed to publish diet plan.');
         }
         _editingDraftId = null;
+        _loadedTemplateSlots = slots;
+        _seededFromPlanId = publishedId;
       } else {
         final saved = await ref
             .read(dietPlanControllerProvider.notifier)
@@ -429,7 +498,7 @@ class _AdminMealPlanBuilderScreenState
                   ? 'New immutable plan version published for $targetUserName ($startStr to $endStr)!'
                   : 'Draft saved for $targetUserName without altering active mobile plan.',
             ),
-            backgroundColor: AppColors.primary,
+            backgroundColor: AdminColors.primary,
           ),
         );
       }
@@ -438,7 +507,7 @@ class _AdminMealPlanBuilderScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error saving plan: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: AdminColors.error,
           ),
         );
       }
@@ -446,6 +515,125 @@ class _AdminMealPlanBuilderScreenState
       if (mounted) {
         setState(() => _isSaving = false);
       }
+    }
+  }
+
+  Future<void> _handleComboAssignmentSaveOrPublish({
+    required String targetUserId,
+    required String targetUserName,
+    required String title,
+    required String notes,
+    required MealComboTemplateModel breakfast,
+    required MealComboTemplateModel lunch,
+    required MealComboTemplateModel dinner,
+    required bool isPublish,
+    String? existingDraftId,
+    DietPlanModel? activePublished,
+  }) async {
+    setState(() => _isSaving = true);
+    try {
+      final adminUid = ref.read(authStateProvider).value?.uid ??
+          ref.read(currentUserModelProvider).value?.uid ??
+          '';
+      if (adminUid.isEmpty) {
+        throw Exception('Clinician sign-in session not found.');
+      }
+      final nextVersion = (activePublished?.version ?? 0) + 1;
+      final status = isPublish ? 'published' : 'draft';
+      final startStr = DateFormat('yyyy-MM-dd').format(_selectedStartDate);
+      final endDate = _selectedStartDate.add(Duration(days: _durationDays - 1));
+      final endStr = DateFormat('yyyy-MM-dd').format(endDate);
+
+      // Immutable meal snapshots captured at assignment time so later edits to
+      // reusable templates do not alter already-assigned plans.
+      final meals = [
+        breakfast.toMealModelSnapshot(
+          mealId: 'breakfast',
+          time: '08:30 AM',
+          order: 0,
+          status: status,
+          version: nextVersion,
+        ),
+        lunch.toMealModelSnapshot(
+          mealId: 'lunch',
+          time: '01:00 PM',
+          order: 1,
+          status: status,
+          version: nextVersion,
+        ),
+        dinner.toMealModelSnapshot(
+          mealId: 'dinner',
+          time: '08:00 PM',
+          order: 2,
+          status: status,
+          version: nextVersion,
+        ),
+      ];
+
+      final selectedComboIds = <String, String>{
+        'breakfast': breakfast.templateId,
+        'lunch': lunch.templateId,
+        'dinner': dinner.templateId,
+      };
+
+      final plan = DietPlanModel(
+        planId: existingDraftId ??
+            'draft_${targetUserId}_${DateTime.now().millisecondsSinceEpoch}',
+        userId: targetUserId,
+        title: title.isNotEmpty
+            ? title
+            : '$_durationDays-Day Personalized Nutrition Plan',
+        notes: notes,
+        effectiveStartDate: startStr,
+        effectiveEndDate: endStr,
+        durationDays: _durationDays,
+        selectedComboIds: selectedComboIds,
+        meals: meals,
+        status: status,
+        version: nextVersion,
+        publishedBy: adminUid,
+      );
+
+      if (isPublish) {
+        final publishedId = await ref
+            .read(dietPlanControllerProvider.notifier)
+            .publish(plan: plan, adminId: adminUid);
+        if (publishedId == null) {
+          final err = ref.read(dietPlanControllerProvider).error;
+          throw Exception(err ?? 'Failed to publish assigned combo plan.');
+        }
+      } else {
+        final saved = await ref
+            .read(dietPlanControllerProvider.notifier)
+            .saveDraft(plan);
+        if (!saved) {
+          throw Exception('Failed to save combo assignment draft.');
+        }
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isPublish
+                  ? 'Published $_durationDays-day plan ($startStr to $endStr) for $targetUserName and synced to mobile app!'
+                  : 'Saved $_durationDays-day combo draft for $targetUserName.',
+            ),
+            backgroundColor: AdminColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error saving combo assignment: $e'),
+            backgroundColor: AdminColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -488,32 +676,194 @@ class _AdminMealPlanBuilderScreenState
               ? 'Cloned v${plan.version} into future schedule starting tomorrow (${DateFormat('yyyy-MM-dd').format(_selectedStartDate)}).'
               : 'Loaded ${plan.isDraft ? "Draft" : "v${plan.version}"} into builder.',
         ),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AdminColors.primary,
       ),
     );
   }
 
+  Future<void> _handleComboDraft(
+    String targetUserId,
+    String targetUserName,
+    MealModel combo,
+    String scheduledDate,
+  ) async {
+    setState(() => _isSaving = true);
+    try {
+      final adminUid = ref.read(authStateProvider).value?.uid ?? 'admin';
+      final savedComboId = await ref
+          .read(dietPlanRepositoryProvider)
+          .saveMealComboRecord(
+            userId: targetUserId,
+            combo: combo.copyWith(status: 'draft'),
+            status: 'draft',
+            adminId: adminUid,
+            comboId: _editingComboDocId,
+            scheduledDate: scheduledDate,
+          );
+      setState(() {
+        _editingCombo = combo.copyWith(status: 'draft');
+        _editingComboDocId = savedComboId;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Saved custom ${MealCategories.label(combo.mealType)} combo draft for $targetUserName.',
+            ),
+            backgroundColor: AdminColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error saving combo draft: $e'),
+            backgroundColor: AdminColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _handleComboPublish(
+    String targetUserId,
+    String targetUserName,
+    MealModel combo,
+    String scheduledDate,
+    DietPlanModel? activePublished,
+  ) async {
+    if (!combo.hasVerifiedNutrition) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Please verify nutrition & unit conversions for all items before publishing.',
+            ),
+            backgroundColor: AdminColors.error,
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final adminUid = ref.read(authStateProvider).value?.uid ?? 'admin';
+      final nextVersion = (activePublished?.version ?? 0) + 1;
+      final existingMeals = List<MealModel>.from(activePublished?.meals ?? const []);
+      final normalizedCat = MealCategories.normalize(combo.mealType);
+
+      final updatedMeal = combo.copyWith(
+        mealId: normalizedCat,
+        mealType: normalizedCat,
+        status: nextVersion > 1 ? 'updated' : 'published',
+        version: nextVersion,
+        order: existingMeals.length,
+      );
+
+      final idx = existingMeals.indexWhere(
+        (m) =>
+            MealCategories.normalize(m.mealType) == normalizedCat ||
+            m.mealId.toLowerCase() == normalizedCat,
+      );
+      if (idx >= 0) {
+        existingMeals[idx] = updatedMeal.copyWith(order: idx);
+      } else {
+        existingMeals.add(updatedMeal);
+      }
+
+      final startStr = scheduledDate.isNotEmpty
+          ? scheduledDate
+          : DateFormat('yyyy-MM-dd').format(_selectedStartDate);
+      final endDate = (DateTime.tryParse(startStr) ?? DateTime.now())
+          .add(Duration(days: _durationDays - 1));
+      final endStr = DateFormat('yyyy-MM-dd').format(endDate);
+
+      final plan = DietPlanModel(
+        planId: 'plan_${targetUserId}_v$nextVersion',
+        userId: targetUserId,
+        title: _titleController.text.trim().isNotEmpty
+            ? _titleController.text.trim()
+            : 'Personalized $_durationDays-Day Nutrition Plan',
+        notes: _notesController.text.trim(),
+        effectiveStartDate: startStr,
+        effectiveEndDate: endStr,
+        meals: existingMeals,
+        status: 'published',
+        version: nextVersion,
+        publishedBy: adminUid,
+      );
+
+      final publishedId = await ref
+          .read(dietPlanControllerProvider.notifier)
+          .publish(plan: plan, adminId: adminUid);
+      if (publishedId == null) {
+        final err = ref.read(dietPlanControllerProvider).error;
+        throw Exception(err ?? 'Failed to publish meal combo.');
+      }
+
+      await ref.read(dietPlanRepositoryProvider).saveMealComboRecord(
+            userId: targetUserId,
+            combo: updatedMeal,
+            status: 'published',
+            adminId: adminUid,
+            comboId: _editingComboDocId,
+            scheduledDate: startStr,
+          );
+
+      setState(() {
+        _editingCombo = updatedMeal;
+        _editingComboDocId = null;
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Published "${updatedMeal.name}" (${updatedMeal.effectiveCalories} kcal) to $targetUserName (v$nextVersion) & synced to mobile app!',
+            ),
+            backgroundColor: AdminColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error publishing combo: $e'),
+            backgroundColor: AdminColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final surfaceColor = AppColors.surfaceLight;
-    final borderColor = AppColors.borderLight;
-    final textColor = AppColors.textLight;
+    final surfaceColor = AdminColors.surfaceLight;
+    final borderColor = AdminColors.borderLight;
+    final textColor = AdminColors.textLight;
 
     final allPatientsAsync = ref.watch(allPatientsProvider);
     final patientModels = allPatientsAsync.value ?? [];
 
     if (allPatientsAsync.isLoading && patientModels.isEmpty) {
       return const Scaffold(
-        backgroundColor: AppColors.backgroundLight,
+        backgroundColor: AdminColors.backgroundLight,
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: AdminColors.primary),
         ),
       );
     }
 
     if (patientModels.isEmpty) {
       return Scaffold(
-        backgroundColor: AppColors.backgroundLight,
+        backgroundColor: AdminColors.backgroundLight,
         appBar: AppBar(
           title: Text(
             'Meal Plan Builder',
@@ -526,7 +876,7 @@ class _AdminMealPlanBuilderScreenState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.people_outline_rounded, size: 48, color: AppColors.textSecondary),
+                Icon(Icons.people_outline_rounded, size: 48, color: AdminColors.textSecondary),
                 SizedBox(height: 12),
                 Text(
                   'No patients assigned to your care yet.',
@@ -536,7 +886,7 @@ class _AdminMealPlanBuilderScreenState
                 Text(
                   'Once a patient is assigned by the Super Admin, you can compose, save drafts, and publish plans here.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: AdminColors.textSecondary),
                 ),
               ],
             ),
@@ -568,6 +918,13 @@ class _AdminMealPlanBuilderScreenState
     final allUserPlans = userPlansAsync.value ?? [];
     final publishedPlans = allUserPlans.where((p) => p.isPublished).toList();
     final activePublished = publishedPlans.isNotEmpty ? publishedPlans.first : null;
+    final draftPlans = allUserPlans.where((p) => p.isDraft).toList();
+    final latestDraft = draftPlans.isNotEmpty ? draftPlans.first : null;
+    final comboTemplates =
+        ref.watch(mealComboTemplatesProvider).value ??
+        MealComboTemplateRepository.starterTemplates;
+    final foodsList =
+        ref.watch(clinicalRecipesProvider).value ?? ClinicalRecipesData.recipes;
 
     final todayLogsStream = isToday
         ? ref.watch(_patientDateMealsProvider('${effectiveSelectedId}_$todayStr'))
@@ -579,56 +936,204 @@ class _AdminMealPlanBuilderScreenState
     };
 
     final slots = _buildSlots(
+      ownerUserId: effectiveSelectedId,
       completedSlotIds: completedSlotIds,
-      seedPlan: _loadedTemplateSlots == null ? activePublished : null,
+      seedPlan: _loadedTemplateSlots == null || _seededFromPlanId == null
+          ? activePublished
+          : null,
     );
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
-      appBar: AppBar(
-        title: Text(
-          'Meal Plan Builder',
-          style: AppTypography.serifHeading(fontSize: 22, color: textColor),
-        ),
-        actions: [
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.peachSurface,
-              foregroundColor: AppColors.primary,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            ),
-            icon: const Icon(Icons.upload_file_rounded, size: 16),
-            label: const Text('Auto-Plan from File'),
-            onPressed: () {
-              AdminDocumentUploadSheet.show(
-                context,
-                onPlanParsedAndApproved: (parsed) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => AdminDietPlanEditorScreen(
-                        targetUserId: effectiveSelectedId,
-                        targetUserName: effectiveSelectedName,
-                        initialParsedPlan: parsed,
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-          const SizedBox(width: 12),
-        ],
-      ),
+      backgroundColor: AdminColors.backgroundLight,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 920),
+          padding: const EdgeInsets.all(16),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: double.infinity,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Workspace Mode Switcher
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: surfaceColor,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: borderColor, width: 1.2),
+                    ),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Meal Combo Library & Patient Plan Builder',
+                              style: AppTypography.serifHeading(
+                                fontSize: 20,
+                                color: textColor,
+                              ),
+                            ),
+                            Text(
+                              'Build reusable Breakfast, Lunch & Dinner combos once, then assign 14-day patient plans.',
+                              style: AppTypography.caption(
+                                fontSize: 12,
+                                color: AdminColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        SegmentedButton<_PlanBuilderMode>(
+                          segments: const [
+                            ButtonSegment<_PlanBuilderMode>(
+                              value: _PlanBuilderMode.assignPlan,
+                              icon: Icon(Icons.assignment_turned_in_outlined,
+                                  size: 17),
+                              label: Text('Assign 14-Day Plan'),
+                            ),
+                            ButtonSegment<_PlanBuilderMode>(
+                              value: _PlanBuilderMode.comboLibrary,
+                              icon: Icon(Icons.restaurant_menu_rounded,
+                                  size: 17),
+                              label: Text('Meal Combo Library'),
+                            ),
+                            ButtonSegment<_PlanBuilderMode>(
+                              value: _PlanBuilderMode.customSlots,
+                              icon: Icon(Icons.tune_rounded, size: 17),
+                              label: Text('Custom Slots'),
+                            ),
+                          ],
+                          selected: {_workspaceMode},
+                          onSelectionChanged: (sel) {
+                            setState(() => _workspaceMode = sel.first);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  if (_workspaceMode == _PlanBuilderMode.assignPlan) ...[
+                    PatientComboAssignmentBuilder(
+                      patients: patients,
+                      selectedUserId: effectiveSelectedId,
+                      onPatientChanged: (val) {
+                        setState(() {
+                          _selectedUserId = val;
+                          _loadedTemplateSlots = null;
+                          _editingDraftId = null;
+                          _editorSeed++;
+                        });
+                      },
+                      templates: comboTemplates,
+                      activePublishedPlan: activePublished,
+                      latestDraftPlan: latestDraft,
+                      startDate: _selectedStartDate,
+                      durationDays: _durationDays,
+                      onStartDateChanged: (picked) {
+                        setState(() {
+                          _selectedStartDate = picked;
+                          _editorSeed++;
+                        });
+                      },
+                      onDurationChanged: (days) {
+                        setState(() => _durationDays = days);
+                      },
+                      isSaving: _isSaving,
+                      onOpenComboLibrary: () {
+                        setState(() {
+                          _workspaceMode = _PlanBuilderMode.comboLibrary;
+                        });
+                      },
+                      onSaveOrPublish: ({
+                        required String title,
+                        required String notes,
+                        required MealComboTemplateModel breakfast,
+                        required MealComboTemplateModel lunch,
+                        required MealComboTemplateModel dinner,
+                        required bool isPublish,
+                        String? existingDraftId,
+                      }) =>
+                          _handleComboAssignmentSaveOrPublish(
+                        targetUserId: effectiveSelectedId,
+                        targetUserName: effectiveSelectedName,
+                        title: title,
+                        notes: notes,
+                        breakfast: breakfast,
+                        lunch: lunch,
+                        dinner: dinner,
+                        isPublish: isPublish,
+                        existingDraftId: existingDraftId,
+                        activePublished: activePublished,
+                      ),
+                    ),
+                  ] else if (_workspaceMode == _PlanBuilderMode.comboLibrary) ...[
+                    ComboLibraryTableEditor(
+                      templates: comboTemplates,
+                      foods: foodsList,
+                      onSaveTemplate: (tpl) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final uid = ref.read(authStateProvider).value?.uid;
+                        await ref
+                            .read(mealComboTemplateRepositoryProvider)
+                            .saveTemplate(tpl, updatedBy: uid);
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Saved reusable combo "${tpl.name}".'),
+                              backgroundColor: AdminColors.primary,
+                            ),
+                          );
+                        }
+                      },
+                      onDuplicateTemplate: (tpl) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final uid = ref.read(authStateProvider).value?.uid;
+                        final copy = await ref
+                            .read(mealComboTemplateRepositoryProvider)
+                            .duplicateTemplate(tpl, updatedBy: uid);
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('Duplicated "${copy.name}".'),
+                              backgroundColor: AdminColors.primary,
+                            ),
+                          );
+                        }
+                      },
+                      onDeleteTemplate: (templateId) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        await ref
+                            .read(mealComboTemplateRepositoryProvider)
+                            .deleteTemplate(templateId);
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('Deleted template from library.'),
+                            ),
+                          );
+                        }
+                      },
+                      onCreateCustomFood: (newFood) async {
+                        final uid = ref.read(authStateProvider).value?.uid;
+                        await ref
+                            .read(recipeRepositoryProvider)
+                            .saveRecipe(newFood, updatedBy: uid);
+                      },
+                      onUseInAssignment: (_) {
+                        setState(() {
+                          _workspaceMode = _PlanBuilderMode.assignPlan;
+                        });
+                      },
+                    ),
+                  ] else ...[
                   // Patient, Duration & Schedule Controls
                   Container(
                     padding: const EdgeInsets.all(18),
@@ -636,7 +1141,7 @@ class _AdminMealPlanBuilderScreenState
                       color: surfaceColor,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: borderColor, width: 1.2),
-                      boxShadow: AppColors.cardShadow,
+                      boxShadow: AdminColors.cardShadow,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -843,7 +1348,7 @@ class _AdminMealPlanBuilderScreenState
                               },
                               icon: const Icon(Icons.tune_rounded, size: 16),
                               label: const Text(
-                                'Open Multi-Meal Clinical Editor →',
+                                'Open Multi-Meal Clinical Editor',
                                 style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                             ),
@@ -855,6 +1360,72 @@ class _AdminMealPlanBuilderScreenState
 
                   const SizedBox(height: 18),
 
+                  // Builder Mode Switcher
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment<bool>(
+                        value: true,
+                        icon: Icon(Icons.restaurant_menu_rounded, size: 18),
+                        label: Text('Custom Meal Combo Builder'),
+                      ),
+                      ButtonSegment<bool>(
+                        value: false,
+                        icon: Icon(Icons.view_agenda_outlined, size: 18),
+                        label: Text('Multi-Meal Plan Slots'),
+                      ),
+                    ],
+                    selected: {_showCustomComboBuilder},
+                    onSelectionChanged: (sel) {
+                      setState(() => _showCustomComboBuilder = sel.first);
+                    },
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  if (_showCustomComboBuilder) ...[
+                    CustomMealComboBuilder(
+                      key: ValueKey(
+                        'combo_${effectiveSelectedId}_${_editingCombo?.mealId ?? 'new'}_${_editingCombo?.version ?? 0}',
+                      ),
+                      patientId: effectiveSelectedId,
+                      patientName: effectiveSelectedName,
+                      recipes: ref.watch(clinicalRecipesProvider).value ??
+                          ClinicalRecipesData.recipes,
+                      initialMeal: _editingCombo,
+                      initialScheduledDate: startDateStr,
+                      isSaving: _isSaving,
+                      onOpenFoodLibrary: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const AdminFoodLibraryScreen(),
+                          ),
+                        );
+                      },
+                      onSaveDraft: (combo, schedDate) => _handleComboDraft(
+                        effectiveSelectedId,
+                        effectiveSelectedName,
+                        combo,
+                        schedDate,
+                      ),
+                      onPublish: (combo, schedDate) => _handleComboPublish(
+                        effectiveSelectedId,
+                        effectiveSelectedName,
+                        combo,
+                        schedDate,
+                        activePublished,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _SavedCombosPanel(
+                      userId: effectiveSelectedId,
+                      onEditCombo: (comboId, meal) {
+                        setState(() {
+                          _editingComboDocId = comboId;
+                          _editingCombo = meal;
+                        });
+                      },
+                    ),
+                  ] else
                   // MealPlanEditor
                   MealPlanEditor(
                     key: ValueKey('${effectiveSelectedId}_${startDateStr}_$_editorSeed'),
@@ -871,6 +1442,7 @@ class _AdminMealPlanBuilderScreenState
                       isPublish,
                     ),
                   ),
+                  ],
 
                   const SizedBox(height: 20),
 
@@ -887,7 +1459,7 @@ class _AdminMealPlanBuilderScreenState
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.history_rounded, color: AppColors.primary),
+                            const Icon(Icons.history_rounded, color: AdminColors.primary),
                             const SizedBox(width: 8),
                             Text(
                               'Plan History & Drafts (${allUserPlans.length})',
@@ -903,7 +1475,7 @@ class _AdminMealPlanBuilderScreenState
                           'Published plan versions are immutable for historical audit consistency. Clone a past version to publish future updates.',
                           style: AppTypography.caption(
                             fontSize: 12,
-                            color: AppColors.textSecondary,
+                            color: AdminColors.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -912,7 +1484,7 @@ class _AdminMealPlanBuilderScreenState
                             padding: EdgeInsets.symmetric(vertical: 12),
                             child: Text(
                               'No saved drafts or published plans yet for this patient.',
-                              style: TextStyle(color: AppColors.textSecondary),
+                              style: TextStyle(color: AdminColors.textSecondary),
                             ),
                           )
                         else
@@ -922,9 +1494,9 @@ class _AdminMealPlanBuilderScreenState
                               margin: const EdgeInsets.only(bottom: 10),
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: AppColors.background,
+                                color: AdminColors.background,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(color: AdminColors.border),
                               ),
                               child: Row(
                                 children: [
@@ -935,7 +1507,7 @@ class _AdminMealPlanBuilderScreenState
                                     ),
                                     decoration: BoxDecoration(
                                       color: isDraft
-                                          ? AppColors.amber.withValues(alpha: 0.14)
+                                          ? AdminColors.amber.withValues(alpha: 0.14)
                                           : const Color(0xFF10B981)
                                               .withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(6),
@@ -964,7 +1536,7 @@ class _AdminMealPlanBuilderScreenState
                                           ),
                                         ),
                                         Text(
-                                          '${p.effectiveStartDate}${p.effectiveEndDate != null ? ' → ${p.effectiveEndDate}' : ''} • ${p.meals.length} meals',
+                                          '${p.effectiveStartDate}${p.effectiveEndDate != null ? ' to ${p.effectiveEndDate}' : ''} • ${p.meals.length} meals',
                                           style: AppTypography.caption(fontSize: 12),
                                         ),
                                       ],
@@ -985,6 +1557,35 @@ class _AdminMealPlanBuilderScreenState
                                       isDraft ? 'Resume Draft' : 'Future Version',
                                     ),
                                   ),
+                                  if (p.status.toLowerCase() != 'archived')
+                                    IconButton(
+                                      tooltip: 'Archive plan revision',
+                                      icon: const Icon(
+                                        Icons.archive_outlined,
+                                        size: 18,
+                                        color: AdminColors.textSecondary,
+                                      ),
+                                      onPressed: () async {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
+                                        final uid = ref
+                                            .read(authStateProvider)
+                                            .value
+                                            ?.uid;
+                                        await ref
+                                            .read(dietPlanRepositoryProvider)
+                                            .archivePlan(p.planId, adminId: uid);
+                                        if (mounted) {
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Archived plan "${p.title}" (meal logs preserved).',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    ),
                                 ],
                               ),
                             );
@@ -997,6 +1598,79 @@ class _AdminMealPlanBuilderScreenState
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+final _patientMealCombosProvider =
+    StreamProvider.family<List<Map<String, dynamic>>, String>(
+  (ref, uid) => ref.watch(dietPlanRepositoryProvider).streamPatientMealCombos(uid),
+);
+
+class _SavedCombosPanel extends ConsumerWidget {
+  final String userId;
+  final void Function(String comboId, MealModel meal) onEditCombo;
+
+  const _SavedCombosPanel({
+    required this.userId,
+    required this.onEditCombo,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final combos = ref.watch(_patientMealCombosProvider(userId)).value ?? const [];
+    if (combos.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AdminColors.surfaceLight,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AdminColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.bookmarks_outlined, color: AdminColors.primary, size: 18),
+              SizedBox(width: 8),
+              Text(
+                'Saved Custom Meal Combos & Drafts',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...combos.map((map) {
+            final meal = MealModel.fromMap(map);
+            final comboId = map['comboId']?.toString() ?? meal.mealId;
+            final status = map['status']?.toString() ?? meal.status;
+            return ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                '${meal.name} (${MealCategories.label(meal.mealType)})',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+              ),
+              subtitle: Text(
+                '${status.toUpperCase()} • ${meal.effectiveCalories ?? 0} kcal • P ${(meal.effectiveProtein ?? 0).toStringAsFixed(1)}g C ${(meal.effectiveCarbs ?? 0).toStringAsFixed(1)}g F ${(meal.effectiveFats ?? 0).toStringAsFixed(1)}g • ${meal.foodItems.length} item(s)',
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: Wrap(
+                spacing: 6,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => onEditCombo(comboId, meal),
+                    icon: const Icon(Icons.edit_rounded, size: 16),
+                    label: const Text('Load'),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:nourish/core/theme/app_colors.dart';
+import 'package:nourish/core/theme/admin_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
 import 'package:nourish/core/widgets/nourish_button.dart';
 import 'package:nourish/core/widgets/nourish_card.dart';
@@ -189,7 +189,7 @@ class _AdminDietPlanEditorScreenState
         heightFactor: 0.88,
         child: Container(
           decoration: const BoxDecoration(
-            color: AppColors.background,
+            color: AdminColors.background,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Column(
@@ -206,7 +206,7 @@ class _AdminDietPlanEditorScreenState
                       children: [
                         const Icon(
                           Icons.menu_book,
-                          color: AppColors.primary,
+                          color: AdminColors.primary,
                           size: 24,
                         ),
                         const SizedBox(width: 10),
@@ -296,8 +296,8 @@ class _AdminDietPlanEditorScreenState
                     errorBuilder: (context, error, stackTrace) => Container(
                       width: 84,
                       height: 84,
-                      color: AppColors.peachSurface,
-                      child: const Icon(Icons.restaurant, color: AppColors.primary),
+                      color: AdminColors.peachSurface,
+                      child: const Icon(Icons.restaurant, color: AdminColors.primary),
                     ),
                   )
                 : Image.asset(
@@ -308,8 +308,8 @@ class _AdminDietPlanEditorScreenState
                     errorBuilder: (context, error, stackTrace) => Container(
                       width: 84,
                       height: 84,
-                      color: AppColors.peachSurface,
-                      child: const Icon(Icons.restaurant, color: AppColors.primary),
+                      color: AdminColors.peachSurface,
+                      child: const Icon(Icons.restaurant, color: AdminColors.primary),
                     ),
                   ),
           ),
@@ -327,7 +327,7 @@ class _AdminDietPlanEditorScreenState
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.peachSurface,
+                        color: AdminColors.peachSurface,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -335,7 +335,7 @@ class _AdminDietPlanEditorScreenState
                         style: AppTypography.caption(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+                          color: AdminColors.primary,
                         ),
                       ),
                     ),
@@ -355,7 +355,7 @@ class _AdminDietPlanEditorScreenState
                   'Standard Portion: $portion',
                   style: AppTypography.caption(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    color: AdminColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -363,7 +363,7 @@ class _AdminDietPlanEditorScreenState
                   alignment: Alignment.centerRight,
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: AdminColors.primary,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -416,7 +416,7 @@ class _AdminDietPlanEditorScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Added "${recipe.cleanTitle}" with macro nutrition.'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AdminColors.primary,
       ),
     );
   }
@@ -451,7 +451,7 @@ class _AdminDietPlanEditorScreenState
         content: Text(
           'Added "${recipe.name}" from library with photo and recipe details.',
         ),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AdminColors.primary,
         duration: const Duration(seconds: 2),
       ),
     );
@@ -481,7 +481,7 @@ class _AdminDietPlanEditorScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('A diet plan must contain at least one meal.'),
-          backgroundColor: AppColors.error,
+          backgroundColor: AdminColors.error,
         ),
       );
       return;
@@ -509,8 +509,8 @@ class _AdminDietPlanEditorScreenState
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Applied Dr. Kayal Vilizhi Rhythm (11:00 AM Breakfast • 3:00 PM Lunch • 7:45 PM Dinner)'),
-        backgroundColor: AppColors.primary,
+        content: Text('Applied Rumetha Rhythm (11:00 AM Breakfast • 3:00 PM Lunch • 7:45 PM Dinner)'),
+        backgroundColor: AdminColors.primary,
       ),
     );
   }
@@ -534,7 +534,7 @@ class _AdminDietPlanEditorScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Applied Standard Schedule (8:30 AM Breakfast • 1:00 PM Lunch • 8:00 PM Dinner)'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AdminColors.primary,
       ),
     );
   }
@@ -595,7 +595,7 @@ class _AdminDietPlanEditorScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Loaded PCOS Hormone Balance & Low-GI Clinical Template!'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AdminColors.primary,
       ),
     );
   }
@@ -656,7 +656,7 @@ class _AdminDietPlanEditorScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Loaded Thyroid & Metabolic Caloric Deficit Template!'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AdminColors.primary,
       ),
     );
   }
@@ -717,7 +717,7 @@ class _AdminDietPlanEditorScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Loaded High-Protein Vegetarian Vitality Template!'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AdminColors.primary,
       ),
     );
   }
@@ -750,7 +750,7 @@ class _AdminDietPlanEditorScreenState
             content: Text(
               '🎉 Auto-assigned ${plan.meals.length} meals from "${plan.fileName}" for ${plan.patientName}! Review each meal and publish.',
             ),
-            backgroundColor: AppColors.primary,
+            backgroundColor: AdminColors.primary,
             duration: const Duration(seconds: 4),
           ),
         );
@@ -802,23 +802,44 @@ class _AdminDietPlanEditorScreenState
                 ? 'Draft saved safely for ${widget.targetUserName}.'
                 : 'Could not save draft. Check permissions.',
           ),
-          backgroundColor: ok ? AppColors.primary : AppColors.error,
+          backgroundColor: ok ? AdminColors.primary : AdminColors.error,
         ),
       );
     }
   }
 
   Future<void> _publishPlan() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_formKey.currentState != null && !_formKey.currentState!.validate()) {
+      return;
+    }
+    if (_meals.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Add at least one meal before publishing this plan.'),
+          backgroundColor: AdminColors.error,
+        ),
+      );
+      return;
+    }
     final adminUid = ref.read(authStateProvider).value?.uid ??
         ref.read(currentUserModelProvider).value?.uid;
-    if (adminUid == null || adminUid.isEmpty) return;
+    if (adminUid == null || adminUid.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to verify clinician session. Please sign in again.'),
+          backgroundColor: AdminColors.error,
+        ),
+      );
+      return;
+    }
 
     final planId = 'plan_${widget.targetUserId}_v$_planVersion';
     final plan = DietPlanModel(
       planId: planId,
       userId: widget.targetUserId,
-      title: _titleController.text.trim(),
+      title: _titleController.text.trim().isNotEmpty
+          ? _titleController.text.trim()
+          : 'Personalized Clinical Nutrition Plan',
       notes: _notesController.text.trim(),
       version: _planVersion,
       effectiveStartDate: _startDateController.text.trim(),
@@ -835,16 +856,27 @@ class _AdminDietPlanEditorScreenState
         .read(dietPlanControllerProvider.notifier)
         .publish(plan: plan, adminId: adminUid);
 
-    if (mounted && res != null) {
+    if (!mounted) return;
+    if (res != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Diet plan version $_planVersion published for ${widget.targetUserName}!',
+            'Diet plan published for ${widget.targetUserName}!',
           ),
-          backgroundColor: AppColors.primary,
+          backgroundColor: AdminColors.primary,
         ),
       );
       context.pop();
+    } else {
+      final err = ref.read(dietPlanControllerProvider).error;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Failed to publish diet plan: ${err ?? "Please verify connection and permissions."}',
+          ),
+          backgroundColor: AdminColors.error,
+        ),
+      );
     }
   }
 
@@ -852,9 +884,9 @@ class _AdminDietPlanEditorScreenState
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: AdminColors.background,
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: AdminColors.primary),
         ),
       );
     }
@@ -862,14 +894,14 @@ class _AdminDietPlanEditorScreenState
     final isControllerLoading = ref.watch(dietPlanControllerProvider).isLoading;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AdminColors.background,
       appBar: AppBar(
         title: Text('Diet Plan Builder • ${widget.targetUserName}'),
         actions: [
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.peachSurface,
-              foregroundColor: AppColors.primary,
+              backgroundColor: AdminColors.peachSurface,
+              foregroundColor: AdminColors.primary,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             ),
@@ -879,7 +911,7 @@ class _AdminDietPlanEditorScreenState
           ),
           const SizedBox(width: 8),
           TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+            style: TextButton.styleFrom(foregroundColor: AdminColors.primary),
             icon: Icon(
               _isPreviewMode ? Icons.edit_note : Icons.visibility_outlined,
             ),
@@ -922,12 +954,12 @@ class _AdminDietPlanEditorScreenState
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
+                    color: AdminColors.primary.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.upload_file_rounded,
-                    color: AppColors.primary,
+                    color: AdminColors.primary,
                     size: 26,
                   ),
                 ),
@@ -973,7 +1005,7 @@ class _AdminDietPlanEditorScreenState
                         'Upload doctor notes, DOCX diet charts, or assessment files. Automatically fills patient details, meal timings, and combos.',
                         style: AppTypography.caption(
                           fontSize: 12,
-                          color: AppColors.secondaryTextLight,
+                          color: AdminColors.secondaryTextLight,
                         ),
                       ),
                     ],
@@ -987,7 +1019,7 @@ class _AdminDietPlanEditorScreenState
                     ElevatedButton.icon(
                       onPressed: _openDocumentUploadSheet,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: AdminColors.primary,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -1026,21 +1058,21 @@ class _AdminDietPlanEditorScreenState
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
-                              'Loaded & auto-assigned Dr. Kayal Vilizhi clinical diet plan (8 meals)!',
+                              'Loaded & auto-assigned Rumetha clinical diet plan (8 meals)!',
                             ),
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: AdminColors.primary,
                           ),
                         );
                       },
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.borderLight),
+                        foregroundColor: AdminColors.primary,
+                        side: const BorderSide(color: AdminColors.borderLight),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       child: const Text(
-                        'Dr. Kayal Demo',
+                        'Rumetha Demo',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                       ),
                     ),
@@ -1061,7 +1093,7 @@ class _AdminDietPlanEditorScreenState
                 color: const Color(0xFFD97706).withValues(alpha: 0.35),
                 width: 1.2,
               ),
-              boxShadow: AppColors.cardShadow,
+              boxShadow: AdminColors.cardShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1096,7 +1128,7 @@ class _AdminDietPlanEditorScreenState
                             'Instantly populate recipes, portion guidelines & circadian timings.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.secondaryTextLight,
+                              color: AdminColors.secondaryTextLight,
                             ),
                           ),
                         ],
@@ -1121,7 +1153,7 @@ class _AdminDietPlanEditorScreenState
                         _applyDrKayalSchedulePreset();
                       },
                       icon: const Icon(Icons.wb_sunny_rounded, size: 16),
-                      label: const Text('Dr. Kayal 11 AM Preset'),
+                      label: const Text('Rumetha 11 AM Preset'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFFD97706),
                         side: BorderSide(
@@ -1203,7 +1235,7 @@ class _AdminDietPlanEditorScreenState
                         'Version $_planVersion',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      backgroundColor: AppColors.peachSurface,
+                      backgroundColor: AdminColors.peachSurface,
                     ),
                   ],
                 ),
@@ -1262,12 +1294,12 @@ class _AdminDietPlanEditorScreenState
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
+                        color: AdminColors.primary.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         Icons.access_time_filled_rounded,
-                        color: AppColors.primary,
+                        color: AdminColors.primary,
                         size: 20,
                       ),
                     ),
@@ -1285,7 +1317,7 @@ class _AdminDietPlanEditorScreenState
                             'Quickly adapt meal timings to patient work schedules (e.g., night shift, late risers)',
                             style: AppTypography.caption(
                               fontSize: 12,
-                              color: AppColors.secondaryTextLight,
+                              color: AdminColors.secondaryTextLight,
                             ),
                           ),
                         ],
@@ -1299,33 +1331,33 @@ class _AdminDietPlanEditorScreenState
                   runSpacing: 10,
                   children: [
                     ActionChip(
-                      avatar: const Icon(Icons.medical_services_rounded, size: 16, color: AppColors.primary),
+                      avatar: const Icon(Icons.medical_services_rounded, size: 16, color: AdminColors.primary),
                       label: const Text(
-                        'Dr. Kayal Rhythm (11 AM Breakfast)',
+                        'Rumetha Rhythm (11 AM Breakfast)',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                       ),
-                      backgroundColor: AppColors.peachSurface,
-                      side: BorderSide(color: AppColors.primary.withValues(alpha: 0.4)),
+                      backgroundColor: AdminColors.peachSurface,
+                      side: BorderSide(color: AdminColors.primary.withValues(alpha: 0.4)),
                       onPressed: _applyDrKayalSchedulePreset,
                     ),
                     ActionChip(
-                      avatar: const Icon(Icons.wb_sunny_rounded, size: 16, color: AppColors.primary),
+                      avatar: const Icon(Icons.wb_sunny_rounded, size: 16, color: AdminColors.primary),
                       label: const Text(
                         'Standard Schedule (8:30 AM)',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                       ),
-                      backgroundColor: AppColors.peachSurface,
-                      side: BorderSide(color: AppColors.borderLight),
+                      backgroundColor: AdminColors.peachSurface,
+                      side: BorderSide(color: AdminColors.borderLight),
                       onPressed: _applyStandardSchedulePreset,
                     ),
                     ActionChip(
-                      avatar: const Icon(Icons.fast_forward_rounded, size: 16, color: AppColors.primary),
+                      avatar: const Icon(Icons.fast_forward_rounded, size: 16, color: AdminColors.primary),
                       label: const Text(
                         'Shift All (+30 min)',
                         style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                       ),
-                      backgroundColor: AppColors.peachSurface.withValues(alpha: 0.5),
-                      side: BorderSide(color: AppColors.borderLight),
+                      backgroundColor: AdminColors.peachSurface.withValues(alpha: 0.5),
+                      side: BorderSide(color: AdminColors.borderLight),
                       onPressed: () {
                         ref.read(patientScheduleProvider.notifier).shiftAllSlots(30);
                         setState(() {
@@ -1342,7 +1374,7 @@ class _AdminDietPlanEditorScreenState
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text('Shifted all meal timings by +30 minutes'),
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: AdminColors.primary,
                           ),
                         );
                       },
@@ -1371,8 +1403,8 @@ class _AdminDietPlanEditorScreenState
                 children: [
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.peachSurface,
-                      foregroundColor: AppColors.primary,
+                      backgroundColor: AdminColors.peachSurface,
+                      foregroundColor: AdminColors.primary,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 8,
@@ -1528,8 +1560,8 @@ class _AdminDietPlanEditorScreenState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   CircleAvatar(
-                    backgroundColor: AppColors.peachSurface,
-                    foregroundColor: AppColors.primary,
+                    backgroundColor: AdminColors.peachSurface,
+                    foregroundColor: AdminColors.primary,
                     radius: 16,
                     child: Text(
                       '${index + 1}',
@@ -1542,7 +1574,7 @@ class _AdminDietPlanEditorScreenState
                       value: dropdownVal,
                       isDense: true,
                       style: AppTypography.caption(
-                        color: AppColors.primary,
+                        color: AdminColors.primary,
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                       ),
@@ -1571,7 +1603,7 @@ class _AdminDietPlanEditorScreenState
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.peachSurface,
+                        color: AdminColors.peachSurface,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -1579,7 +1611,7 @@ class _AdminDietPlanEditorScreenState
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+                          color: AdminColors.primary,
                         ),
                       ),
                     ),
@@ -1607,7 +1639,7 @@ class _AdminDietPlanEditorScreenState
                     label: const Text('+ Combo'),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                    icon: const Icon(Icons.delete_outline, color: AdminColors.error),
                     tooltip: 'Remove meal',
                     onPressed: () => _removeMeal(index),
                   ),
@@ -1644,10 +1676,10 @@ class _AdminDietPlanEditorScreenState
                         return Theme(
                           data: Theme.of(context).copyWith(
                             colorScheme: const ColorScheme.light(
-                              primary: AppColors.primary,
+                              primary: AdminColors.primary,
                               onPrimary: Colors.white,
                               surface: Colors.white,
-                              onSurface: AppColors.textLight,
+                              onSurface: AdminColors.textLight,
                             ),
                           ),
                           child: child!,
@@ -1677,9 +1709,9 @@ class _AdminDietPlanEditorScreenState
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                     decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.borderLight),
+                      border: Border.all(color: AdminColors.borderLight),
                       borderRadius: BorderRadius.circular(12),
-                      color: AppColors.peachSurface.withValues(alpha: 0.35),
+                      color: AdminColors.peachSurface.withValues(alpha: 0.35),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1690,7 +1722,7 @@ class _AdminDietPlanEditorScreenState
                             Text(
                               'Scheduled Time',
                               style: AppTypography.caption(
-                                color: AppColors.secondaryTextLight,
+                                color: AdminColors.secondaryTextLight,
                                 fontSize: 11,
                               ),
                             ),
@@ -1700,7 +1732,7 @@ class _AdminDietPlanEditorScreenState
                               style: AppTypography.bodyText(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
-                                color: AppColors.primary,
+                                color: AdminColors.primary,
                               ),
                             ),
                           ],
@@ -1708,7 +1740,7 @@ class _AdminDietPlanEditorScreenState
                         const Icon(
                           Icons.access_time_rounded,
                           size: 20,
-                          color: AppColors.primary,
+                          color: AdminColors.primary,
                         ),
                       ],
                     ),
@@ -1844,15 +1876,15 @@ class _AdminDietPlanEditorScreenState
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.peachSurface,
+            color: AdminColors.peachSurface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+            border: Border.all(color: AdminColors.primary.withValues(alpha: 0.3)),
           ),
           child: Row(
             children: [
               const Icon(
                 Icons.remove_red_eye_outlined,
-                color: AppColors.primary,
+                color: AdminColors.primary,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1861,7 +1893,7 @@ class _AdminDietPlanEditorScreenState
                   style: AppTypography.caption(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+                    color: AdminColors.primary,
                   ),
                 ),
               ),
@@ -1922,7 +1954,7 @@ class _AdminDietPlanEditorScreenState
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 52),
-                  side: const BorderSide(color: AppColors.border),
+                  side: const BorderSide(color: AdminColors.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -1938,7 +1970,10 @@ class _AdminDietPlanEditorScreenState
                 icon: Icons.check,
                 height: 52,
                 type: NourishButtonType.primary,
-                onPressed: _publishPlan,
+                isLoading: ref.watch(dietPlanControllerProvider).isLoading,
+                onPressed: ref.watch(dietPlanControllerProvider).isLoading
+                    ? null
+                    : _publishPlan,
               ),
             ),
           ],

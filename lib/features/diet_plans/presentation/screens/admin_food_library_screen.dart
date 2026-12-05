@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/food_image_avatar.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../data/clinical_recipes_data.dart';
+import '../../data/food_image_catalog.dart';
 import '../../models/clinical_recipe_model.dart';
+import '../../models/meal_combo_models.dart';
 import '../../repositories/recipe_repository.dart';
 import '../widgets/clinical_recipe_details_sheet.dart';
 
@@ -70,169 +73,501 @@ class _AdminFoodLibraryScreenState
     if (mounted) setState(() {});
   }
 
-  void _showAddFoodDialog() {
-    final nameCtrl = TextEditingController();
-    final portionCtrl = TextEditingController(text: '1 serving');
-    final calCtrl = TextEditingController(text: '250');
-    final proCtrl = TextEditingController(text: '10');
-    final carbCtrl = TextEditingController(text: '35');
-    final fatCtrl = TextEditingController(text: '6');
-    final fiberCtrl = TextEditingController(text: '4');
-    final ingCtrl = TextEditingController();
-    String dietType = 'Veg';
+  void _showAddFoodDialog() => _showFoodNutritionDialog();
+
+  void _showFoodNutritionDialog({ClinicalRecipeModel? existing}) {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final portionCtrl =
+        TextEditingController(text: existing?.portion ?? '100 g');
+    final refQtyCtrl = TextEditingController(
+      text: (existing?.effectiveReferenceQuantity ?? 100).toString(),
+    );
+    String refUnit = existing?.effectiveReferenceUnit ?? FoodMeasurementUnits.g;
+    final calCtrl =
+        TextEditingController(text: (existing?.calories ?? 250).toString());
+    final proCtrl =
+        TextEditingController(text: (existing?.protein ?? 10).toString());
+    final carbCtrl =
+        TextEditingController(text: (existing?.carbs ?? 35).toString());
+    final fatCtrl =
+        TextEditingController(text: (existing?.fat ?? 6).toString());
+    final fiberCtrl =
+        TextEditingController(text: (existing?.fiber ?? 4).toString());
+    final ingCtrl = TextEditingController(
+      text: existing != null ? existing.ingredients.join(', ') : '',
+    );
+    String dietType = existing?.dietType.isNotEmpty == true
+        ? existing!.dietType
+        : 'Veg';
+    String category = existing?.category.isNotEmpty == true
+        ? existing!.category
+        : 'Custom Clinical Formulations';
+    String? selectedImageUrl = existing?.imageUrl ??
+        FoodImageCatalog.resolve(
+          foodId: existing?.id,
+          foodName: existing?.name,
+          category: category,
+        );
+    final customImageCtrl = TextEditingController(text: selectedImageUrl ?? '');
+    bool isVerified = existing?.isNutritionVerified ?? true;
+    final conversions = Map<String, double>.from(existing?.unitConversions ?? {});
+    String newConvUnit = FoodMeasurementUnits.pieces;
+    final newConvValueCtrl = TextEditingController();
+    bool isSaving = false;
+    String? errorMsg;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text(
-            'Add Clinical Recipe to Library',
+            existing == null
+                ? 'Add Clinical Food / Recipe'
+                : 'Edit Verified Nutrition — ${existing.name}',
             style: AppTypography.serifHeading(fontSize: 20),
           ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Recipe / Dish Name',
-                    hintText: 'e.g. Sprouted Moong Dal Salad',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: portionCtrl,
-                        decoration: const InputDecoration(labelText: 'Portion'),
-                      ),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Food / Dish Name',
+                      hintText: 'e.g. Sprouted Moong Dal Salad',
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: dietType,
-                        decoration: const InputDecoration(labelText: 'Diet Type'),
-                        items: ['Veg', 'Non-Veg', 'Eggetarian']
-                            .map((d) => DropdownMenuItem(value: d, child: Text(d)))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setDialogState(() => dietType = v);
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: refQtyCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Reference Qty',
+                            hintText: '100',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: refUnit,
+                          decoration:
+                              const InputDecoration(labelText: 'Reference Unit'),
+                          items: FoodMeasurementUnits.all
+                              .map((u) => DropdownMenuItem(
+                                    value: u,
+                                    child: Text(
+                                        FoodMeasurementUnits.displayLabel(u)),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setDialogState(() => refUnit = v);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: ['Veg', 'Non-Veg', 'Eggetarian']
+                                  .contains(dietType)
+                              ? dietType
+                              : 'Veg',
+                          decoration:
+                              const InputDecoration(labelText: 'Diet Type'),
+                          items: ['Veg', 'Non-Veg', 'Eggetarian']
+                              .map((d) =>
+                                  DropdownMenuItem(value: d, child: Text(d)))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setDialogState(() => dietType = v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: portionCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Default Display Portion',
+                      hintText: 'e.g. 2 pieces or 100 g',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Nutrition per ${refQtyCtrl.text.trim().isEmpty ? '?' : refQtyCtrl.text.trim()} ${FoodMeasurementUnits.shortLabel(refUnit)}:',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AdminColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: calCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Calories (kcal)'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: proCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration:
+                              const InputDecoration(labelText: 'Protein (g)'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: carbCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration:
+                              const InputDecoration(labelText: 'Carbs (g)'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: fatCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration:
+                              const InputDecoration(labelText: 'Fat (g)'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: fiberCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration:
+                              const InputDecoration(labelText: 'Fiber (g)'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: isVerified,
+                    title: const Text(
+                      'Mark nutrition data as verified',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Unverified items are clearly flagged inside combo totals.',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    onChanged: (v) => setDialogState(() => isVerified = v),
+                  ),
+                  const Divider(height: 20),
+                  const Text(
+                    'Verified Unit Conversions (optional)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Only convert between weight/volume/household units when verified here.',
+                    style: TextStyle(fontSize: 11, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: newConvUnit,
+                          decoration:
+                              const InputDecoration(labelText: '1 unit of...'),
+                          items: FoodMeasurementUnits.all
+                              .where((u) => u != refUnit)
+                              .map((u) => DropdownMenuItem(
+                                    value: u,
+                                    child: Text(
+                                        FoodMeasurementUnits.displayLabel(u)),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setDialogState(() => newConvUnit = v);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: newConvValueCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: InputDecoration(
+                            labelText:
+                                'Equals (${FoodMeasurementUnits.shortLabel(refUnit)})',
+                            hintText: 'e.g. 45',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () {
+                          final val =
+                              double.tryParse(newConvValueCtrl.text.trim());
+                          if (val == null || val <= 0) return;
+                          setDialogState(() {
+                            conversions[newConvUnit] = val;
+                            newConvValueCtrl.clear();
+                          });
                         },
+                        child: const Text('Add'),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: calCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Calories (kcal)'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: proCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Protein (g)'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: carbCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Carbs (g)'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: fatCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Fat (g)'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: fiberCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Fiber (g)'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: ingCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Ingredients (comma separated)',
-                    hintText: 'Moong sprouts, cucumber, lemon, salt',
+                    ],
                   ),
-                ),
-              ],
+                  if (conversions.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: conversions.entries.map((entry) {
+                        return Chip(
+                          label: Text(
+                            '1 ${FoodMeasurementUnits.shortLabel(entry.key)} = ${entry.value} ${FoodMeasurementUnits.shortLabel(refUnit)}',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onDeleted: () => setDialogState(() {
+                            conversions.remove(entry.key);
+                          }),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: ingCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Ingredients (comma separated)',
+                      hintText: 'Moong sprouts, cucumber, lemon, salt',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Assigned Food Image (Syncs automatically to Mobile App)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 68,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: FoodImageCatalog.libraryOptions.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, idx) {
+                        final opt = FoodImageCatalog.libraryOptions[idx];
+                        final isSel = selectedImageUrl == opt.assetPath;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => setDialogState(() {
+                            selectedImageUrl = opt.assetPath;
+                            customImageCtrl.text = opt.assetPath;
+                          }),
+                          child: Container(
+                            width: 66,
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: isSel
+                                  ? AdminColors.secondarySoft
+                                  : AdminColors.background,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSel
+                                    ? AdminColors.primary
+                                    : AdminColors.border,
+                                width: isSel ? 2 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                FoodImageAvatar(
+                                  imageUrl: opt.assetPath,
+                                  foodName: opt.label,
+                                  size: 38,
+                                  borderRadius: 6,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  opt.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 9),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: customImageCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Image Asset Path / Valid HTTPS URL (Optional)',
+                      hintText: 'assets/images/idli.jpg',
+                    ),
+                    onChanged: (v) {
+                      selectedImageUrl = v.trim().isEmpty ? null : v.trim();
+                    },
+                  ),
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorMsg!,
+                      style:
+                          const TextStyle(color: AdminColors.error, fontSize: 12.5),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: isSaving ? null : () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: () async {
-                if (nameCtrl.text.trim().isNotEmpty) {
-                  final newRecipe = ClinicalRecipeModel(
-                    id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
-                    name: nameCtrl.text.trim(),
-                    category: 'Custom Clinical Formulations',
-                    subCategory: 'Dietitian Custom Addition',
-                    dietType: dietType,
-                    calories: int.tryParse(calCtrl.text.trim()) ?? 250,
-                    protein: double.tryParse(proCtrl.text.trim()) ?? 10.0,
-                    carbs: double.tryParse(carbCtrl.text.trim()) ?? 35.0,
-                    fat: double.tryParse(fatCtrl.text.trim()) ?? 6.0,
-                    fiber: double.tryParse(fiberCtrl.text.trim()) ?? 4.0,
-                    portion: portionCtrl.text.trim(),
-                    mealSlots: const ['breakfast', 'lunch', 'dinner', 'snacks'],
-                    ingredients: ingCtrl.text
-                        .split(',')
-                        .map((s) => s.trim())
-                        .where((s) => s.isNotEmpty)
-                        .toList(),
-                    preparationSteps: const ['Prepared per dietitian formulation protocol.'],
-                    tags: [dietType, 'Clinical Recipe'],
-                  );
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final recipeName = nameCtrl.text.trim();
+                      if (recipeName.isEmpty) {
+                        setDialogState(() {
+                          errorMsg = 'Please enter a recipe or dish name.';
+                        });
+                        return;
+                      }
+                      final cals = int.tryParse(calCtrl.text.trim()) ??
+                          double.tryParse(calCtrl.text.trim())?.round();
+                      final refQty = double.tryParse(refQtyCtrl.text.trim());
+                      if (cals == null || cals < 0) {
+                        setDialogState(() {
+                          errorMsg = 'Please enter valid non-negative calories.';
+                        });
+                        return;
+                      }
+                      if (refQty == null || refQty <= 0) {
+                        setDialogState(() {
+                          errorMsg = 'Reference quantity must be greater than 0.';
+                        });
+                        return;
+                      }
 
-                  final uid = ref.read(authStateProvider).value?.uid;
-                  await ref
-                      .read(recipeRepositoryProvider)
-                      .saveRecipe(newRecipe, updatedBy: uid);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Saved "${newRecipe.name}" to Cloud Clinical Library.',
-                        ),
-                        backgroundColor: AppColors.primary,
-                      ),
-                    );
-                  }
-                }
-              },
-              child: const Text('Save to Library'),
+                      setDialogState(() {
+                        isSaving = true;
+                        errorMsg = null;
+                      });
+
+                      try {
+                        final base = existing ??
+                            ClinicalRecipeModel(
+                              id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
+                              name: recipeName,
+                              category: category,
+                              subCategory: 'Dietitian Custom Addition',
+                              dietType: dietType,
+                              calories: cals,
+                              protein:
+                                  double.tryParse(proCtrl.text.trim()) ?? 0.0,
+                              carbs:
+                                  double.tryParse(carbCtrl.text.trim()) ?? 0.0,
+                              fat: double.tryParse(fatCtrl.text.trim()) ?? 0.0,
+                              fiber:
+                                  double.tryParse(fiberCtrl.text.trim()) ?? 0.0,
+                              portion: portionCtrl.text.trim().isNotEmpty
+                                  ? portionCtrl.text.trim()
+                                  : '$refQty ${FoodMeasurementUnits.shortLabel(refUnit)}',
+                              mealSlots: const [
+                                'breakfast',
+                                'lunch',
+                                'dinner',
+                                'snacks'
+                              ],
+                              ingredients: const [],
+                              preparationSteps: const [
+                                'Prepared per dietitian formulation protocol.'
+                              ],
+                              tags: [dietType, 'Clinical Recipe'],
+                            );
+                        final savedRecipe = ClinicalRecipeModel(
+                          id: base.id,
+                          name: recipeName,
+                          category: base.category,
+                          subCategory: base.subCategory,
+                          dietType: dietType,
+                          calories: cals,
+                          protein: double.tryParse(proCtrl.text.trim()) ?? 0.0,
+                          carbs: double.tryParse(carbCtrl.text.trim()) ?? 0.0,
+                          fat: double.tryParse(fatCtrl.text.trim()) ?? 0.0,
+                          fiber: double.tryParse(fiberCtrl.text.trim()) ?? 0.0,
+                          portion: portionCtrl.text.trim().isNotEmpty
+                              ? portionCtrl.text.trim()
+                              : '$refQty ${FoodMeasurementUnits.shortLabel(refUnit)}',
+                          mealSlots: base.mealSlots,
+                          ingredients: ingCtrl.text
+                              .split(',')
+                              .map((s) => s.trim())
+                              .where((s) => s.isNotEmpty)
+                              .toList(),
+                          preparationSteps: base.preparationSteps,
+                          tags: base.tags,
+                          imageUrl: selectedImageUrl ?? base.imageUrl,
+                          referenceQuantity: refQty,
+                          referenceUnit: refUnit,
+                          unitConversions: conversions,
+                          isNutritionVerified: isVerified,
+                        );
+
+                        final uid = ref.read(authStateProvider).value?.uid;
+                        await ref
+                            .read(recipeRepositoryProvider)
+                            .saveRecipe(savedRecipe, updatedBy: uid);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Saved "${savedRecipe.name}" (${savedRecipe.effectiveReferenceQuantity} ${FoodMeasurementUnits.shortLabel(savedRecipe.effectiveReferenceUnit)}) to Cloud Library.',
+                              ),
+                              backgroundColor: AdminColors.primary,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          isSaving = false;
+                          errorMsg = 'Failed to save recipe: $e';
+                        });
+                      }
+                    },
+              child: Text(isSaving ? 'Saving...' : 'Save Nutrition & Units'),
             ),
           ],
         ),
@@ -246,29 +581,29 @@ class _AdminFoodLibraryScreenState
         ref.watch(clinicalRecipesProvider).value ?? ClinicalRecipesData.recipes;
     final filteredRecipes = _filterRecipes(allRecipes);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
+    final surfaceColor = isDark ? AdminColors.surfaceDark : AdminColors.surfaceLight;
+    final borderColor = isDark ? AdminColors.borderDark : AdminColors.borderLight;
+    final textColor = isDark ? AdminColors.textDark : AdminColors.textLight;
     final secondaryTextColor =
-        isDark ? AppColors.secondaryTextDark : AppColors.secondaryTextLight;
+        isDark ? AdminColors.secondaryTextDark : AdminColors.secondaryTextLight;
 
     return Scaffold(
       backgroundColor:
-          isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
+          isDark ? AdminColors.backgroundDark : AdminColors.backgroundLight,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1000),
+          padding: const EdgeInsets.all(16),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: double.infinity,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Top Title & Add Button Row
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
+                  LayoutBuilder(
+                    builder: (context, bounds) {
+                      final titleCol = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -287,10 +622,10 @@ class _AdminFoodLibraryScreenState
                             ),
                           ),
                         ],
-                      ),
-                      ElevatedButton.icon(
+                      );
+                      final addBtn = ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                          backgroundColor: AdminColors.primary,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
@@ -306,8 +641,26 @@ class _AdminFoodLibraryScreenState
                           'Add Custom Recipe',
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
-                      ),
-                    ],
+                      );
+                      if (bounds.maxWidth < 720) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            titleCol,
+                            const SizedBox(height: 12),
+                            Align(alignment: Alignment.centerLeft, child: addBtn),
+                          ],
+                        );
+                      }
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(child: titleCol),
+                          const SizedBox(width: 16),
+                          addBtn,
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 20),
 
@@ -317,7 +670,7 @@ class _AdminFoodLibraryScreenState
                       color: surfaceColor,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: borderColor),
-                      boxShadow: AppColors.cardShadow,
+                      boxShadow: AdminColors.cardShadow,
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: TextField(
@@ -327,7 +680,7 @@ class _AdminFoodLibraryScreenState
                         hintText:
                             'Search recipes, ingredients, nutrients (e.g. Idli, Fenugreek, High Protein)...',
                         hintStyle: TextStyle(color: secondaryTextColor, fontSize: 14),
-                        icon: const Icon(Icons.search_rounded, color: AppColors.primary),
+                        icon: const Icon(Icons.search_rounded, color: AdminColors.primary),
                         suffixIcon: _searchController.text.isNotEmpty
                             ? IconButton(
                                 icon: const Icon(Icons.close_rounded, size: 18),
@@ -361,20 +714,20 @@ class _AdminFoodLibraryScreenState
                                 });
                               },
                               selectedColor:
-                                  AppColors.primary.withValues(alpha: 0.15),
-                              checkmarkColor: AppColors.primary,
+                                  AdminColors.primary.withValues(alpha: 0.15),
+                              checkmarkColor: AdminColors.primary,
                               labelStyle: TextStyle(
                                 fontSize: 13,
                                 fontWeight: isSelected
                                     ? FontWeight.bold
                                     : FontWeight.normal,
-                                color: isSelected ? AppColors.primary : textColor,
+                                color: isSelected ? AdminColors.primary : textColor,
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(20),
                                 side: BorderSide(
                                   color: isSelected
-                                      ? AppColors.primary
+                                      ? AdminColors.primary
                                       : borderColor,
                                 ),
                               ),
@@ -425,8 +778,10 @@ class _AdminFoodLibraryScreenState
                   const SizedBox(height: 16),
 
                   // Results Counter
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
                     children: [
                       Text(
                         'Showing ${filteredRecipes.length} of ${allRecipes.length} clinical formulations',
@@ -440,7 +795,7 @@ class _AdminFoodLibraryScreenState
                         'Tap any recipe to inspect full clinical protocol',
                         style: AppTypography.caption(
                           fontSize: 12,
-                          color: AppColors.primary,
+                          color: AdminColors.primary,
                         ),
                       ),
                     ],
@@ -599,10 +954,12 @@ class _AdminFoodLibraryScreenState
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          'Category: ${recipe.category} • Portion: ${recipe.portion}',
+                                          'Category: ${recipe.category} • Ref: ${recipe.effectiveReferenceQuantity % 1 == 0 ? recipe.effectiveReferenceQuantity.toInt() : recipe.effectiveReferenceQuantity} ${FoodMeasurementUnits.shortLabel(recipe.effectiveReferenceUnit)}${recipe.hasVerifiedNutrition ? '' : ' • Unverified nutrition'}',
                                           style: AppTypography.caption(
                                             fontSize: 12,
-                                            color: secondaryTextColor,
+                                            color: recipe.hasVerifiedNutrition
+                                                ? secondaryTextColor
+                                                : AdminColors.amber,
                                           ),
                                         ),
                                         const SizedBox(height: 10),
@@ -645,18 +1002,76 @@ class _AdminFoodLibraryScreenState
                                   const SizedBox(width: 10),
 
                                   // Trailing Actions
+                                  IconButton(
+                                    tooltip: 'Edit nutrition & unit conversions',
+                                    icon: Icon(
+                                      Icons.tune_rounded,
+                                      color: recipe.hasVerifiedNutrition
+                                          ? AdminColors.primary
+                                          : AdminColors.amber,
+                                      size: 20,
+                                    ),
+                                    onPressed: () =>
+                                        _showFoodNutritionDialog(existing: recipe),
+                                  ),
                                   if (recipe.id.startsWith('custom_'))
                                     IconButton(
                                       tooltip: 'Delete custom recipe',
                                       icon: const Icon(
                                         Icons.delete_outline_rounded,
-                                        color: AppColors.error,
+                                        color: AdminColors.error,
                                         size: 20,
                                       ),
                                       onPressed: () async {
-                                        await ref
-                                            .read(recipeRepositoryProvider)
-                                            .deleteRecipe(recipe.id);
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
+                                        final confirmed = await showDialog<bool>(
+                                          context: context,
+                                          builder: (dialogCtx) => AlertDialog(
+                                            title: const Text('Delete Custom Recipe'),
+                                            content: Text(
+                                              'Remove "${recipe.name}" from the shared Clinical Library?',
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.of(dialogCtx).pop(false),
+                                                child: const Text('Cancel'),
+                                              ),
+                                              ElevatedButton(
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: AdminColors.error,
+                                                  foregroundColor: Colors.white,
+                                                ),
+                                                onPressed: () =>
+                                                    Navigator.of(dialogCtx).pop(true),
+                                                child: const Text('Delete'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        if (confirmed != true) return;
+                                        try {
+                                          await ref
+                                              .read(recipeRepositoryProvider)
+                                              .deleteRecipe(recipe.id);
+                                          if (!mounted) return;
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Deleted "${recipe.name}".',
+                                              ),
+                                            ),
+                                          );
+                                        } catch (e) {
+                                          if (!mounted) return;
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text('Delete failed: $e'),
+                                              backgroundColor: AdminColors.error,
+                                            ),
+                                          );
+                                        }
                                       },
                                     ),
                                   Icon(

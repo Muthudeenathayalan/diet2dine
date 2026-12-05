@@ -1,6 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../services/clinical_document_parser_service.dart';
 
@@ -99,7 +99,7 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
   void _loadDrKayalDemo() {
     setState(() {
       _isLoading = true;
-      _statusMessage = 'Parsing Dr. Kayal Vilizhi Clinical Intake...';
+      _statusMessage = 'Parsing Rumetha Clinical Intake...';
     });
 
     Future.delayed(const Duration(milliseconds: 300), () {
@@ -138,19 +138,19 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor =
-        isDark ? AppColors.primaryDark : AppColors.primaryLight;
+        isDark ? AdminColors.primaryDark : AdminColors.primaryLight;
     final surfaceColor =
-        isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
+        isDark ? AdminColors.surfaceDark : AdminColors.surfaceLight;
+    final borderColor = isDark ? AdminColors.borderDark : AdminColors.borderLight;
+    final textColor = isDark ? AdminColors.textDark : AdminColors.textLight;
     final secondaryTextColor = isDark
-        ? AppColors.secondaryTextDark
-        : AppColors.secondaryTextLight;
+        ? AdminColors.secondaryTextDark
+        : AdminColors.secondaryTextLight;
 
     return Scaffold(
       backgroundColor: isDark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
+          ? AdminColors.backgroundDark
+          : AdminColors.backgroundLight,
       appBar: AppBar(
         title: Text(
           'Clinical Document Intake & Auto-Plan',
@@ -419,7 +419,7 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Dr. Kayal Vilizhi (Clinical File)',
+                      'Rumetha (Clinical File)',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -440,7 +440,7 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
               ElevatedButton(
                 onPressed: _loadDrKayalDemo,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.peachSurface,
+                  backgroundColor: AdminColors.peachSurface,
                   foregroundColor: primaryColor,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
@@ -635,7 +635,7 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.peachSurface,
+                        color: AdminColors.peachSurface,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
@@ -702,7 +702,7 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CircleAvatar(
-                  backgroundColor: AppColors.peachSurface,
+                  backgroundColor: AdminColors.peachSurface,
                   foregroundColor: primaryColor,
                   radius: 14,
                   child: Text(

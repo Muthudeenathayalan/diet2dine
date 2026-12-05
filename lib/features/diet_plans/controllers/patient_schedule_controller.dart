@@ -54,7 +54,7 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
   @override
   PatientScheduleState build() {
     _loadFromPreferences();
-    final defaultSlots = MealScheduleSlot.drKayalSchedule;
+    final defaultSlots = MealScheduleSlot.standardSchedule;
     final activeId = _computeActiveSlotId(defaultSlots, DateTime.now());
     return PatientScheduleState(
       slots: defaultSlots,

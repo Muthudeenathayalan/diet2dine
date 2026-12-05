@@ -4,10 +4,13 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/diet2dine_states.dart';
+import '../../../../core/widgets/food_image_avatar.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../meals/controllers/meal_controller.dart';
 import '../../../meals/presentation/screens/meal_details_screen.dart';
 import '../../controllers/diet_plan_controller.dart';
+import '../../data/food_image_catalog.dart';
+import '../../models/meal_combo_models.dart';
 import '../../models/meal_model.dart';
 import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
 import '../../../meals/controllers/meal_swap_controller.dart';
@@ -24,14 +27,12 @@ class UserDietPlanScreen extends ConsumerStatefulWidget {
 }
 
 class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
-  late DateTime _selectedDate;
   late DateTime _today;
 
   @override
   void initState() {
     super.initState();
     _today = DateTime.now();
-    _selectedDate = DateTime.now();
   }
 
   List<DateTime> _getCurrentWeekDays() {
@@ -102,7 +103,8 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
       );
     }
 
-    final selectedDateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final selectedDate = ref.watch(selectedTrackingDateProvider);
+    final selectedDateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
     final todayStr = DateFormat('yyyy-MM-dd').format(_today);
     final isSelectedToday = selectedDateStr == todayStr;
 
@@ -186,7 +188,9 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                         ).format(d).substring(0, 1);
 
                         return InkWell(
-                          onTap: () => setState(() => _selectedDate = d),
+                          onTap: () => ref
+                              .read(selectedTrackingDateProvider.notifier)
+                              .setDate(d),
                           borderRadius: BorderRadius.circular(14),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -334,7 +338,7 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        DateFormat('EEEE, d MMMM').format(_selectedDate),
+                        DateFormat('EEEE, d MMMM').format(selectedDate),
                         style: AppTypography.title(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -367,22 +371,30 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Published Plan Content or Clear Empty State
-                  activePlanAsync.when(
-                    loading: () => const Diet2DineLoadingState(
+                  // Published Plan Content or Clear Empty State (never flash spinner over loaded data)
+                  if (!activePlanAsync.hasValue && activePlanAsync.isLoading)
+                    const Diet2DineLoadingState(
                       message: 'Loading published meals...',
-                    ),
-                    error: (err, _) => Diet2DineErrorState(
-                      message: 'Could not load plan: $err',
+                    )
+                  else if (activePlanAsync.hasError && !activePlanAsync.hasValue)
+                    Diet2DineErrorState(
+                      message: 'Could not load plan: ${activePlanAsync.error}',
                       onRetry: () =>
                           ref.invalidate(userActivePlanProvider(planParams)),
-                    ),
-                    data: (plan) {
+                    )
+                  else
+                    Builder(
+                      builder: (context) {
+                      final plan = activePlanAsync.value;
+                      final hasPublishedPlan =
+                          plan != null && plan.meals.isNotEmpty;
                       final intake = ref.watch(clinicalIntakeProvider);
-                      final bool isPending = intake.hasPendingApproval ||
-                          intake.status == 'pending_approval' ||
-                          user.status == 'pending_approval';
-                      final bool isApprovedAwaiting = !isPending &&
+                      final bool isPending = !hasPublishedPlan &&
+                          (intake.hasPendingApproval ||
+                              intake.status == 'pending_approval' ||
+                              user.status == 'pending_approval');
+                      final bool isApprovedAwaiting = !hasPublishedPlan &&
+                          !isPending &&
                           (intake.status == 'approved' ||
                               user.status == 'approved' ||
                               user.status == 'active') &&
@@ -415,7 +427,7 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                           icon: Icons.calendar_today_rounded,
                           title: 'No Plan for This Date',
                           message:
-                              'Your dietitian has not published a meal plan for ${DateFormat("d MMMM").format(_selectedDate)}. They prepare and publish plans closer to your schedule.',
+                              'Your dietitian has not published a meal plan for ${DateFormat("d MMMM").format(selectedDate)}. They prepare and publish plans closer to your schedule.',
                           actionLabel: 'Need a change?',
                           onAction: () => _openRequestChange(context),
                         );
@@ -429,8 +441,102 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                       }
                       final slotSeen = <String, int>{};
 
+                      final planDailyCalories = plan.meals.fold<int>(
+                        0,
+                        (sum, m) => sum + (m.effectiveCalories ?? 0),
+                      );
+                      final planDailyProtein = plan.meals.fold<double>(
+                        0,
+                        (sum, m) => sum + (m.effectiveProtein ?? 0),
+                      );
+                      final planDailyCarbs = plan.meals.fold<double>(
+                        0,
+                        (sum, m) => sum + (m.effectiveCarbs ?? 0),
+                      );
+                      final planDailyFats = plan.meals.fold<double>(
+                        0,
+                        (sum, m) => sum + (m.effectiveFats ?? 0),
+                      );
+
                       return Column(
-                        children: plan.meals.map((meal) {
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: surfaceColor,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: primaryColor.withValues(alpha: 0.35),
+                                width: 1.3,
+                              ),
+                              boxShadow: AppColors.cardShadow,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.verified_rounded,
+                                      size: 18,
+                                      color: primaryColor,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        plan.title,
+                                        style: AppTypography.title(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: textColor,
+                                        ),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: primaryColor.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '${plan.durationDays}-Day Plan • v${plan.version}',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: primaryColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Active Period: ${plan.effectiveStartDate}${plan.effectiveEndDate != null ? ' to ${plan.effectiveEndDate}' : ''}',
+                                  style: AppTypography.caption(
+                                    fontSize: 12,
+                                    color: secondaryTextColor,
+                                  ),
+                                ),
+                                if (planDailyCalories > 0) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Daily Prescribed Target: $planDailyCalories kcal • P ${planDailyProtein.toStringAsFixed(1)}g • C ${planDailyCarbs.toStringAsFixed(1)}g • F ${planDailyFats.toStringAsFixed(1)}g',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: primaryColor,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          ...plan.meals.map((meal) {
                           final slotKey = meal.mealType.isNotEmpty
                               ? meal.mealType.toLowerCase()
                               : meal.mealId;
@@ -461,7 +567,8 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                               comboTag: comboTag,
                             ),
                           );
-                        }).toList(),
+                        }),
+                        ],
                       );
                     },
                   ),
@@ -577,8 +684,8 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                                 ),
                                 child: Text(
                                   comboTag != null
-                                      ? '${displayedMeal.mealType.toUpperCase()} • ${comboTag.toUpperCase()}'
-                                      : displayedMeal.mealType.toUpperCase(),
+                                      ? '${MealCategories.label(displayedMeal.mealType).toUpperCase()} • ${comboTag.toUpperCase()}'
+                                      : MealCategories.label(displayedMeal.mealType).toUpperCase(),
                                   style: AppTypography.caption(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
@@ -684,6 +791,77 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                           color: textColor,
                         ),
                       ),
+                      if (displayedMeal.foodItems.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: displayedMeal.foodItems.map((fi) {
+                            final qtyText = fi.quantity == fi.quantity.roundToDouble()
+                                ? fi.quantity.toInt().toString()
+                                : fi.quantity.toStringAsFixed(1);
+                            final img = FoodImageCatalog.resolve(
+                              foodId: fi.foodId,
+                              explicitImageUrl: fi.imageUrl,
+                              foodName: fi.name,
+                            );
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: primaryColor.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FoodImageAvatar(
+                                    imageUrl: img,
+                                    foodName: fi.name,
+                                    size: 24,
+                                    borderRadius: 6,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '${fi.name} ($qtyText ${FoodMeasurementUnits.shortLabel(fi.unit)})',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                      if ((displayedMeal.effectiveCalories ?? 0) > 0) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              '${displayedMeal.effectiveCalories ?? 0} kcal',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: primaryColor,
+                              ),
+                            ),
+                            Text(
+                              'P ${(displayedMeal.effectiveProtein ?? 0).toStringAsFixed(1)}g • C ${(displayedMeal.effectiveCarbs ?? 0).toStringAsFixed(1)}g • F ${(displayedMeal.effectiveFats ?? 0).toStringAsFixed(1)}g',
+                              style: AppTypography.caption(
+                                fontSize: 12,
+                                color: secondaryTextColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (displayedMeal.instructions.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(

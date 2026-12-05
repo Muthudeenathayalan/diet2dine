@@ -8,6 +8,8 @@ class DietPlanModel {
   final int version;
   final String effectiveStartDate; // Format: YYYY-MM-DD
   final String? effectiveEndDate; // Format: YYYY-MM-DD
+  final int durationDays;
+  final Map<String, String> selectedComboIds;
   final String status; // 'draft' or 'published'
   final List<MealModel> meals;
   final DateTime? publishedAt;
@@ -22,6 +24,8 @@ class DietPlanModel {
     this.version = 1,
     required this.effectiveStartDate,
     this.effectiveEndDate,
+    this.durationDays = 14,
+    this.selectedComboIds = const {},
     this.status = 'published',
     this.meals = const [],
     this.publishedAt,
@@ -31,6 +35,7 @@ class DietPlanModel {
 
   bool get isDraft => status == 'draft';
   bool get isPublished => status == 'published';
+  bool get isArchived => status == 'archived';
 
   static DateTime? _parseDateTime(dynamic val) {
     if (val == null) return null;
@@ -60,6 +65,14 @@ class DietPlanModel {
       version: (map['version'] as num?)?.toInt() ?? 1,
       effectiveStartDate: map['effectiveStartDate'] as String? ?? '',
       effectiveEndDate: map['effectiveEndDate'] as String?,
+      durationDays: (map['durationDays'] as num?)?.toInt() ?? 14,
+      selectedComboIds: map['selectedComboIds'] is Map
+          ? Map<String, String>.from(
+              (map['selectedComboIds'] as Map).map(
+                (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
+              ),
+            )
+          : const {},
       status: map['status'] as String? ?? 'published',
       meals: rawMeals,
       publishedAt: _parseDateTime(map['publishedAt']),
@@ -77,6 +90,8 @@ class DietPlanModel {
       'version': version,
       'effectiveStartDate': effectiveStartDate,
       if (effectiveEndDate != null) 'effectiveEndDate': effectiveEndDate,
+      'durationDays': durationDays,
+      if (selectedComboIds.isNotEmpty) 'selectedComboIds': selectedComboIds,
       'status': status,
       'meals': meals.map((m) => m.toMap()).toList(),
       if (publishedBy != null) 'publishedBy': publishedBy,
@@ -91,6 +106,8 @@ class DietPlanModel {
     int? version,
     String? effectiveStartDate,
     String? effectiveEndDate,
+    int? durationDays,
+    Map<String, String>? selectedComboIds,
     String? status,
     List<MealModel>? meals,
     DateTime? publishedAt,
@@ -105,6 +122,8 @@ class DietPlanModel {
       version: version ?? this.version,
       effectiveStartDate: effectiveStartDate ?? this.effectiveStartDate,
       effectiveEndDate: effectiveEndDate ?? this.effectiveEndDate,
+      durationDays: durationDays ?? this.durationDays,
+      selectedComboIds: selectedComboIds ?? this.selectedComboIds,
       status: status ?? this.status,
       meals: meals ?? this.meals,
       publishedAt: publishedAt ?? this.publishedAt,

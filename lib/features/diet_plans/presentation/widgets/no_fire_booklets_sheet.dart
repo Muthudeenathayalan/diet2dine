@@ -125,7 +125,7 @@ class NoFireBookletsSheet extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Illustrated patient booklets prepared by Dr. Kayalvilizhi & Team',
+                        'Illustrated patient booklets prepared by Rumetha & Team',
                         style: TextStyle(
                           fontSize: 12,
                           color: secondaryTextColor,

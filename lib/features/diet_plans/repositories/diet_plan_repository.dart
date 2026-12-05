@@ -120,9 +120,23 @@ class DietPlanRepository {
     }
     if (completedSlots.isEmpty) return proposedMeals;
 
-    final prevDoc = await _firestore.collection('diet_plans').doc('plan_$userId').get();
-    if (!prevDoc.exists || prevDoc.data() == null) return proposedMeals;
-    final prevPlan = DietPlanModel.fromMap(prevDoc.data()!, prevDoc.id);
+    final DietPlanModel prevPlan;
+    try {
+      final prevSnap = await _firestore
+          .collection('diet_plans')
+          .where('userId', isEqualTo: userId)
+          .where('status', isEqualTo: 'published')
+          .limit(1)
+          .get();
+      if (prevSnap.docs.isEmpty) return proposedMeals;
+      prevPlan = DietPlanModel.fromMap(
+        prevSnap.docs.first.data(),
+        prevSnap.docs.first.id,
+      );
+    } catch (e) {
+      debugPrint('[DietPlanRepository] Previous plan lookup skipped: $e');
+      return proposedMeals;
+    }
 
     return proposedMeals.map((meal) {
       final key = meal.mealId.toLowerCase();
@@ -191,6 +205,61 @@ class DietPlanRepository {
     }, SetOptions(merge: true));
   }
 
+  /// Streams patient-scoped custom meal combo drafts / published / archived records.
+  Stream<List<Map<String, dynamic>>> streamPatientMealCombos(String userId) {
+    return _firestore
+        .collection('meal_combos')
+        .where('userId', isEqualTo: userId)
+        .snapshots()
+        .map((snap) {
+      final list = snap.docs
+          .map((d) => {'comboId': d.id, ...d.data()})
+          .toList();
+      list.sort((a, b) {
+        final ta = a['updatedAt'] as Timestamp?;
+        final tb = b['updatedAt'] as Timestamp?;
+        if (ta == null && tb == null) return 0;
+        if (ta == null) return 1;
+        if (tb == null) return -1;
+        return tb.compareTo(ta);
+      });
+      return list;
+    });
+  }
+
+  /// Saves an individual custom meal combo draft to `meal_combos` without overwriting `meal_logs`.
+  Future<String> saveMealComboRecord({
+    required String userId,
+    required MealModel combo,
+    required String status,
+    required String adminId,
+    String? comboId,
+    String? scheduledDate,
+  }) async {
+    final docId = comboId ??
+        'combo_${userId}_${combo.mealType}_${DateTime.now().millisecondsSinceEpoch}';
+    await _firestore.collection('meal_combos').doc(docId).set({
+      ...combo.toMap(),
+      'comboId': docId,
+      'userId': userId,
+      'status': status,
+      'scheduledDate': scheduledDate ?? DateTime.now().toIso8601String().split('T').first,
+      'updatedBy': adminId,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    return docId;
+  }
+
+  /// Archives an existing diet plan revision cleanly without deleting historical records or meal_logs.
+  Future<void> archivePlan(String planId, {String? adminId}) async {
+    await _firestore.collection('diet_plans').doc(planId).set({
+      'status': 'archived',
+      'archivedBy': adminId ?? '',
+      'archivedAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
   Future<String> publishPlan({
     required DietPlanModel plan,
     required String adminId,
@@ -205,6 +274,8 @@ class DietPlanRepository {
           'notes': plan.notes,
           'effectiveStartDate': plan.effectiveStartDate,
           'effectiveEndDate': plan.effectiveEndDate,
+          'durationDays': plan.durationDays,
+          'selectedComboIds': plan.selectedComboIds,
           'status': 'published',
           'meals': plan.meals
               .map((m) => {
@@ -266,6 +337,33 @@ class DietPlanRepository {
       'status': 'active',
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+
+    final intakeRef = _firestore
+        .collection('users')
+        .doc(plan.userId)
+        .collection('clinical_intake')
+        .doc('profile');
+    batch.set(intakeRef, {
+      'userId': plan.userId,
+      'status': 'approved',
+      'hasPendingApproval': false,
+      'reviewedBy': adminId,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    final notifRef = _firestore
+        .collection('users')
+        .doc(plan.userId)
+        .collection('notifications')
+        .doc();
+    batch.set(notifRef, {
+      'title': 'New Diet Plan Published',
+      'body': '${versionedPlan.title} (v$nextVersion) is now live in your My Plan & Today tabs.',
+      'type': 'plan_published',
+      'planId': versionedId,
+      'read': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
 
     await batch.commit();
     return versionedId;

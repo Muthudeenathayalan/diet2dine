@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'meal_combo_models.dart';
 
 /// Clinical Recipe Model representing clinician-formulated meals from Diet2Dine repository
 class ClinicalRecipeModel {
@@ -18,6 +19,10 @@ class ClinicalRecipeModel {
   final List<String> preparationSteps;
   final List<String> tags;
   final String? imageUrl;
+  final double? referenceQuantity;
+  final String? referenceUnit;
+  final Map<String, double> unitConversions;
+  final bool isNutritionVerified;
 
   const ClinicalRecipeModel({
     required this.id,
@@ -36,9 +41,40 @@ class ClinicalRecipeModel {
     required this.preparationSteps,
     required this.tags,
     this.imageUrl,
+    this.referenceQuantity,
+    this.referenceUnit,
+    this.unitConversions = const {},
+    this.isNutritionVerified = true,
   });
 
+  double get effectiveReferenceQuantity =>
+      (referenceQuantity != null && referenceQuantity! > 0)
+          ? referenceQuantity!
+          : FoodMeasurementUnits.parsePortion(portion).quantity;
+
+  String get effectiveReferenceUnit =>
+      (referenceUnit != null && referenceUnit!.trim().isNotEmpty)
+          ? FoodMeasurementUnits.normalize(referenceUnit!)
+          : FoodMeasurementUnits.parsePortion(portion).unit;
+
+  bool get hasVerifiedNutrition =>
+      isNutritionVerified &&
+      (calories > 0 || protein > 0 || carbs > 0 || fat > 0);
+
+  List<String> get supportedUnits => FoodNutritionCalculator.availableUnitsFor(
+        referenceUnit: effectiveReferenceUnit,
+        unitConversions: unitConversions,
+      );
+
   factory ClinicalRecipeModel.fromMap(Map<String, dynamic> map, String docId) {
+    final rawConv = map['unitConversions'];
+    final parsedConv = <String, double>{};
+    if (rawConv is Map) {
+      rawConv.forEach((k, v) {
+        final d = (v as num?)?.toDouble();
+        if (d != null && d > 0) parsedConv[k.toString()] = d;
+      });
+    }
     return ClinicalRecipeModel(
       id: map['id'] as String? ?? docId,
       name: map['name'] as String? ?? 'Recipe',
@@ -64,6 +100,10 @@ class ClinicalRecipeModel {
           .map((e) => e.toString())
           .toList(),
       imageUrl: map['imageUrl'] as String?,
+      referenceQuantity: (map['referenceQuantity'] as num?)?.toDouble(),
+      referenceUnit: map['referenceUnit'] as String?,
+      unitConversions: parsedConv,
+      isNutritionVerified: map['isNutritionVerified'] as bool? ?? true,
     );
   }
 
@@ -85,6 +125,10 @@ class ClinicalRecipeModel {
       'preparationSteps': preparationSteps,
       'tags': tags,
       if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
+      'referenceQuantity': effectiveReferenceQuantity,
+      'referenceUnit': effectiveReferenceUnit,
+      if (unitConversions.isNotEmpty) 'unitConversions': unitConversions,
+      'isNutritionVerified': hasVerifiedNutrition,
     };
   }
 
