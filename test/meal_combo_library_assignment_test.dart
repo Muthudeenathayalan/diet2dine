@@ -225,6 +225,76 @@ void main() {
       expect(capturedLn?.category, MealCategories.lunch);
       expect(capturedDn?.category, MealCategories.dinner);
     });
+
+    testWidgets('Create From Scratch modal builds an empty custom combo and selects it for patient',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      MealComboTemplateModel? savedScratch;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PatientComboAssignmentBuilder(
+                patients: const [
+                  {'id': 'p_new', 'name': 'Thors'},
+                ],
+                selectedUserId: 'p_new',
+                onPatientChanged: (_) {},
+                templates: const [],
+                foods: sampleFoods,
+                activePublishedPlan: null,
+                latestDraftPlan: null,
+                startDate: DateTime(2026, 12, 5),
+                durationDays: 14,
+                onStartDateChanged: (_) {},
+                onDurationChanged: (_) {},
+                isSaving: false,
+                onCreateScratchCombo: (tpl) async {
+                  savedScratch = tpl;
+                },
+                onSaveOrPublish: ({
+                  required String title,
+                  required String notes,
+                  required MealComboTemplateModel breakfast,
+                  required MealComboTemplateModel lunch,
+                  required MealComboTemplateModel dinner,
+                  required bool isPublish,
+                  String? existingDraftId,
+                }) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Auto-populated plan title includes the active new patient name
+      expect(find.text('14-Day Nutrition Plan — Thors'), findsOneWidget);
+      expect(find.text('+ Create From Scratch'), findsNWidgets(3));
+
+      // Open Breakfast scratch dialog
+      await tester.tap(find.text('+ Create From Scratch').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Create Custom Breakfast From Scratch'), findsOneWidget);
+      expect(find.textContaining('Empty combo'), findsOneWidget);
+
+      // Add Steamed Idli from food list
+      await tester.tap(find.text('+ Add').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save & Select Combo'));
+      await tester.pumpAndSettle();
+
+      expect(savedScratch, isNotNull);
+      expect(savedScratch!.name, 'Custom Breakfast — Thors');
+      expect(savedScratch!.foodItems.length, 1);
+      expect(savedScratch!.foodItems.first.name, 'Steamed Idli');
+      expect(find.text('Custom Breakfast — Thors'), findsOneWidget);
+    });
   });
 
   group('Mobile Activity Statuses Without Photo Upload', () {

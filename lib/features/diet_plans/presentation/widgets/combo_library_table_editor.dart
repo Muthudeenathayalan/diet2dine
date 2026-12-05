@@ -690,6 +690,19 @@ class _ComboLibraryTableEditorState extends State<ComboLibraryTableEditor> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (tpl.foodItems.isNotEmpty) ...[
+                          FoodImageAvatar(
+                            imageUrl: FoodImageCatalog.resolve(
+                              foodId: tpl.foodItems.first.foodId,
+                              explicitImageUrl: tpl.foodItems.first.imageUrl,
+                              foodName: tpl.foodItems.first.name,
+                            ),
+                            foodName: tpl.foodItems.first.name,
+                            size: 28,
+                            borderRadius: 7,
+                          ),
+                          const SizedBox(width: 8),
+                        ],
                         InkWell(
                           onTap: () => setState(() => _loadTemplate(tpl)),
                           child: Column(
@@ -760,300 +773,430 @@ class _ComboLibraryTableEditorState extends State<ComboLibraryTableEditor> {
                 style: AppTypography.serifHeading(fontSize: 20),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                children: [
-                  SizedBox(
-                    width: 280,
-                    child: TextField(
-                      controller: _nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Combo Name',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 340,
-                    child: TextField(
-                      controller: _descCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Description (optional)',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-
-              // Search & Add Foods + Add Custom Food
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _foodSearchCtrl,
-                      decoration: const InputDecoration(
-                        hintText: 'Search verified foods to add to combo...',
-                        prefixIcon: Icon(Icons.search_rounded),
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  OutlinedButton.icon(
-                    onPressed: _showAddCustomFoodModal,
-                    icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                    label: const Text('Add Custom Food'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Container(
-                constraints: const BoxConstraints(maxHeight: 150),
-                decoration: BoxDecoration(
-                  color: AdminColors.background,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AdminColors.border),
-                ),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: filteredFoods.length,
-                  separatorBuilder: (_, _) =>
-                      const Divider(height: 1, color: AdminColors.border),
-                  itemBuilder: (_, i) {
-                    final f = filteredFoods[i];
-                    return ListTile(
-                      dense: true,
-                      title: Text(
-                        f.name,
-                        style: const TextStyle(
-                            fontSize: 12.5, fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        'Ref: ${_fmtNum(f.effectiveReferenceQuantity)} ${FoodMeasurementUnits.shortLabel(f.effectiveReferenceUnit)} • ${f.calories} kcal • P ${f.protein}g C ${f.carbs}g F ${f.fat}g',
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      trailing: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AdminColors.primary,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(0, 30),
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  if (bounds.maxWidth >= 640) {
+                    return Row(
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: TextField(
+                            controller: _nameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Combo Name',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
                         ),
-                        onPressed: () => _addFoodToTable(f),
-                        child: const Text('+ Add'),
-                      ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 6,
+                          child: TextField(
+                            controller: _descCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Description (optional)',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
                     );
-                  },
-                ),
+                  }
+                  return Column(
+                    children: [
+                      TextField(
+                        controller: _nameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Combo Name',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _descCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Description (optional)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 14),
 
-              // Compact Editable Food Table:
-              // | Food Name | Quantity | Measurement | Calories | Protein | Carbs | Fats | Actions |
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  headingRowColor:
-                      WidgetStateProperty.all(AdminColors.secondarySoft),
-                  columnSpacing: 16,
-                  columns: const [
-                    DataColumn(label: Text('Food Name')),
-                    DataColumn(label: Text('Quantity')),
-                    DataColumn(label: Text('Measurement')),
-                    DataColumn(label: Text('Calories')),
-                    DataColumn(label: Text('Protein')),
-                    DataColumn(label: Text('Carbs')),
-                    DataColumn(label: Text('Fats')),
-                    DataColumn(label: Text('Actions')),
-                  ],
-                  rows: List.generate(_items.length, (idx) {
-                    final item = _items[idx];
-                    final qtyCtrl = _qtyCtrls.putIfAbsent(
-                      item.itemId,
-                      () => TextEditingController(text: _fmtNum(item.quantity)),
-                    );
-                    final verifiedUnits =
-                        FoodNutritionCalculator.availableUnitsFor(
-                      referenceUnit: item.referenceUnit,
-                      unitConversions: item.unitConversions,
-                    );
-                    return DataRow(
-                      cells: [
-                        DataCell(
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 210),
-                            child: Row(
-                              children: [
-                                FoodImageAvatar(
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final wide = bounds.maxWidth >= 940;
+
+                  final searchPanel = Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AdminColors.background,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AdminColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _foodSearchCtrl,
+                                decoration: const InputDecoration(
+                                  hintText: 'Search verified foods to add...',
+                                  prefixIcon: Icon(Icons.search_rounded),
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton.icon(
+                              onPressed: _showAddCustomFoodModal,
+                              icon: const Icon(
+                                Icons.add_circle_outline_rounded,
+                                size: 17,
+                              ),
+                              label: const Text('Add Custom Food'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          constraints: BoxConstraints(
+                            maxHeight: wide ? 340 : 180,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AdminColors.card,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AdminColors.border),
+                          ),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: filteredFoods.length,
+                            separatorBuilder: (_, _) => const Divider(
+                                height: 1, color: AdminColors.border),
+                            itemBuilder: (_, i) {
+                              final f = filteredFoods[i];
+                              return ListTile(
+                                dense: true,
+                                leading: FoodImageAvatar(
                                   imageUrl: FoodImageCatalog.resolve(
-                                    foodId: item.foodId,
-                                    explicitImageUrl: item.imageUrl,
-                                    foodName: item.name,
+                                    foodId: f.id,
+                                    explicitImageUrl: f.imageUrl,
+                                    foodName: f.name,
+                                    category: f.category,
                                   ),
-                                  foodName: item.name,
-                                  size: 30,
-                                  borderRadius: 7,
+                                  foodName: f.name,
+                                  size: 34,
+                                  borderRadius: 8,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    item.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                title: Text(
+                                  f.name,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          SizedBox(
-                            width: 76,
-                            child: TextField(
-                              controller: qtyCtrl,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 6),
-                              ),
-                              onChanged: (v) => _onQtyChanged(idx, v),
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          SizedBox(
-                            width: 145,
-                            child: DropdownButtonFormField<String>(
-                              initialValue: item.unit,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 4),
-                              ),
-                              items: FoodMeasurementUnits.all.map((u) {
-                                final ok = verifiedUnits.contains(u);
-                                return DropdownMenuItem(
-                                  value: u,
-                                  child: Text(
-                                    ok
-                                        ? FoodMeasurementUnits.displayLabel(u)
-                                        : '${FoodMeasurementUnits.shortLabel(u)} (conv)',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: ok
-                                          ? AdminColors.text
-                                          : AdminColors.amber,
-                                    ),
+                                subtitle: Text(
+                                  'Ref: ${_fmtNum(f.effectiveReferenceQuantity)} ${FoodMeasurementUnits.shortLabel(f.effectiveReferenceUnit)} • ${f.calories} kcal • P ${f.protein}g C ${f.carbs}g F ${f.fat}g',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                trailing: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AdminColors.primary,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(0, 30),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12),
                                   ),
-                                );
-                              }).toList(),
-                              onChanged: (v) {
-                                if (v != null) _onUnitChanged(idx, v);
-                              },
-                            ),
-                          ),
-                        ),
-                        DataCell(Text(item.hasVerifiedNutrition
-                            ? '${item.calories} kcal'
-                            : 'Unverified')),
-                        DataCell(
-                            Text('${item.proteinGrams.toStringAsFixed(1)} g')),
-                        DataCell(
-                            Text('${item.carbsGrams.toStringAsFixed(1)} g')),
-                        DataCell(
-                            Text('${item.fatsGrams.toStringAsFixed(1)} g')),
-                        DataCell(
-                          IconButton(
-                            tooltip: 'Remove item',
-                            icon: const Icon(Icons.delete_outline_rounded,
-                                color: AdminColors.error, size: 18),
-                            onPressed: () {
-                              setState(() {
-                                _qtyCtrls.remove(item.itemId)?.dispose();
-                                _items.removeAt(idx);
-                              });
+                                  onPressed: () => _addFoodToTable(f),
+                                  child: const Text('+ Add'),
+                                ),
+                              );
                             },
                           ),
                         ),
                       ],
-                    );
-                  }),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Live Totals Footer
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: totals.allItemsVerified
-                      ? AdminColors.secondarySoft
-                      : const Color(0xFFFFF7ED),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: totals.allItemsVerified
-                        ? AdminColors.primary
-                        : AdminColors.amber,
-                  ),
-                ),
-                child: Wrap(
-                  spacing: 18,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Combo Total: ${totals.totalCalories} kcal  •  Protein: ${totals.totalProtein.toStringAsFixed(1)} g  •  Carbs: ${totals.totalCarbs.toStringAsFixed(1)} g  •  Fats: ${totals.totalFats.toStringAsFixed(1)} g',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
-                      ),
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if (widget.onUseInAssignment != null &&
-                            _editing != null)
-                          OutlinedButton.icon(
-                            onPressed: () => widget.onUseInAssignment!(
-                              _editing!.copyWith(
-                                name: _nameCtrl.text.trim(),
-                                description: _descCtrl.text.trim(),
-                                foodItems: _items,
+                  );
+
+                  final tablePanel = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_items.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 32),
+                          decoration: BoxDecoration(
+                            color: AdminColors.background,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AdminColors.border),
+                          ),
+                          child: const Center(
+                            child: Text(
+                              'Empty combo — add foods from the left panel or create a custom food.',
+                              style: TextStyle(
+                                color: AdminColors.secondaryText,
+                                fontSize: 13,
                               ),
                             ),
-                            icon: const Icon(Icons.assignment_turned_in_outlined,
-                                size: 17),
-                            label: const Text('Assign to Patient'),
                           ),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AdminColors.primary,
-                            foregroundColor: Colors.white,
+                        )
+                      else
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AdminColors.card,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AdminColors.border),
                           ),
-                          onPressed: _isSaving ? null : _saveCurrentCombo,
-                          icon: const Icon(Icons.save_rounded, size: 17),
-                          label: Text(_isSaving ? 'Saving...' : 'Save Combo'),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: DataTable(
+                              headingRowColor: WidgetStateProperty.all(
+                                  AdminColors.secondarySoft),
+                              columnSpacing: 14,
+                              columns: const [
+                                DataColumn(label: Text('Food Name')),
+                                DataColumn(label: Text('Quantity')),
+                                DataColumn(label: Text('Measurement')),
+                                DataColumn(label: Text('Calories')),
+                                DataColumn(label: Text('Protein')),
+                                DataColumn(label: Text('Carbs')),
+                                DataColumn(label: Text('Fats')),
+                                DataColumn(label: Text('Actions')),
+                              ],
+                              rows: List.generate(_items.length, (idx) {
+                                final item = _items[idx];
+                                final qtyCtrl = _qtyCtrls.putIfAbsent(
+                                  item.itemId,
+                                  () => TextEditingController(
+                                      text: _fmtNum(item.quantity)),
+                                );
+                                final verifiedUnits =
+                                    FoodNutritionCalculator.availableUnitsFor(
+                                  referenceUnit: item.referenceUnit,
+                                  unitConversions: item.unitConversions,
+                                );
+                                return DataRow(
+                                  cells: [
+                                    DataCell(
+                                      ConstrainedBox(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 200),
+                                        child: Row(
+                                          children: [
+                                            FoodImageAvatar(
+                                              imageUrl:
+                                                  FoodImageCatalog.resolve(
+                                                foodId: item.foodId,
+                                                explicitImageUrl: item.imageUrl,
+                                                foodName: item.name,
+                                              ),
+                                              foodName: item.name,
+                                              size: 30,
+                                              borderRadius: 7,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                item.name,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      SizedBox(
+                                        width: 72,
+                                        child: TextField(
+                                          controller: qtyCtrl,
+                                          keyboardType: const TextInputType
+                                              .numberWithOptions(decimal: true),
+                                          decoration: const InputDecoration(
+                                            isDense: true,
+                                            border: OutlineInputBorder(),
+                                            contentPadding:
+                                                EdgeInsets.symmetric(
+                                                    horizontal: 8, vertical: 6),
+                                          ),
+                                          onChanged: (v) =>
+                                              _onQtyChanged(idx, v),
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      SizedBox(
+                                        width: 140,
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: item.unit,
+                                          isExpanded: true,
+                                          decoration: const InputDecoration(
+                                            isDense: true,
+                                            border: OutlineInputBorder(),
+                                            contentPadding:
+                                                EdgeInsets.symmetric(
+                                                    horizontal: 8, vertical: 4),
+                                          ),
+                                          items:
+                                              FoodMeasurementUnits.all.map((u) {
+                                            final ok =
+                                                verifiedUnits.contains(u);
+                                            return DropdownMenuItem(
+                                              value: u,
+                                              child: Text(
+                                                ok
+                                                    ? FoodMeasurementUnits
+                                                        .displayLabel(u)
+                                                    : '${FoodMeasurementUnits.shortLabel(u)} (conv)',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: ok
+                                                      ? AdminColors.text
+                                                      : AdminColors.amber,
+                                                ),
+                                              ),
+                                            );
+                                          }).toList(),
+                                          onChanged: (v) {
+                                            if (v != null) {
+                                              _onUnitChanged(idx, v);
+                                            }
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(Text(item.hasVerifiedNutrition
+                                        ? '${item.calories} kcal'
+                                        : 'Unverified')),
+                                    DataCell(Text(
+                                        '${item.proteinGrams.toStringAsFixed(1)} g')),
+                                    DataCell(Text(
+                                        '${item.carbsGrams.toStringAsFixed(1)} g')),
+                                    DataCell(Text(
+                                        '${item.fatsGrams.toStringAsFixed(1)} g')),
+                                    DataCell(
+                                      IconButton(
+                                        tooltip: 'Remove item',
+                                        icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: AdminColors.error,
+                                            size: 18),
+                                        onPressed: () {
+                                          setState(() {
+                                            _qtyCtrls
+                                                .remove(item.itemId)
+                                                ?.dispose();
+                                            _items.removeAt(idx);
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }),
+                            ),
+                          ),
                         ),
+                      const SizedBox(height: 12),
+
+                      // Live Totals Footer
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: totals.allItemsVerified
+                              ? AdminColors.secondarySoft
+                              : const Color(0xFFFFF7ED),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: totals.allItemsVerified
+                                ? AdminColors.primary
+                                : AdminColors.amber,
+                          ),
+                        ),
+                        child: Wrap(
+                          spacing: 18,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Combo Total: ${totals.totalCalories} kcal  •  Protein: ${totals.totalProtein.toStringAsFixed(1)} g  •  Carbs: ${totals.totalCarbs.toStringAsFixed(1)} g  •  Fats: ${totals.totalFats.toStringAsFixed(1)} g',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                if (widget.onUseInAssignment != null &&
+                                    _editing != null)
+                                  OutlinedButton.icon(
+                                    onPressed: () => widget.onUseInAssignment!(
+                                      _editing!.copyWith(
+                                        name: _nameCtrl.text.trim(),
+                                        description: _descCtrl.text.trim(),
+                                        foodItems: _items,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                        Icons.assignment_turned_in_outlined,
+                                        size: 17),
+                                    label: const Text('Assign to Patient'),
+                                  ),
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AdminColors.primary,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed:
+                                      _isSaving ? null : _saveCurrentCombo,
+                                  icon:
+                                      const Icon(Icons.save_rounded, size: 17),
+                                  label: Text(
+                                      _isSaving ? 'Saving...' : 'Save Combo'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+
+                  if (wide) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 4, child: searchPanel),
+                        const SizedBox(width: 14),
+                        Expanded(flex: 6, child: tablePanel),
                       ],
-                    ),
-                  ],
-                ),
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      searchPanel,
+                      const SizedBox(height: 12),
+                      tablePanel,
+                    ],
+                  );
+                },
               ),
               if (_statusMsg != null) ...[
                 const SizedBox(height: 8),

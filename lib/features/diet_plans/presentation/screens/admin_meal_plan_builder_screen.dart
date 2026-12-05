@@ -915,7 +915,16 @@ class _AdminMealPlanBuilderScreenState
     final isToday = startDateStr == todayStr;
 
     final userPlansAsync = ref.watch(userAllPlansProvider(effectiveSelectedId));
-    final allUserPlans = userPlansAsync.value ?? [];
+    final rawUserPlans = userPlansAsync.value ?? [];
+    final hasVersionedDocs = rawUserPlans.any(
+      (p) => p.planId.contains('_v') || p.version > 0,
+    );
+    final allUserPlans = rawUserPlans.where((p) {
+      if (hasVersionedDocs && p.planId == 'plan_$effectiveSelectedId') {
+        return false; // Avoid showing both active pointer doc and vN snapshot
+      }
+      return true;
+    }).toList();
     final publishedPlans = allUserPlans.where((p) => p.isPublished).toList();
     final activePublished = publishedPlans.isNotEmpty ? publishedPlans.first : null;
     final draftPlans = allUserPlans.where((p) => p.isDraft).toList();
@@ -1041,6 +1050,9 @@ class _AdminMealPlanBuilderScreenState
 
                   if (_workspaceMode == _PlanBuilderMode.assignPlan) ...[
                     PatientComboAssignmentBuilder(
+                      key: ValueKey(
+                        'combo_assign_${effectiveSelectedId}_${activePublished?.planId ?? "none"}_${latestDraft?.planId ?? "none"}',
+                      ),
                       patients: patients,
                       selectedUserId: effectiveSelectedId,
                       onPatientChanged: (val) {
@@ -1052,6 +1064,7 @@ class _AdminMealPlanBuilderScreenState
                         });
                       },
                       templates: comboTemplates,
+                      foods: foodsList,
                       activePublishedPlan: activePublished,
                       latestDraftPlan: latestDraft,
                       startDate: _selectedStartDate,
@@ -1070,6 +1083,29 @@ class _AdminMealPlanBuilderScreenState
                         setState(() {
                           _workspaceMode = _PlanBuilderMode.comboLibrary;
                         });
+                      },
+                      onCreateScratchCombo: (newTpl) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final uid = ref.read(authStateProvider).value?.uid;
+                        await ref
+                            .read(mealComboTemplateRepositoryProvider)
+                            .saveTemplate(newTpl, updatedBy: uid);
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Created custom combo "${newTpl.name}" and selected for $effectiveSelectedName.',
+                              ),
+                              backgroundColor: AdminColors.primary,
+                            ),
+                          );
+                        }
+                      },
+                      onCreateCustomFood: (newFood) async {
+                        final uid = ref.read(authStateProvider).value?.uid;
+                        await ref
+                            .read(recipeRepositoryProvider)
+                            .saveRecipe(newFood, updatedBy: uid);
                       },
                       onSaveOrPublish: ({
                         required String title,
