@@ -999,14 +999,14 @@ class _AdminMealPlanBuilderScreenState
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    'Meal Combo Library & Patient Plan Builder',
+                                    'Daily Diet Plan Studio',
                                     style: AppTypography.serifHeading(
                                       fontSize: 20,
                                       color: textColor,
                                     ),
                                   ),
                                   Text(
-                                    'Build reusable Breakfast, Lunch & Dinner combos once, then assign 14-day patient plans.',
+                                    'Compose bespoke patient meals or reuse Breakfast, Lunch & Dinner combos in one split-screen view.',
                                     style: AppTypography.caption(
                                       fontSize: 12,
                                       color: AdminColors.textSecondary,
@@ -1023,13 +1023,13 @@ class _AdminMealPlanBuilderScreenState
                               value: _PlanBuilderMode.assignPlan,
                               icon: Icon(Icons.assignment_turned_in_outlined,
                                   size: 17),
-                              label: Text('Assign 14-Day Plan'),
+                              label: Text('Patient Studio'),
                             ),
                             ButtonSegment<_PlanBuilderMode>(
                               value: _PlanBuilderMode.comboLibrary,
                               icon: Icon(Icons.restaurant_menu_rounded,
                                   size: 17),
-                              label: Text('Meal Combo Library'),
+                              label: Text('Combo Library'),
                             ),
                             ButtonSegment<_PlanBuilderMode>(
                               value: _PlanBuilderMode.customSlots,

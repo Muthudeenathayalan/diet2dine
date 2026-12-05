@@ -72,6 +72,7 @@ class _PatientComboAssignmentBuilderState
   final _patientSearchCtrl = TextEditingController();
 
   String _patientQuery = '';
+  String _activeSlotCategory = MealCategories.breakfast;
   String? _selectedBreakfastId;
   String? _selectedLunchId;
   String? _selectedDinnerId;
@@ -534,248 +535,593 @@ class _PatientComboAssignmentBuilderState
             ),
           ),
 
-        // 3 Independent Combo Libraries: Breakfast, Lunch, Dinner
-        _buildCategorySection(
-          context: context,
-          category: MealCategories.breakfast,
-          heading: 'BREAKFAST',
-          timeHint: '08:30 AM Daily',
-          selected: breakfast,
-        ),
-        const SizedBox(height: 14),
-        _buildCategorySection(
-          context: context,
-          category: MealCategories.lunch,
-          heading: 'LUNCH',
-          timeHint: '01:00 PM Daily',
-          selected: lunch,
-        ),
-        const SizedBox(height: 14),
-        _buildCategorySection(
-          context: context,
-          category: MealCategories.dinner,
-          heading: 'DINNER',
-          timeHint: '08:00 PM Daily',
-          selected: dinner,
-        ),
+        // Two-Column Clinical Diet Studio Workspace:
+        // Left: Focused Single-Meal Composer (Breakfast | Lunch | Dinner)
+        // Right: Always-Visible Daily Diet Summary Card & Publish Controls
+        LayoutBuilder(
+          builder: (context, bounds) {
+            final isWide = bounds.maxWidth >= 940;
+            final leftWorkspace = _buildActiveSlotStudio(
+              context: context,
+              breakfast: breakfast,
+              lunch: lunch,
+              dinner: dinner,
+            );
+            final rightSummary = _buildDailySummaryPanel(
+              context: context,
+              breakfast: breakfast,
+              lunch: lunch,
+              dinner: dinner,
+              selectedCombos: selectedCombos,
+              dailyCalories: dailyCalories,
+              dailyProtein: dailyProtein,
+              dailyCarbs: dailyCarbs,
+              dailyFats: dailyFats,
+              allVerified: allVerified,
+              startFmt: startFmt,
+              endFmt: endFmt,
+            );
 
-        const SizedBox(height: 16),
+            if (isWide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 7, child: leftWorkspace),
+                  const SizedBox(width: 14),
+                  Expanded(flex: 5, child: rightSummary),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                leftWorkspace,
+                const SizedBox(height: 14),
+                rightSummary,
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
 
-        // Combined Daily Nutritional Summary
+  Widget _buildActiveSlotStudio({
+    required BuildContext context,
+    required MealComboTemplateModel? breakfast,
+    required MealComboTemplateModel? lunch,
+    required MealComboTemplateModel? dinner,
+  }) {
+    final slotMeta = <(String cat, String label, String time, MealComboTemplateModel? sel)>[
+      (MealCategories.breakfast, '1. Breakfast', '08:30 AM', breakfast),
+      (MealCategories.lunch, '2. Lunch', '01:00 PM', lunch),
+      (MealCategories.dinner, '3. Dinner', '08:00 PM', dinner),
+    ];
+
+    final activeEntry = slotMeta.firstWhere(
+      (s) => s.$1 == _activeSlotCategory,
+      orElse: () => slotMeta.first,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Stepper Tabs for Breakfast / Lunch / Dinner (Zero multi-screen scrolling)
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: AdminColors.surfaceLight,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: allVerified
-                  ? AdminColors.primary.withValues(alpha: 0.35)
-                  : AdminColors.amber.withValues(alpha: 0.6),
-              width: 1.4,
-            ),
-            boxShadow: AdminColors.cardShadow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AdminColors.borderLight),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            children: slotMeta.map((slot) {
+              final isCurrent = slot.$1 == _activeSlotCategory;
+              final sel = slot.$4;
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => _activeSlotCategory = slot.$1),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isCurrent
+                            ? AdminColors.primary
+                            : (sel != null
+                                ? AdminColors.secondarySoft
+                                : AdminColors.background),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isCurrent
+                              ? AdminColors.primary
+                              : AdminColors.borderLight,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            sel != null
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 16,
+                            color: isCurrent
+                                ? Colors.white
+                                : (sel != null
+                                    ? AdminColors.primary
+                                    : AdminColors.secondaryText),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  slot.$2,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: isCurrent
+                                        ? Colors.white
+                                        : AdminColors.text,
+                                  ),
+                                ),
+                                Text(
+                                  sel != null
+                                      ? '${sel.totalCalories} kcal'
+                                      : slot.$3,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: isCurrent
+                                        ? Colors.white.withValues(alpha: 0.88)
+                                        : AdminColors.secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        _buildCategorySection(
+          context: context,
+          category: activeEntry.$1,
+          heading: MealCategories.label(activeEntry.$1).toUpperCase(),
+          timeHint: '${activeEntry.$3} Daily',
+          selected: activeEntry.$4,
+          showCreateButton: false,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDailySummaryPanel({
+    required BuildContext context,
+    required MealComboTemplateModel? breakfast,
+    required MealComboTemplateModel? lunch,
+    required MealComboTemplateModel? dinner,
+    required List<MealComboTemplateModel> selectedCombos,
+    required int dailyCalories,
+    required double dailyProtein,
+    required double dailyCarbs,
+    required double dailyFats,
+    required bool allVerified,
+    required String startFmt,
+    required String endFmt,
+  }) {
+    final slotRows = <(String cat, String heading, String time, MealComboTemplateModel? sel)>[
+      (MealCategories.breakfast, 'BREAKFAST', '08:30 AM', breakfast),
+      (MealCategories.lunch, 'LUNCH', '01:00 PM', lunch),
+      (MealCategories.dinner, 'DINNER', '08:00 PM', dinner),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AdminColors.surfaceLight,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: allVerified
+              ? AdminColors.primary.withValues(alpha: 0.35)
+              : AdminColors.amber.withValues(alpha: 0.6),
+          width: 1.4,
+        ),
+        boxShadow: AdminColors.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  const Icon(
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  'assets/images/admin_plan_studio.jpg',
+                  width: 40,
+                  height: 40,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(
                     Icons.analytics_outlined,
                     color: AdminColors.primary,
-                    size: 20,
+                    size: 24,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Combined Daily Nutritional Summary ($startFmt - $endFmt)',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Daily Prescription Summary',
                       style: AppTypography.title(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ),
-                  if (breakfast != null && lunch != null && dinner != null) ...[
-                    TextButton.icon(
-                      onPressed: () => _handleDownloadPlan(
-                        context,
-                        breakfast: breakfast,
-                        lunch: lunch,
-                        dinner: dinner,
-                        startFmt: startFmt,
-                        endFmt: endFmt,
-                        totalKcal: dailyCalories,
-                        totalP: dailyProtein,
-                        totalC: dailyCarbs,
-                        totalF: dailyFats,
+                    Text(
+                      '$startFmt • End Date: $endFmt',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AdminColors.secondaryText,
+                        fontWeight: FontWeight.w600,
                       ),
-                      icon: const Icon(Icons.download_rounded, size: 16),
-                      label: const Text('Download Plan'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _showFullPlanPreview(
-                        context,
-                        breakfast: breakfast,
-                        lunch: lunch,
-                        dinner: dinner,
-                        startFmt: startFmt,
-                        endFmt: endFmt,
-                        totalKcal: dailyCalories,
-                        totalP: dailyProtein,
-                        totalC: dailyCarbs,
-                        totalF: dailyFats,
-                      ),
-                      icon: const Icon(Icons.visibility_outlined, size: 16),
-                      label: const Text('Preview Daily Plan'),
                     ),
                   ],
-                ],
+                ),
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: dailyCalories.toDouble()),
-                    duration: const Duration(milliseconds: 220),
-                    builder: (_, val, _) => _SummaryMetricCard(
-                      label: 'Daily Calories',
-                      value: '${val.round()} kcal',
-                      color: AdminColors.primary,
-                    ),
+              if (breakfast != null && lunch != null && dinner != null) ...[
+                IconButton(
+                  tooltip: 'Preview Daily Plan',
+                  onPressed: () => _showFullPlanPreview(
+                    context,
+                    breakfast: breakfast,
+                    lunch: lunch,
+                    dinner: dinner,
+                    startFmt: startFmt,
+                    endFmt: endFmt,
+                    totalKcal: dailyCalories,
+                    totalP: dailyProtein,
+                    totalC: dailyCarbs,
+                    totalF: dailyFats,
                   ),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: dailyProtein),
-                    duration: const Duration(milliseconds: 220),
-                    builder: (_, val, _) => _SummaryMetricCard(
-                      label: 'Protein',
-                      value: '${val.toStringAsFixed(1)} g',
-                      color: const Color(0xFF2D6A4F),
-                    ),
+                  icon: const Icon(Icons.visibility_outlined,
+                      color: AdminColors.primary, size: 19),
+                ),
+                TextButton.icon(
+                  onPressed: () => _handleDownloadPlan(
+                    context,
+                    breakfast: breakfast,
+                    lunch: lunch,
+                    dinner: dinner,
+                    startFmt: startFmt,
+                    endFmt: endFmt,
+                    totalKcal: dailyCalories,
+                    totalP: dailyProtein,
+                    totalC: dailyCarbs,
+                    totalF: dailyFats,
                   ),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: dailyCarbs),
-                    duration: const Duration(milliseconds: 220),
-                    builder: (_, val, _) => _SummaryMetricCard(
-                      label: 'Carbohydrates',
-                      value: '${val.toStringAsFixed(1)} g',
-                      color: const Color(0xFF6B5344),
-                    ),
-                  ),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: dailyFats),
-                    duration: const Duration(milliseconds: 220),
-                    builder: (_, val, _) => _SummaryMetricCard(
-                      label: 'Fats',
-                      value: '${val.toStringAsFixed(1)} g',
-                      color: const Color(0xFF9E5A3C),
-                    ),
-                  ),
-                  _SummaryMetricCard(
-                    label: 'Selected Meals',
-                    value:
-                        '${selectedCombos.length} / 3 (${widget.durationDays}d)',
-                    color: AdminColors.textLight,
-                  ),
-                ],
-              ),
-              if (!allVerified) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AdminColors.amber.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded,
-                          size: 18, color: AdminColors.amber),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'One or more selected combos contain food items with unverified unit conversions. Review in Combo Library before publishing.',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
+                  icon: const Icon(Icons.download_rounded, size: 16),
+                  label: const Text('Download Plan'),
                 ),
               ],
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                alignment: WrapAlignment.end,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: widget.isSaving ||
-                            breakfast == null ||
-                            lunch == null ||
-                            dinner == null
-                        ? null
-                        : () => widget.onSaveOrPublish(
-                              title: _titleCtrl.text.trim(),
-                              notes: _notesCtrl.text.trim(),
-                              breakfast: breakfast,
-                              lunch: lunch,
-                              dinner: dinner,
-                              isPublish: false,
-                              existingDraftId: _editingDraftId,
-                            ),
-                    icon: const Icon(Icons.save_outlined, size: 18),
-                    label: const Text('Save Draft'),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 3 Always-Visible Meal Slot Cards
+          for (final slot in slotRows) ...[
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => setState(() => _activeSlotCategory = slot.$1),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: _activeSlotCategory == slot.$1
+                      ? AdminColors.secondarySoft
+                      : AdminColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _activeSlotCategory == slot.$1
+                        ? AdminColors.primary
+                        : AdminColors.borderLight,
+                    width: _activeSlotCategory == slot.$1 ? 1.5 : 1,
                   ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AdminColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 14,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AdminColors.primary
+                                      .withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  slot.$2,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: AdminColors.primary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  slot.$3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AdminColors.secondaryText,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 28),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 3),
+                            backgroundColor: AdminColors.card,
+                          ),
+                          onPressed: () {
+                            setState(() => _activeSlotCategory = slot.$1);
+                            _showScratchComboDialog(context, category: slot.$1);
+                          },
+                          icon: const Icon(Icons.add_rounded, size: 14),
+                          label: const Text(
+                            '+ Create From Scratch',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (slot.$4 == null)
+                      const Text(
+                        'No combo selected — click "+ Create From Scratch" or pick a saved combo on the left.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AdminColors.secondaryText,
+                        ),
+                      )
+                    else
+                      Row(
+                        children: [
+                          if (slot.$4!.foodItems.isNotEmpty) ...[
+                            FoodImageAvatar(
+                              imageUrl: FoodImageCatalog.resolve(
+                                foodId: slot.$4!.foodItems.first.foodId,
+                                explicitImageUrl:
+                                    slot.$4!.foodItems.first.imageUrl,
+                                foodName: slot.$4!.foodItems.first.name,
+                              ),
+                              foodName: slot.$4!.foodItems.first.name,
+                              size: 32,
+                              borderRadius: 7,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  slot.$4!.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AdminColors.text,
+                                  ),
+                                ),
+                                Text(
+                                  slot.$4!.summaryPortion,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AdminColors.secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${slot.$4!.totalCalories} kcal',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AdminColors.primaryDeep,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    onPressed: widget.isSaving ||
-                            breakfast == null ||
-                            lunch == null ||
-                            dinner == null ||
-                            !allVerified
-                        ? null
-                        : () => _confirmAndPublish(
-                              context,
-                              breakfast: breakfast,
-                              lunch: lunch,
-                              dinner: dinner,
-                              startFmt: startFmt,
-                              endFmt: endFmt,
-                              totalKcal: dailyCalories,
-                              totalP: dailyProtein,
-                              totalC: dailyCarbs,
-                              totalF: dailyFats,
-                            ),
-                    icon: widget.isSaving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.publish_rounded, size: 18),
-                    label: Text(
-                      widget.activePublishedPlan != null
-                          ? 'Publish New Version (14-Day Sync)'
-                          : 'Publish ${widget.durationDays}-Day Plan',
-                    ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: dailyCalories.toDouble()),
+                duration: const Duration(milliseconds: 220),
+                builder: (_, val, _) => _SummaryMetricCard(
+                  label: 'Daily Calories',
+                  value: '${val.round()} kcal',
+                  color: AdminColors.primary,
+                ),
+              ),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: dailyProtein),
+                duration: const Duration(milliseconds: 220),
+                builder: (_, val, _) => _SummaryMetricCard(
+                  label: 'Protein',
+                  value: '${val.toStringAsFixed(1)} g',
+                  color: const Color(0xFF2D6A4F),
+                ),
+              ),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: dailyCarbs),
+                duration: const Duration(milliseconds: 220),
+                builder: (_, val, _) => _SummaryMetricCard(
+                  label: 'Carbohydrates',
+                  value: '${val.toStringAsFixed(1)} g',
+                  color: const Color(0xFF6B5344),
+                ),
+              ),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: dailyFats),
+                duration: const Duration(milliseconds: 220),
+                builder: (_, val, _) => _SummaryMetricCard(
+                  label: 'Fats',
+                  value: '${val.toStringAsFixed(1)} g',
+                  color: const Color(0xFF9E5A3C),
+                ),
+              ),
+              _SummaryMetricCard(
+                label: 'Selected Meals',
+                value:
+                    '${selectedCombos.length} / 3 (${widget.durationDays}d)',
+                color: AdminColors.textLight,
               ),
             ],
           ),
-        ),
-      ],
+          if (!allVerified) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AdminColors.amber.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded,
+                      size: 18, color: AdminColors.amber),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'One or more selected combos contain unverified unit conversions.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.end,
+            children: [
+              OutlinedButton.icon(
+                onPressed: widget.isSaving ||
+                        breakfast == null ||
+                        lunch == null ||
+                        dinner == null
+                    ? null
+                    : () => widget.onSaveOrPublish(
+                          title: _titleCtrl.text.trim(),
+                          notes: _notesCtrl.text.trim(),
+                          breakfast: breakfast,
+                          lunch: lunch,
+                          dinner: dinner,
+                          isPublish: false,
+                          existingDraftId: _editingDraftId,
+                        ),
+                icon: const Icon(Icons.save_outlined, size: 17),
+                label: const Text('Save Draft'),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AdminColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 13,
+                  ),
+                ),
+                onPressed: widget.isSaving ||
+                        breakfast == null ||
+                        lunch == null ||
+                        dinner == null ||
+                        !allVerified
+                    ? null
+                    : () => _confirmAndPublish(
+                          context,
+                          breakfast: breakfast,
+                          lunch: lunch,
+                          dinner: dinner,
+                          startFmt: startFmt,
+                          endFmt: endFmt,
+                          totalKcal: dailyCalories,
+                          totalP: dailyProtein,
+                          totalC: dailyCarbs,
+                          totalF: dailyFats,
+                        ),
+                icon: widget.isSaving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.publish_rounded, size: 18),
+                label: Text(
+                  widget.activePublishedPlan != null
+                      ? 'Publish New Version (14-Day Sync)'
+                      : 'Publish ${widget.durationDays}-Day Plan',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -785,6 +1131,7 @@ class _PatientComboAssignmentBuilderState
     required String heading,
     required String timeHint,
     required MealComboTemplateModel? selected,
+    bool showCreateButton = true,
   }) {
     final items = _templatesFor(category);
 
@@ -841,28 +1188,29 @@ class _PatientComboAssignmentBuilderState
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: AdminColors.secondarySoft,
-                      foregroundColor: AdminColors.primaryDeep,
-                      side: BorderSide(
-                        color: AdminColors.primary.withValues(alpha: 0.4),
+                  if (showCreateButton)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AdminColors.secondarySoft,
+                        foregroundColor: AdminColors.primaryDeep,
+                        side: BorderSide(
+                          color: AdminColors.primary.withValues(alpha: 0.4),
+                        ),
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
                       ),
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                    ),
-                    onPressed: () =>
-                        _showScratchComboDialog(context, category: category),
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text(
-                      '+ Create From Scratch',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                      onPressed: () =>
+                          _showScratchComboDialog(context, category: category),
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text(
+                        '+ Create From Scratch',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
                   if (widget.onOpenComboLibrary != null)
                     TextButton.icon(
                       style: TextButton.styleFrom(
@@ -880,20 +1228,39 @@ class _PatientComboAssignmentBuilderState
           ),
           const SizedBox(height: 12),
           if (items.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'No combos in this category yet. Tap "+ Create From Scratch" above to build one.',
-                style: TextStyle(color: AdminColors.textSecondary, fontSize: 13),
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AdminColors.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AdminColors.borderLight),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.restaurant_menu_rounded,
+                    color: AdminColors.primary,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'No saved combos here yet. Use "+ Create From Scratch" in the right panel to build this meal custom for the patient.',
+                      style: TextStyle(
+                        color: AdminColors.text,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             )
           else
             LayoutBuilder(
               builder: (context, bounds) {
                 const spacing = 10.0;
-                final cols = bounds.maxWidth >= 900
-                    ? 3
-                    : (bounds.maxWidth >= 560 ? 2 : 1);
+                final cols = bounds.maxWidth >= 560 ? 2 : 1;
                 final cardWidth =
                     (bounds.maxWidth - (spacing * (cols - 1))) / cols;
                 return Wrap(

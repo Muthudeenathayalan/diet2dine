@@ -208,7 +208,7 @@ void main() {
         ),
       );
 
-      expect(find.text('BREAKFAST'), findsOneWidget);
+      expect(find.text('BREAKFAST'), findsWidgets);
       expect(find.text('LUNCH'), findsOneWidget);
       expect(find.text('DINNER'), findsOneWidget);
       expect(find.text('End Date: 18 Dec 2026'), findsOneWidget);
@@ -293,7 +293,7 @@ void main() {
       expect(savedScratch!.name, 'Custom Breakfast — Thors');
       expect(savedScratch!.foodItems.length, 1);
       expect(savedScratch!.foodItems.first.name, 'Steamed Idli');
-      expect(find.text('Custom Breakfast — Thors'), findsOneWidget);
+      expect(find.text('Custom Breakfast — Thors'), findsWidgets);
     });
   });
 
