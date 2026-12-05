@@ -59,6 +59,9 @@ class AuthRepository {
   }
 
   Stream<UserModel?> userModelStream(String uid) {
+    if (uid.isEmpty || uid == 'guest_patient') {
+      return Stream.value(null);
+    }
     return _firestore.collection('users').doc(uid).snapshots().map((snapshot) {
       if (!snapshot.exists || snapshot.data() == null) {
         return null;
@@ -174,7 +177,7 @@ class AuthRepository {
       role: AppConstants.roleUser,
       timezone: AppConstants.defaultTimezone,
       age: age,
-      status: 'active',
+      status: 'pending_approval',
       hasActivePlan: false,
     );
 
@@ -236,7 +239,7 @@ class AuthRepository {
           role: AppConstants.roleUser,
           timezone: AppConstants.defaultTimezone,
           age: age,
-          status: 'active',
+          status: 'pending_approval',
           hasActivePlan: false,
         );
         await _firestore.collection('users').doc(user.uid).set({

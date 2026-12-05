@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/firebase/firebase_config.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../auth/services/account_deletion_service.dart';
 import '../../diet_plans/models/diet_plan_model.dart';
 import '../../health_trackers/models/health_tracker_models.dart';
 import '../../health_trackers/repositories/health_tracker_repository.dart';
@@ -18,7 +19,12 @@ final adminPortalRepositoryProvider = Provider<AdminPortalRepository>((ref) {
 
 /// Dietitians directory (Super Admin / Staff read).
 final allDietitiansProvider = StreamProvider<List<DietitianModel>>((ref) {
-  final currentUser = ref.watch(currentUserModelProvider).value;
+  ref.watch(
+    currentUserModelProvider.select(
+      (u) => '${u.value?.uid ?? ''}:${u.value?.role ?? ''}',
+    ),
+  );
+  final currentUser = ref.read(currentUserModelProvider).value;
   if (currentUser == null || !currentUser.isStaff) {
     return Stream.value(const []);
   }
@@ -30,12 +36,17 @@ final allDietitiansProvider = StreamProvider<List<DietitianModel>>((ref) {
 
 /// Active published diet plans scoped to authorized patients.
 final scopedPublishedPlansProvider = StreamProvider<List<DietPlanModel>>((ref) {
-  final currentUser = ref.watch(currentUserModelProvider).value;
+  ref.watch(
+    currentUserModelProvider.select(
+      (u) => '${u.value?.uid ?? ''}:${u.value?.role ?? ''}',
+    ),
+  );
+  final currentUser = ref.read(currentUserModelProvider).value;
   if (currentUser == null || !currentUser.isStaff) {
     return Stream.value(const []);
   }
-  final patients = ref.watch(allPatientsProvider).value ?? [];
-  final patientIds = patients.map((p) => p.uid).toSet();
+  final idsKey = ref.watch(scopedPatientIdsKeyProvider);
+  final patientIds = idsKey.isEmpty ? <String>{} : idsKey.split(',').toSet();
 
   return ref
       .watch(adminPortalRepositoryProvider)
@@ -49,12 +60,17 @@ final scopedPublishedPlansProvider = StreamProvider<List<DietPlanModel>>((ref) {
 /// Recent 30-day meal check-in logs scoped to authorized patients.
 final scopedRecentDailyLogsProvider =
     StreamProvider<List<DailyLogSummary>>((ref) {
-      final currentUser = ref.watch(currentUserModelProvider).value;
+      ref.watch(
+        currentUserModelProvider.select(
+          (u) => '${u.value?.uid ?? ''}:${u.value?.role ?? ''}',
+        ),
+      );
+      final currentUser = ref.read(currentUserModelProvider).value;
       if (currentUser == null || !currentUser.isStaff) {
         return Stream.value(const []);
       }
-      final patients = ref.watch(allPatientsProvider).value ?? [];
-      final patientIds = patients.map((p) => p.uid).toSet();
+      final idsKey = ref.watch(scopedPatientIdsKeyProvider);
+      final patientIds = idsKey.isEmpty ? <String>{} : idsKey.split(',').toSet();
 
       return ref
           .watch(adminPortalRepositoryProvider)
@@ -68,12 +84,17 @@ final scopedRecentDailyLogsProvider =
 /// Consultation bookings scoped to Super Admin (all) or Dietitian (assigned patients).
 final scopedConsultationsProvider =
     StreamProvider<List<ConsultationBooking>>((ref) {
-      final currentUser = ref.watch(currentUserModelProvider).value;
+      ref.watch(
+        currentUserModelProvider.select(
+          (u) => '${u.value?.uid ?? ''}:${u.value?.role ?? ''}',
+        ),
+      );
+      final currentUser = ref.read(currentUserModelProvider).value;
       if (currentUser == null || !currentUser.isStaff) {
         return Stream.value(const []);
       }
-      final patients = ref.watch(allPatientsProvider).value ?? [];
-      final patientIds = patients.map((p) => p.uid).toSet();
+      final idsKey = ref.watch(scopedPatientIdsKeyProvider);
+      final patientIds = idsKey.isEmpty ? <String>{} : idsKey.split(',').toSet();
 
       return ref
           .watch(healthTrackerRepositoryProvider)
@@ -86,7 +107,12 @@ final scopedConsultationsProvider =
 
 /// Billing invoices scoped cleanly.
 final scopedInvoicesProvider = StreamProvider<List<InvoiceItem>>((ref) {
-  final currentUser = ref.watch(currentUserModelProvider).value;
+  ref.watch(
+    currentUserModelProvider.select(
+      (u) => '${u.value?.uid ?? ''}:${u.value?.role ?? ''}',
+    ),
+  );
+  final currentUser = ref.read(currentUserModelProvider).value;
   if (currentUser == null || !currentUser.isStaff) {
     return Stream.value(const []);
   }
@@ -99,7 +125,12 @@ final scopedInvoicesProvider = StreamProvider<List<InvoiceItem>>((ref) {
 /// Audit trail (Super Admin only).
 final recentAuditLogsProvider =
     StreamProvider<List<Map<String, dynamic>>>((ref) {
-      final currentUser = ref.watch(currentUserModelProvider).value;
+      ref.watch(
+        currentUserModelProvider.select(
+          (u) => '${u.value?.uid ?? ''}:${u.value?.role ?? ''}',
+        ),
+      );
+      final currentUser = ref.read(currentUserModelProvider).value;
       if (currentUser == null || !currentUser.isSuperAdmin) {
         return Stream.value(const []);
       }
@@ -320,5 +351,18 @@ class AdminPortalRepository {
       'performedBy': performedByUid,
       'timestamp': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Permanently deletes a patient's profile and all associated clinical/tracking data.
+  Future<void> deletePatientAndAllData({
+    required String patientId,
+    required String performedByUid,
+  }) async {
+    await AccountDeletionService.adminDeleteUserAccount(
+      userId: patientId,
+      performedByUid: performedByUid,
+      firestore: _firestore,
+      functions: _functions,
+    );
   }
 }

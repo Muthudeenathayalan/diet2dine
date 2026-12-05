@@ -12,22 +12,34 @@ final authStateProvider = StreamProvider<User?>((ref) {
   return ref.watch(authRepositoryProvider).authStateChanges;
 });
 
-/// Authoritative custom-claims role extracted strictly from Firebase Auth ID token.
+/// Authoritative custom-claims role extracted strictly from Firebase Auth ID token,
+/// keyed per UID so signing in as a new user always awaits their fresh claims.
+final authTokenRoleForUidProvider =
+    FutureProvider.family<String, String>((ref, uid) async {
+      final user = ref.read(authStateProvider).value;
+      if (user == null || user.uid != uid) return AppConstants.roleUser;
+      return ref.watch(authRepositoryProvider).fetchAuthoritativeRole(user);
+    });
+
 final authTokenRoleProvider = FutureProvider<String>((ref) async {
-  final user = ref.watch(authStateProvider).value;
-  if (user == null) return AppConstants.roleUser;
-  return ref.watch(authRepositoryProvider).fetchAuthoritativeRole(user);
+  final uid = ref.watch(authStateProvider.select((a) => a.value?.uid));
+  if (uid == null) return AppConstants.roleUser;
+  return ref.watch(authTokenRoleForUidProvider(uid).future);
 });
 
 final currentUserModelProvider = StreamProvider<UserModel?>((ref) {
-  final authState = ref.watch(authStateProvider);
-  final user = authState.value;
+  final uid = ref.watch(authStateProvider.select((a) => a.value?.uid));
+  if (uid == null) {
+    return Stream.value(null);
+  }
+  final user = ref.read(authStateProvider).value;
   if (user == null) {
     return Stream.value(null);
   }
 
-  final claimRoleAsync = ref.watch(authTokenRoleProvider);
-  if (claimRoleAsync.isLoading) {
+  final claimRoleAsync = ref.watch(authTokenRoleForUidProvider(uid));
+  // Wait for this specific UID's initial claim lookup; never drop back on refresh
+  if (!claimRoleAsync.hasValue && claimRoleAsync.isLoading) {
     return const Stream.empty();
   }
   final claimRole = claimRoleAsync.value ?? AppConstants.roleUser;
@@ -71,7 +83,12 @@ final currentUserModelProvider = StreamProvider<UserModel?>((ref) {
 /// - Super Admins see all registered patients
 /// - Dietitians see only patients assigned to their UID
 final allPatientsProvider = StreamProvider<List<UserModel>>((ref) {
-  final currentUser = ref.watch(currentUserModelProvider).value;
+  ref.watch(
+    currentUserModelProvider.select(
+      (u) => '${u.value?.uid ?? ''}:${u.value?.role ?? ''}',
+    ),
+  );
+  final currentUser = ref.read(currentUserModelProvider).value;
   if (currentUser == null || !currentUser.isStaff) {
     return Stream.value(const []);
   }
@@ -79,6 +96,15 @@ final allPatientsProvider = StreamProvider<List<UserModel>>((ref) {
         isSuperAdmin: currentUser.isSuperAdmin,
         staffUid: currentUser.uid,
       );
+});
+
+/// Stable sorted comma-joined UID key so downstream Admin streams only
+/// re-subscribe when the set of assigned patients changes, not on field edits.
+final scopedPatientIdsKeyProvider = Provider<String>((ref) {
+  final patients = ref.watch(allPatientsProvider).value ?? const <UserModel>[];
+  if (patients.isEmpty) return '';
+  final ids = patients.map((p) => p.uid).toList()..sort();
+  return ids.join(',');
 });
 
 final patientUserModelProvider =
@@ -102,6 +128,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
         password: password,
       );
       ref.invalidate(authTokenRoleProvider);
+      ref.invalidate(authTokenRoleForUidProvider);
       state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
@@ -122,6 +149,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
         return false;
       }
       ref.invalidate(authTokenRoleProvider);
+      ref.invalidate(authTokenRoleForUidProvider);
       state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
@@ -145,6 +173,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
         age: age,
       );
       ref.invalidate(authTokenRoleProvider);
+      ref.invalidate(authTokenRoleForUidProvider);
       state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
@@ -158,6 +187,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
     if (user != null) {
       await _repository.fetchAuthoritativeRole(user, forceRefresh: true);
       ref.invalidate(authTokenRoleProvider);
+      ref.invalidate(authTokenRoleForUidProvider);
     }
   }
 
@@ -176,6 +206,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
     try {
       await _repository.signOut();
       ref.invalidate(authTokenRoleProvider);
+      ref.invalidate(authTokenRoleForUidProvider);
       state = const AsyncValue.data(null);
     } catch (e, st) {
       state = AsyncValue.error(e, st);

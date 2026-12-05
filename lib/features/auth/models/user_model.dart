@@ -17,6 +17,7 @@ class UserModel {
   final String? preferredCallTime;
   final Map<String, dynamic>? sksPrescription;
   final Map<String, dynamic>? followUpPlan;
+  final Map<String, dynamic>? clinicalIntake;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -39,6 +40,7 @@ class UserModel {
     this.preferredCallTime,
     this.sksPrescription,
     this.followUpPlan,
+    this.clinicalIntake,
     this.createdAt,
     this.updatedAt,
   });
@@ -117,6 +119,9 @@ class UserModel {
       followUpPlan: map['followUpPlan'] is Map
           ? Map<String, dynamic>.from(map['followUpPlan'] as Map)
           : null,
+      clinicalIntake: map['clinicalIntake'] is Map
+          ? Map<String, dynamic>.from(map['clinicalIntake'] as Map)
+          : null,
       createdAt: _parseDateTime(map['createdAt']),
       updatedAt: _parseDateTime(map['updatedAt']),
     );
@@ -142,6 +147,7 @@ class UserModel {
       if (preferredCallTime != null) 'preferredCallTime': preferredCallTime,
       if (sksPrescription != null) 'sksPrescription': sksPrescription,
       if (followUpPlan != null) 'followUpPlan': followUpPlan,
+      if (clinicalIntake != null) 'clinicalIntake': clinicalIntake,
     };
   }
 
