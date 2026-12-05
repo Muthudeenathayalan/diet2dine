@@ -35,6 +35,21 @@ service firebase.storage {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isAssignedDietitian(userId) {
+      return isSuperAdmin() || (
+        isDietitian() && (
+          (firestore.exists(/databases/(default)/documents/careAssignments/$(userId)) &&
+           firestore.get(/databases/(default)/documents/careAssignments/$(userId)).data.dietitianId == request.auth.uid) ||
+          (firestore.exists(/databases/(default)/documents/users/$(userId)) &&
+           firestore.get(/databases/(default)/documents/users/$(userId)).data.get('assignedAdminId', '') == request.auth.uid) ||
+          (firestore.exists(/databases/default/documents/careAssignments/$(userId)) &&
+           firestore.get(/databases/default/documents/careAssignments/$(userId)).data.dietitianId == request.auth.uid) ||
+          (firestore.exists(/databases/default/documents/users/$(userId)) &&
+           firestore.get(/databases/default/documents/users/$(userId)).data.get('assignedAdminId', '') == request.auth.uid)
+        )
+      );
+    }
+
     function isAllowedReportType() {
       return request.resource != null &&
         request.resource.size < 20 * 1024 * 1024 &&
@@ -54,16 +69,16 @@ service firebase.storage {
     // User private medical reports (Images & PDF only, max 20MB)
     // Path: users/{userId}/reports/{fileName}
     match /users/{userId}/reports/{fileName} {
-      allow read: if isOwner(userId) || isStaff();
-      allow write: if (isOwner(userId) || isStaff()) && isAllowedReportType();
+      allow read: if isOwner(userId) || isAssignedDietitian(userId);
+      allow write: if (isOwner(userId) || isAssignedDietitian(userId)) && isAllowedReportType();
       allow delete: if isOwner(userId) || isSuperAdmin();
     }
 
     // Patient meal submission food photos (Images only, max 10MB)
     // Path: users/{userId}/meal_photos/{fileName}
     match /users/{userId}/meal_photos/{fileName} {
-      allow read: if isOwner(userId) || isStaff();
-      allow write: if (isOwner(userId) || isStaff()) && isAllowedImageUpload();
+      allow read: if isOwner(userId) || isAssignedDietitian(userId);
+      allow write: if (isOwner(userId) || isAssignedDietitian(userId)) && isAllowedImageUpload();
       allow delete: if isOwner(userId) || isSuperAdmin();
     }
 

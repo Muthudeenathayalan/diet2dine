@@ -30,34 +30,41 @@ class FirebaseConfig {
     return FirebaseFirestore.instance;
   }
 
-  static Future<void> initialize({bool forceEmulator = false}) async {
+  static Future<void> initialize({bool? forceEmulator}) async {
+    const envEmulator = bool.fromEnvironment('USE_FIREBASE_EMULATOR');
+    const envHost = String.fromEnvironment('EMULATOR_HOST', defaultValue: '127.0.0.1');
+    const envAuthPort = int.fromEnvironment('EMULATOR_AUTH_PORT', defaultValue: 9099);
+    const envFsPort = int.fromEnvironment('EMULATOR_FIRESTORE_PORT', defaultValue: 8080);
+    const envStPort = int.fromEnvironment('EMULATOR_STORAGE_PORT', defaultValue: 9199);
+    const envFnPort = int.fromEnvironment('EMULATOR_FUNCTIONS_PORT', defaultValue: 5001);
+    final useEmulator = forceEmulator ?? envEmulator;
+
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
       isFirebaseInitialized = true;
 
-      // Enable offline persistence & high-speed client caching on target database
+      // Enable offline persistence & bounded mobile cache on target database
       try {
         firestore.settings = const Settings(
           persistenceEnabled: true,
-          cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+          cacheSizeBytes: kIsWeb ? Settings.CACHE_SIZE_UNLIMITED : 100 * 1024 * 1024,
         );
       } catch (settingsErr) {
         debugPrint('[FirebaseConfig] Firestore cache settings note: $settingsErr');
       }
 
-      if (forceEmulator) {
+      if (useEmulator) {
         isEmulator = true;
-        const host = '127.0.0.1';
 
-        await FirebaseAuth.instance.useAuthEmulator(host, 9099);
-        firestore.useFirestoreEmulator(host, 8080);
-        await FirebaseStorage.instance.useStorageEmulator(host, 9199);
-        FirebaseFunctions.instance.useFunctionsEmulator(host, 5001);
+        await FirebaseAuth.instance.useAuthEmulator(envHost, envAuthPort);
+        firestore.useFirestoreEmulator(envHost, envFsPort);
+        await FirebaseStorage.instance.useStorageEmulator(envHost, envStPort);
+        FirebaseFunctions.instance.useFunctionsEmulator(envHost, envFnPort);
 
         debugPrint(
-          '[FirebaseConfig] Connected to Firebase Local Emulator Suite at $host',
+          '[FirebaseConfig] Connected to Firebase Local Emulator Suite at $envHost',
         );
       } else {
         debugPrint(

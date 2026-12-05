@@ -70,21 +70,31 @@ service cloud.firestore {
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'assignedAdminId'])) ||
         isSuperAdmin();
 
-      allow delete: if isSuperAdmin();
+      allow delete: if isOwner(userId) || isAssignedDietitian(userId);
 
       match /clinical_intake/{docId} {
         allow read, create, update: if isOwner(userId) || isAssignedDietitian(userId);
-        allow delete: if isSuperAdmin();
+        allow delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
       match /meal_logs/{logId} {
         allow read: if isOwner(userId) || isAssignedDietitian(userId);
-        allow create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
+        allow create, update: if isAssignedDietitian(userId) || (
+          isOwner(userId) &&
+          request.resource.data.userId == userId &&
+          (!request.resource.data.keys().hasAny(['localDate']) ||
+            (request.resource.data.localDate is string &&
+             request.resource.data.localDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+          (!request.resource.data.keys().hasAny(['logTimestamp']) ||
+            (request.resource.data.logTimestamp is timestamp &&
+             request.resource.data.logTimestamp <= request.time + duration.value(1, 'd') &&
+             request.resource.data.logTimestamp >= request.time - duration.value(31, 'd')))
+        );
+        allow delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
       match /daily_logs/{dateId} {
-        allow read, create, update: if isOwner(userId) || isAssignedDietitian(userId);
-        allow delete: if isSuperAdmin();
+        allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
       match /streak_stats/{statId} {
@@ -116,6 +126,10 @@ service cloud.firestore {
         allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
+      match /medications/{medId} {
+        allow read, create, update, delete: if isOwner(userId) || isAssignedDietitian(userId);
+      }
+
       match /audit_logs/{logId} {
         allow read, create: if isOwner(userId) || isAssignedDietitian(userId);
         allow update, delete: if false; // Immutable once logged
@@ -124,7 +138,7 @@ service cloud.firestore {
       match /notifications/{notifId} {
         allow read: if isOwner(userId) || isAssignedDietitian(userId);
         allow create, update: if isOwner(userId) || isAssignedDietitian(userId);
-        allow delete: if isOwner(userId) || isSuperAdmin();
+        allow delete: if isOwner(userId) || isAssignedDietitian(userId);
       }
 
       match /admin_notes/{noteId} {
@@ -146,8 +160,8 @@ service cloud.firestore {
     }
 
     match /careAssignments/{userId} {
-      allow read: if isOwner(userId) || isAssignedDietitian(userId);
-      allow write: if isSuperAdmin();
+      allow read, delete: if isOwner(userId) || isAssignedDietitian(userId);
+      allow create, update: if isSuperAdmin();
     }
 
     // =========================================================================
@@ -158,8 +172,23 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid ||
         isAssignedDietitian(resource.data.userId)
       );
-      allow create: if isStaff() && isAssignedDietitian(request.resource.data.userId);
-      allow update, delete: if isStaff() && isAssignedDietitian(resource.data.userId);
+      allow create, update: if isStaff() && isAssignedDietitian(request.resource.data.userId);
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        (isStaff() && isAssignedDietitian(resource.data.userId))
+      );
+    }
+
+    match /meal_combos/{comboId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        isAssignedDietitian(resource.data.userId)
+      );
+      allow create, update: if isStaff() && isAssignedDietitian(request.resource.data.userId);
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        (isStaff() && isAssignedDietitian(resource.data.userId))
+      );
     }
 
     // =========================================================================
@@ -172,7 +201,7 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update: if isAuthenticated() && (
+      allow update, delete: if isAuthenticated() && (
         (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
         isAssignedDietitian(resource.data.userId)
       );
@@ -200,10 +229,9 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update: if isAuthenticated() && (
+      allow update, delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
-      allow delete: if isSuperAdmin();
     }
 
     // =========================================================================
@@ -220,7 +248,9 @@ service cloud.firestore {
         (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
         isAssignedDietitian(resource.data.userId)
       );
-      allow delete: if isSuperAdmin();
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
     }
 
     // =========================================================================
@@ -370,6 +400,11 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    match /meal_combo_templates/{templateId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+
     match /questionnaires/{qId} {
       allow read: if isAuthenticated();
       allow write: if isStaff();
@@ -392,7 +427,9 @@ service cloud.firestore {
         (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
         isAssignedDietitian(resource.data.userId)
       );
-      allow delete: if isSuperAdmin();
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
+      );
     }
 
     // =========================================================================

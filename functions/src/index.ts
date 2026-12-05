@@ -1,8 +1,12 @@
 import * as functions from "firebase-functions";
-import * as admin from "firebase-admin";
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getAuth, UserRecord } from "firebase-admin/auth";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
 
-admin.initializeApp();
-const db = admin.firestore();
+const app = getApps().length > 0 ? getApps()[0] : initializeApp();
+const databaseId = process.env.FIRESTORE_DATABASE_ID || "default";
+const db = getFirestore(app, databaseId);
+const auth = getAuth(app);
 
 /**
  * Trusted role verification strictly via Firebase Auth custom claims.
@@ -119,8 +123,8 @@ export const bootstrapAdmin = functions.https.onCall(async (data, context) => {
   }
 
   try {
-    const user = await admin.auth().getUserByEmail(targetEmail.trim());
-    await admin.auth().setCustomUserClaims(user.uid, {
+    const user = await auth.getUserByEmail(targetEmail.trim());
+    await auth.setCustomUserClaims(user.uid, {
       super_admin: true,
       admin: true,
       role: "super_admin",
@@ -133,7 +137,7 @@ export const bootstrapAdmin = functions.https.onCall(async (data, context) => {
         displayName: user.displayName || "Clinic Super Admin",
         role: "super_admin",
         status: "active",
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true }
     );
@@ -143,7 +147,7 @@ export const bootstrapAdmin = functions.https.onCall(async (data, context) => {
       targetUid: user.uid,
       targetEmail: user.email,
       performedBy: context.auth?.uid || "initial_bootstrap",
-      timestamp: admin.firestore.FieldValue.serverTimestamp(),
+      timestamp: FieldValue.serverTimestamp(),
     });
 
     return { success: true, uid: user.uid, role: "super_admin" };
@@ -178,10 +182,10 @@ export const upsertStaffAccount = functions.https.onCall(async (data, context) =
     throw new functions.https.HttpsError("invalid-argument", "Role must be 'dietitian' or 'super_admin'.");
   }
 
-  let userRecord: admin.auth.UserRecord;
+  let userRecord: UserRecord;
   try {
-    userRecord = await admin.auth().getUserByEmail(String(email).trim());
-    await admin.auth().updateUser(userRecord.uid, {
+    userRecord = await auth.getUserByEmail(String(email).trim());
+    await auth.updateUser(userRecord.uid, {
       displayName: String(displayName).trim(),
       disabled: status !== "active",
     });
@@ -190,7 +194,7 @@ export const upsertStaffAccount = functions.https.onCall(async (data, context) =
       if (!password || String(password).length < 6) {
         throw new functions.https.HttpsError("invalid-argument", "Password (min 6 chars) is required for a new staff account.");
       }
-      userRecord = await admin.auth().createUser({
+      userRecord = await auth.createUser({
         email: String(email).trim(),
         password: String(password),
         displayName: String(displayName).trim(),
@@ -209,7 +213,7 @@ export const upsertStaffAccount = functions.https.onCall(async (data, context) =
       ? { role: "super_admin", super_admin: true, admin: true, dietitian: false }
       : { role: "dietitian", dietitian: true, super_admin: false, admin: false };
 
-  await admin.auth().setCustomUserClaims(userRecord.uid, claims);
+  await auth.setCustomUserClaims(userRecord.uid, claims);
 
   const staffProfile = {
     uid: userRecord.uid,
@@ -220,7 +224,7 @@ export const upsertStaffAccount = functions.https.onCall(async (data, context) =
     phone: String(phone),
     status: String(status),
     isAvailable: Boolean(isAvailable),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   };
 
   await db.collection("users").doc(userRecord.uid).set(staffProfile, { merge: true });
@@ -232,7 +236,7 @@ export const upsertStaffAccount = functions.https.onCall(async (data, context) =
     role,
     status,
     performedBy: context.auth!.uid,
-    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+    timestamp: FieldValue.serverTimestamp(),
   });
 
   return { success: true, uid: userRecord.uid, role };
@@ -264,7 +268,7 @@ export const assignPatientToDietitian = functions.https.onCall(async (data, cont
       dietitianId: String(dietitianId),
       dietitianName,
       assignedBy: context.auth!.uid,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true }
   );
@@ -274,7 +278,7 @@ export const assignPatientToDietitian = functions.https.onCall(async (data, cont
     {
       assignedAdminId: String(dietitianId),
       assignedAdminName: dietitianName,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true }
   );
@@ -287,7 +291,7 @@ export const assignPatientToDietitian = functions.https.onCall(async (data, cont
     dietitianId,
     dietitianName,
     performedBy: context.auth!.uid,
-    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+    timestamp: FieldValue.serverTimestamp(),
   });
 
   return { success: true, patientId, dietitianId, dietitianName };
@@ -309,6 +313,8 @@ export const publishDietPlan = functions.https.onCall(async (data, context) => {
     notes = "",
     effectiveStartDate,
     effectiveEndDate = null,
+    durationDays = 14,
+    selectedComboIds = {},
     date, // optional legacy param
     meals,
     status = "published",
@@ -380,6 +386,31 @@ export const publishDietPlan = functions.https.onCall(async (data, context) => {
         };
       }
     }
+    const rawFoodItems = Array.isArray(m.foodItems) ? m.foodItems : [];
+    const normalizedFoodItems = rawFoodItems.map((fi: any, fiIdx: number) => ({
+      itemId: String(fi.itemId || `item_${fiIdx}`),
+      foodId: String(fi.foodId || fi.id || ""),
+      name: String(fi.name || "Food Item"),
+      quantity: Number(fi.quantity ?? 1),
+      unit: String(fi.unit || "servings"),
+      calories: Number(fi.calories ?? 0),
+      proteinGrams: Number(fi.proteinGrams ?? 0),
+      carbsGrams: Number(fi.carbsGrams ?? 0),
+      fatsGrams: Number(fi.fatsGrams ?? 0),
+      hasVerifiedNutrition: fi.hasVerifiedNutrition !== false,
+      referenceQuantity: Number(fi.referenceQuantity ?? 100),
+      referenceUnit: String(fi.referenceUnit || "g"),
+      caloriesPerRef: Number(fi.caloriesPerRef ?? fi.calories ?? 0),
+      proteinPerRef: Number(fi.proteinPerRef ?? fi.proteinGrams ?? 0),
+      carbsPerRef: Number(fi.carbsPerRef ?? fi.carbsGrams ?? 0),
+      fatsPerRef: Number(fi.fatsPerRef ?? fi.fatsGrams ?? 0),
+      unitConversions:
+        fi.unitConversions && typeof fi.unitConversions === "object"
+          ? fi.unitConversions
+          : {},
+      imageUrl: fi.imageUrl || null,
+    }));
+
     return {
       mealId: m.mealId || slotId,
       slotId,
@@ -395,6 +426,10 @@ export const publishDietPlan = functions.https.onCall(async (data, context) => {
       proteinGrams: m.proteinGrams ?? null,
       carbsGrams: m.carbsGrams ?? null,
       fatsGrams: m.fatsGrams ?? null,
+      foodItems: normalizedFoodItems,
+      status: String(m.status || (status === "draft" ? "draft" : "published")),
+      version: Number(m.version ?? nextVersion),
+      hasVerifiedNutrition: m.hasVerifiedNutrition !== false,
       order: index,
     };
   });
@@ -415,12 +450,17 @@ export const publishDietPlan = functions.https.onCall(async (data, context) => {
     timezone,
     effectiveStartDate: startDate,
     effectiveEndDate: effectiveEndDate || null,
+    durationDays: Number(durationDays || 14),
+    selectedComboIds:
+      selectedComboIds && typeof selectedComboIds === "object"
+        ? selectedComboIds
+        : {},
     meals: formattedMeals,
     status: status === "draft" ? "draft" : "published",
     publishedBy: context.auth.uid,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
     ...(status !== "draft"
-      ? { publishedAt: admin.firestore.FieldValue.serverTimestamp() }
+      ? { publishedAt: FieldValue.serverTimestamp() }
       : {}),
   };
 
@@ -454,7 +494,7 @@ export const publishDietPlan = functions.https.onCall(async (data, context) => {
       {
         activeVersion: nextVersion,
         currentPlan: planPayload,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       }
     );
 
@@ -467,7 +507,7 @@ export const publishDietPlan = functions.https.onCall(async (data, context) => {
         dietitianApproved: true,
         hasPendingApproval: false,
         status: "active",
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true }
     );
@@ -481,7 +521,7 @@ export const publishDietPlan = functions.https.onCall(async (data, context) => {
     planId: versionedPlanId,
     version: nextVersion,
     performedBy: context.auth.uid,
-    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+    timestamp: FieldValue.serverTimestamp(),
   });
 
   return { success: true, planId: versionedPlanId, version: nextVersion, status: planPayload.status };
@@ -503,6 +543,9 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
     mealId,
     mealName,
     completed,
+    status = "completed",
+    actualQuantity = null,
+    skipReason = null,
     photoUrl = null,
     patientNote = null,
     timezone = "Asia/Kolkata",
@@ -522,9 +565,20 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
     throw new functions.https.HttpsError("permission-denied", "Unauthorized to update this patient's meal log.");
   }
 
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+    throw new functions.https.HttpsError("invalid-argument", "Invalid localDate format. Expected YYYY-MM-DD.");
+  }
+
   const currentFormatted = new Date().toLocaleDateString("en-CA", { timeZone: timezone });
   if (targetDate > currentFormatted) {
-    throw new functions.https.HttpsError("invalid-argument", "Future-dated check-ins are not permitted.");
+    throw new functions.https.HttpsError("invalid-argument", "Future-dated check-ins are view-only and not permitted.");
+  }
+
+  const todayMs = Date.parse(`${currentFormatted}T00:00:00Z`);
+  const targetMs = Date.parse(`${targetDate}T00:00:00Z`);
+  const maxPastMs = 30 * 24 * 60 * 60 * 1000;
+  if (!Number.isNaN(todayMs) && !Number.isNaN(targetMs) && (todayMs - targetMs) > maxPastMs) {
+    throw new functions.https.HttpsError("invalid-argument", "Meals older than 30 days are view-only and cannot be modified.");
   }
 
   // Determine assigned meals & meal name dynamically from active plan
@@ -547,8 +601,9 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
   const dailyLogRef = db.collection("daily_logs").doc(`${userId}_${targetDate}`);
   const streakStatsRef = db.collection("users").doc(String(userId)).collection("streak_stats").doc("current");
 
+  const isPartialOrSkipped = status === "partial" || status === "skipped";
   const batch = db.batch();
-  if (completed) {
+  if (completed || isPartialOrSkipped) {
     const logData: Record<string, any> = {
       id: mealDocId,
       userId: String(userId),
@@ -556,11 +611,14 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
       mealId: targetSlot,
       mealName: mealSnapshotName,
       localDate: targetDate,
-      completed: true,
+      completed: Boolean(completed && status === "completed"),
+      status: String(status),
       reviewed: false,
-      completedAt: admin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      completedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     };
+    if (actualQuantity) logData.actualQuantity = String(actualQuantity);
+    if (skipReason) logData.skipReason = String(skipReason);
     if (photoUrl) logData.photoUrl = photoUrl;
     if (patientNote) logData.patientNote = patientNote;
 
@@ -575,13 +633,16 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
           [targetSlot]: {
             mealId: targetSlot,
             mealName: mealSnapshotName,
-            completed: true,
-            isCompleted: true,
+            completed: Boolean(completed && status === "completed"),
+            status: String(status),
+            actualQuantity: actualQuantity || null,
+            skipReason: skipReason || null,
+            isCompleted: Boolean(completed && status === "completed"),
             photoUrl: photoUrl || null,
-            completedAt: admin.firestore.FieldValue.serverTimestamp(),
+            completedAt: FieldValue.serverTimestamp(),
           },
         },
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true }
     );
@@ -592,8 +653,8 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
       {
         userId: String(userId),
         date: targetDate,
-        meals: { [targetSlot]: admin.firestore.FieldValue.delete() },
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        meals: { [targetSlot]: FieldValue.delete() },
+        updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true }
     );
@@ -635,7 +696,7 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
       longestStreak,
       lastCheckInDate: activeDatesSet.size > 0 ? Array.from(activeDatesSet).sort().pop() : null,
       recentActiveDates: Array.from(activeDatesSet).sort().slice(-30),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true }
   );
@@ -705,8 +766,8 @@ export const reviewMealEntry = functions.https.onCall(async (data, context) => {
         reviewed: Boolean(reviewed),
         dietitianFeedback: String(feedback),
         reviewedBy: context.auth.uid,
-        reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        reviewedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true }
     );
@@ -721,7 +782,7 @@ export const reviewMealEntry = functions.https.onCall(async (data, context) => {
         body: String(feedback).trim(),
         type: "meal_feedback",
         read: false,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp(),
       });
   }
 
@@ -755,8 +816,8 @@ export const submitIntakeRevision = functions.https.onCall(async (data, context)
     userId: String(userId),
     revision: nextRevision,
     status: "submitted",
-    submittedAt: admin.firestore.FieldValue.serverTimestamp(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    submittedAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   };
 
   await intakesColl.doc(String(nextRevision)).set(payload);
@@ -766,7 +827,7 @@ export const submitIntakeRevision = functions.https.onCall(async (data, context)
       hasPendingApproval: true,
       currentIntakeRevision: nextRevision,
       intakeData: payload,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true }
   );
@@ -793,8 +854,8 @@ export const reviewIntake = functions.https.onCall(async (data, context) => {
   const updatePayload: Record<string, any> = {
     status,
     reviewedBy: context.auth.uid,
-    reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    reviewedAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   };
 
   if (clarificationNote) {
@@ -808,7 +869,7 @@ export const reviewIntake = functions.https.onCall(async (data, context) => {
       hasPendingApproval: status === "submitted" || status === "needs-information",
       dietitianApproved: status === "approved" || status === "reviewed",
       intakeClarificationNote: clarificationNote || null,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true }
   );
@@ -845,10 +906,10 @@ export const respondHelpRequest = functions.https.onCall(async (data, context) =
     adminResponse: String(adminResponse).trim(),
     status: String(status),
     respondedBy: context.auth.uid,
-    respondedAt: admin.firestore.FieldValue.serverTimestamp(),
+    respondedAt: FieldValue.serverTimestamp(),
     unreadByAdmin: false,
     unreadByPatient: true,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   });
 
   if (targetUserId) {
@@ -862,7 +923,7 @@ export const respondHelpRequest = functions.https.onCall(async (data, context) =
         type: "help_response",
         requestId: String(requestId),
         read: false,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp(),
       });
   }
 
@@ -897,7 +958,7 @@ export const sendCareMessage = functions.https.onCall(async (data, context) => {
     senderRole,
     messageText: String(messageText).trim(),
     mealContext: mealContext || null,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
   });
 
   return { success: true, messageId: docRef.id };
@@ -907,4 +968,89 @@ export const sendCareMessage = functions.https.onCall(async (data, context) => {
  * Legacy callable aliases kept compatible with repaired signatures.
  */
 export const publishDailyPlan = publishDietPlan;
+
+/**
+ * 10. Delete Patient Account & Entire Data (Self-Service or Super Admin).
+ */
+export const deletePatientAccount = functions.https.onCall(async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError("unauthenticated", "Authentication required.");
+  }
+
+  const targetUid = String(data?.userId || context.auth.uid);
+  const callerRole = getCallerRole(context);
+  const isSelf = context.auth.uid === targetUid;
+  if (!isSelf && callerRole !== "super_admin") {
+    throw new functions.https.HttpsError("permission-denied", "Only the patient or a Super Admin can delete an account.");
+  }
+
+  const subcollections = [
+    "clinical_intake",
+    "meal_logs",
+    "daily_logs",
+    "streak_stats",
+    "water_logs",
+    "step_logs",
+    "weight_logs",
+    "sleep_logs",
+    "bgl_logs",
+    "vitals_logs",
+    "audit_logs",
+    "notifications",
+    "admin_notes",
+    "medications",
+  ];
+  for (const sub of subcollections) {
+    const snap = await db.collection("users").doc(targetUid).collection(sub).get();
+    for (const d of snap.docs) {
+      await d.ref.delete();
+    }
+  }
+
+  const topCollections = [
+    "diet_plans",
+    "meal_combos",
+    "daily_logs",
+    "meal_swaps",
+    "consultation_bookings",
+    "help_requests",
+    "water_logs",
+    "weight_logs",
+    "step_logs",
+    "sleep_logs",
+    "bgl_logs",
+    "medications",
+    "workout_logs",
+    "medical_reports",
+    "questionnaire_submissions",
+    "invoices",
+  ];
+  for (const col of topCollections) {
+    const snap = await db.collection(col).where("userId", "==", targetUid).get();
+    for (const d of snap.docs) {
+      await d.ref.delete();
+    }
+  }
+
+  await db.collection("careAssignments").doc(targetUid).delete().catch(() => undefined);
+  await db.collection("patients").doc(targetUid).delete().catch(() => undefined);
+  await db.collection("users").doc(targetUid).delete().catch(() => undefined);
+
+  try {
+    await auth.deleteUser(targetUid);
+  } catch (e: any) {
+    if (e?.code !== "auth/user-not-found") {
+      functions.logger.warn(`Auth user delete warning for ${targetUid}: ${e?.message}`);
+    }
+  }
+
+  await db.collection("audit_logs").add({
+    action: "DELETE_USER_ACCOUNT",
+    targetUserId: targetUid,
+    performedBy: context.auth.uid,
+    timestamp: FieldValue.serverTimestamp(),
+  });
+
+  return { success: true, deletedUid: targetUid };
+});
 export const setMealCompletion = recordMealCheckIn;
