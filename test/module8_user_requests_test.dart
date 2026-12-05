@@ -112,9 +112,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Dietitian Follow-Up Plan'), findsOneWidget);
-        expect(find.text('Next: 2026-12-15'), findsOneWidget);
-        expect(find.text('Weight loss'), findsOneWidget);
+        expect(find.text('SKS Habit Prescription'), findsWidgets);
+        expect(find.text('Dietitian Follow-Up Plan'), findsNothing);
         expect(find.text('Start soaked fenugreek seeds at 7:00 AM'), findsOneWidget);
         expect(find.text('Keep 8,000 daily steps'), findsOneWidget);
         expect(find.text('Stop fried evening snacks'), findsOneWidget);

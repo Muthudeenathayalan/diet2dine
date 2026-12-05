@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nourish/core/theme/admin_colors.dart';
+import 'package:nourish/core/theme/app_colors.dart';
+import 'package:nourish/core/theme/app_theme.dart';
+import 'package:nourish/features/admin_dashboard/models/dietitian_model.dart';
+import 'package:nourish/features/admin_dashboard/presentation/screens/admin_main_scaffold.dart';
 import 'package:nourish/features/admin_dashboard/repositories/admin_portal_repository.dart';
 import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/auth/models/user_model.dart';
+import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
 import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
 import 'package:nourish/features/help_requests/controllers/help_request_controller.dart';
 import 'package:nourish/features/help_requests/models/help_request_model.dart';
@@ -123,5 +129,93 @@ void main() {
         );
       },
     );
+  });
+
+  group('Regression Tests: Intake Isolation & Cross-Account Protection', () {
+    test('New patient profile defaults to pending_approval without active plan', () {
+      const p1 = UserModel(
+        uid: 'new_user_1',
+        email: 'new1@test.com',
+        displayName: 'New Patient',
+        role: 'user',
+        status: 'pending_approval',
+        hasActivePlan: false,
+      );
+      expect(p1.hasActivePlan, isFalse);
+      expect(p1.hasPendingApproval, isTrue);
+      expect(p1.dietitianApproved, isFalse);
+    });
+
+    for (final entry in <String, Size>{
+      'Desktop (1280x800)': const Size(1280, 800),
+      'Tablet (768x1024)': const Size(768, 1024),
+      'Mobile (390x844)': const Size(390, 844),
+    }.entries) {
+      testWidgets('AdminMainScaffold renders cleanly on ${entry.key} without overflow and scopes Dietitian nav',
+          (tester) async {
+        tester.view.physicalSize = entry.value;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final isDesktop = entry.value.width >= 860;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              allPatientsProvider.overrideWith((ref) => Stream.value(const <UserModel>[])),
+              allDietitiansProvider.overrideWith((ref) => Stream.value(const <DietitianModel>[])),
+              scopedPublishedPlansProvider.overrideWith((ref) => Stream.value(const <DietPlanModel>[])),
+              scopedRecentDailyLogsProvider.overrideWith((ref) => Stream.value(const <DailyLogSummary>[])),
+              scopedConsultationsProvider.overrideWith((ref) => Stream.value(const <ConsultationBooking>[])),
+              pendingSubmissionsProvider.overrideWith((ref) => Stream.value(const <QuestionnaireSubmission>[])),
+              allRequestsProvider.overrideWith((ref) => Stream.value(const <HelpRequestModel>[])),
+              recentAuditLogsProvider.overrideWith((ref) => Stream.value(const <Map<String, dynamic>>[])),
+              currentUserModelProvider.overrideWith(
+                (ref) => Stream.value(
+                  const UserModel(
+                    uid: 'rd_1',
+                    email: 'rd@clinic.com',
+                    displayName: 'Dr. Ananya RD',
+                    role: 'dietitian',
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.adminPortalTheme(),
+              home: const AdminMainScaffold(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+        expect(scaffold.backgroundColor, AdminColors.background);
+        expect(find.text('diet2dine'), findsOneWidget);
+        if (entry.value.width >= 1040) {
+          expect(find.text('Dietitian Workspace'), findsOneWidget);
+        }
+        if (isDesktop) {
+          expect(find.text('Dietitians'), findsNothing);
+          expect(find.text('Overview'), findsWidgets);
+        }
+      });
+    }
+
+    test('Admin Portal uses Lavender Serenity while Mobile retains Warm Cream palette', () {
+      final adminTheme = AppTheme.adminPortalTheme();
+      final mobileTheme = AppTheme.lightTheme();
+
+      expect(adminTheme.scaffoldBackgroundColor, const Color(0xFFF5F1F8));
+      expect(adminTheme.cardTheme.color, const Color(0xFFFFFFFF));
+      expect(adminTheme.colorScheme.primary, const Color(0xFF88739F));
+      expect(adminTheme.colorScheme.secondary, const Color(0xFFDCCDE8));
+      expect(adminTheme.colorScheme.tertiary, const Color(0xFFE9DCCF));
+      expect(adminTheme.colorScheme.onSurface, const Color(0xFF44394E));
+
+      expect(mobileTheme.scaffoldBackgroundColor, AppColors.backgroundLight);
+      expect(mobileTheme.colorScheme.primary, AppColors.primaryLight);
+    });
   });
 }

@@ -91,10 +91,10 @@ void main() {
       container.dispose();
     });
 
-    test('Initializes with Dr. Kayal preset and resolves active slot', () {
+    test('Initializes with standard schedule preset and resolves active slot', () {
       final state = container.read(patientScheduleProvider);
       expect(state.slots, isNotEmpty);
-      expect(state.getSlot('breakfast')?.targetTime, '11:00 AM');
+      expect(state.getSlot('breakfast')?.targetTime, '08:30 AM');
       expect(state.activeSlotId, isNotEmpty);
     });
 

@@ -11,6 +11,8 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
+  Timestamp,
 } from 'firebase/firestore';
 import {
   ref as storageRef,
@@ -25,7 +27,7 @@ let testEnv;
 
 test.before(async () => {
   testEnv = await initializeTestEnvironment({
-    projectId: 'diet2dine-security-test',
+    projectId: 'dietitian-67654',
     firestore: {
       rules: firestoreRules,
       host: '127.0.0.1',
@@ -249,8 +251,12 @@ test('Storage rules enforce private patient report/photo ownership and content t
     )
   );
 
-  // Staff can read Patient A's report, Patient B is denied
+  // Assigned Dietitian 1 can read Patient A's report; unassigned Dietitian 2 and Patient B are denied
+  const stRd2 = testEnv
+    .authenticatedContext('dietitian_2', { role: 'dietitian', dietitian: true })
+    .storage();
   await assertSucceeds(getBytes(storageRef(stRd, 'users/patient_a/reports/lab1.pdf')));
+  await assertFails(getBytes(storageRef(stRd2, 'users/patient_a/reports/lab1.pdf')));
   await assertFails(getBytes(storageRef(stB, 'users/patient_a/reports/lab1.pdf')));
   await assertFails(
     uploadString(
@@ -260,4 +266,150 @@ test('Storage rules enforce private patient report/photo ownership and content t
       { contentType: 'application/pdf' }
     )
   );
+});
+
+test('meal_combos rules enforce patient read-own and assigned-dietitian write-only', async () => {
+  const dbA = testEnv.authenticatedContext('patient_a', { role: 'user' }).firestore();
+  const dbB = testEnv.authenticatedContext('patient_b', { role: 'user' }).firestore();
+  const dbRd1 = testEnv
+    .authenticatedContext('dietitian_1', { role: 'dietitian', dietitian: true })
+    .firestore();
+  const dbRd2 = testEnv
+    .authenticatedContext('dietitian_2', { role: 'dietitian', dietitian: true })
+    .firestore();
+
+  // Assigned dietitian 1 can create/update combo for patient_a
+  await assertSucceeds(
+    setDoc(doc(dbRd1, 'meal_combos', 'combo_a_1'), {
+      comboId: 'combo_a_1',
+      userId: 'patient_a',
+      mealType: 'breakfast',
+      name: 'Custom Idli Breakfast',
+      status: 'published',
+      calories: 320,
+    })
+  );
+
+  // Patient A can read own combo, cannot create or tamper with combos
+  await assertSucceeds(getDoc(doc(dbA, 'meal_combos', 'combo_a_1')));
+  await assertFails(
+    setDoc(doc(dbA, 'meal_combos', 'combo_a_tamper'), {
+      userId: 'patient_a',
+      name: 'Self Tamper',
+    })
+  );
+
+  // Patient B and Unassigned Dietitian 2 cannot read or write Patient A's combo
+  await assertFails(getDoc(doc(dbB, 'meal_combos', 'combo_a_1')));
+  await assertFails(getDoc(doc(dbRd2, 'meal_combos', 'combo_a_1')));
+  await assertFails(
+    updateDoc(doc(dbRd2, 'meal_combos', 'combo_a_1'), { calories: 999 })
+  );
+});
+
+test('meal_combo_templates rules allow authenticated read and staff-only write', async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const dbA = testEnv.authenticatedContext('patient_a', { role: 'user' }).firestore();
+  const dbRd1 = testEnv
+    .authenticatedContext('dietitian_1', { role: 'dietitian', dietitian: true })
+    .firestore();
+
+  // Dietitian can create reusable combo template
+  await assertSucceeds(
+    setDoc(doc(dbRd1, 'meal_combo_templates', 'breakfast_1'), {
+      templateId: 'breakfast_1',
+      category: 'breakfast',
+      name: 'Breakfast Combo 1',
+      totalCalories: 320,
+    })
+  );
+
+  // Authenticated patient can read reusable library, cannot tamper or create
+  await assertSucceeds(getDoc(doc(dbA, 'meal_combo_templates', 'breakfast_1')));
+  await assertFails(
+    setDoc(doc(dbA, 'meal_combo_templates', 'patient_tamper'), {
+      templateId: 'patient_tamper',
+      name: 'Unauthorized',
+    })
+  );
+
+  // Unauthenticated reads are rejected
+  await assertFails(
+    getDoc(doc(unauthDb, 'meal_combo_templates', 'breakfast_1'))
+  );
+});
+
+test('Meal logging enforces localDate/logTimestamp bounds (30d past, non-future) and self-delete isolation', async () => {
+  const dbA = testEnv.authenticatedContext('patient_a', { role: 'user' }).firestore();
+  const dbB = testEnv.authenticatedContext('patient_b', { role: 'user' }).firestore();
+
+  const nowMs = Date.now();
+  const tenDaysAgoTs = Timestamp.fromMillis(nowMs - 10 * 24 * 60 * 60 * 1000);
+  const thirtyFiveDaysAgoTs = Timestamp.fromMillis(nowMs - 35 * 24 * 60 * 60 * 1000);
+  const futureTs = Timestamp.fromMillis(nowMs + 3 * 24 * 60 * 60 * 1000);
+
+  // Today / past within 30 days succeeds
+  await assertSucceeds(
+    setDoc(doc(dbA, 'users', 'patient_a', 'meal_logs', '2026-12-01_dinner'), {
+      userId: 'patient_a',
+      mealId: 'dinner',
+      localDate: '2026-12-01',
+      logTimestamp: tenDaysAgoTs,
+      completed: true,
+    })
+  );
+
+  // Malformed localDate, future timestamp, and >31d past timestamp are rejected
+  await assertFails(
+    setDoc(doc(dbA, 'users', 'patient_a', 'meal_logs', 'bad_date_dinner'), {
+      userId: 'patient_a',
+      mealId: 'dinner',
+      localDate: '12/01/2026',
+      completed: true,
+    })
+  );
+  await assertFails(
+    setDoc(doc(dbA, 'users', 'patient_a', 'meal_logs', '2099-01-01_lunch'), {
+      userId: 'patient_a',
+      mealId: 'lunch',
+      localDate: '2099-01-01',
+      logTimestamp: futureTs,
+      completed: true,
+    })
+  );
+  await assertFails(
+    setDoc(doc(dbA, 'users', 'patient_a', 'meal_logs', '2020-01-01_lunch'), {
+      userId: 'patient_a',
+      mealId: 'lunch',
+      localDate: '2020-01-01',
+      logTimestamp: thirtyFiveDaysAgoTs,
+      completed: true,
+    })
+  );
+
+  // Patient A can self-delete own disposable account data but never Patient B
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'users', 'patient_delete_me'), {
+      uid: 'patient_delete_me',
+      role: 'user',
+    });
+    await setDoc(doc(adminDb, 'users', 'patient_delete_me', 'meal_logs', 'log1'), {
+      userId: 'patient_delete_me',
+      completed: true,
+    });
+    await setDoc(doc(adminDb, 'diet_plans', 'plan_delete_me'), {
+      userId: 'patient_delete_me',
+      status: 'published',
+    });
+  });
+
+  const dbDel = testEnv.authenticatedContext('patient_delete_me', { role: 'user' }).firestore();
+  await assertSucceeds(deleteDoc(doc(dbDel, 'users', 'patient_delete_me', 'meal_logs', 'log1')));
+  await assertSucceeds(deleteDoc(doc(dbDel, 'diet_plans', 'plan_delete_me')));
+  await assertSucceeds(deleteDoc(doc(dbDel, 'users', 'patient_delete_me')));
+
+  // Cross-patient delete is strictly forbidden
+  await assertFails(deleteDoc(doc(dbB, 'users', 'patient_a')));
+  await assertFails(deleteDoc(doc(dbB, 'users', 'patient_a', 'meal_logs', '2026-12-01_dinner')));
 });

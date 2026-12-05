@@ -162,7 +162,7 @@ void main() {
 
       // Verify Step 3 Circadian Timings is active
       expect(find.text('3. Circadian Eating Schedule'), findsOneWidget);
-      expect(find.text('Dr. Kayal 11 AM Preset'), findsOneWidget);
+      expect(find.text('Rumetha 11 AM Preset'), findsOneWidget);
       expect(find.text('Submit for Dietitian Approval'), findsOneWidget);
     });
   });

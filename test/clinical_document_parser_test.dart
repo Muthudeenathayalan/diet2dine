@@ -3,10 +3,10 @@ import 'package:nourish/features/diet_plans/services/clinical_document_parser_se
 
 void main() {
   group('ClinicalDocumentParserService Tests', () {
-    test('Correctly extracts Dr. Kayal Vilizhi clinical sample', () {
+    test('Correctly extracts Rumetha clinical sample', () {
       final plan = ClinicalDocumentParserService.getDrKayalClinicalSample();
 
-      expect(plan.patientName, 'Dr Kayal vilizhi');
+      expect(plan.patientName, 'Rumetha');
       expect(plan.age, 37);
       expect(plan.gender, 'Female');
       expect(plan.weightKg, 65.0);
