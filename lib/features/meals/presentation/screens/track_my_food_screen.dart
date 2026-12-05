@@ -6,11 +6,18 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:nourish/core/theme/app_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
+import 'package:nourish/core/widgets/food_image_avatar.dart';
 import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dart';
 import 'package:nourish/features/diet_plans/controllers/patient_schedule_controller.dart';
+import 'package:nourish/features/diet_plans/data/food_image_catalog.dart';
+import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
+import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
 import 'package:nourish/features/meals/controllers/food_tracking_carousel_controller.dart';
+import 'package:nourish/features/meals/controllers/meal_controller.dart';
 import 'package:nourish/features/meals/models/food_combination_model.dart';
+import 'package:nourish/features/meals/models/meal_log_model.dart';
+import 'package:nourish/features/meals/models/meal_tracking_date_policy.dart';
 import 'package:nourish/features/meals/repositories/food_combinations_data.dart';
 import 'package:nourish/features/diet_plans/data/clinical_recipes_data.dart';
 import 'package:nourish/features/diet_plans/presentation/widgets/clinical_recipe_details_sheet.dart';
@@ -45,6 +52,109 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     });
   }
 
+  List<FoodCombinationModel> _assignedCombosForCategory(
+    DietPlanModel? plan,
+    String activeCategory,
+  ) {
+    if (plan == null || plan.isArchived) return const [];
+    final normalizedActive = MealCategories.normalize(activeCategory);
+    final matching = plan.meals
+        .where((m) => MealCategories.normalize(m.mealType) == normalizedActive)
+        .toList();
+    if (matching.isEmpty) return const [];
+
+    return List.generate(matching.length, (idx) {
+      final meal = matching[idx];
+      final items = meal.foodItems.isNotEmpty
+          ? meal.foodItems.map((fi) {
+              final qtyText = fi.quantity == fi.quantity.roundToDouble()
+                  ? fi.quantity.toInt().toString()
+                  : fi.quantity.toStringAsFixed(1);
+              return ComboFoodItem(
+                id: '${meal.mealId}_${fi.itemId}',
+                foodId: fi.foodId,
+                name: fi.name,
+                quantity: qtyText,
+                unit: FoodMeasurementUnits.shortLabel(fi.unit),
+                calories: fi.calories,
+                proteinGrams: fi.proteinGrams,
+                imageUrl: FoodImageCatalog.resolve(
+                  foodId: fi.foodId,
+                  explicitImageUrl: fi.imageUrl,
+                  foodName: fi.name,
+                ),
+              );
+            }).toList()
+          : [
+              ComboFoodItem(
+                id: '${meal.mealId}_summary',
+                foodId: meal.mealId,
+                name: meal.name,
+                quantity: meal.portion.isNotEmpty ? meal.portion : '1',
+                unit: '',
+                calories: meal.effectiveCalories ?? 0,
+                proteinGrams: meal.effectiveProtein ?? 0.0,
+                imageUrl: FoodImageCatalog.resolve(
+                  foodId: meal.mealId,
+                  explicitImageUrl: meal.imageUrl,
+                  foodName: meal.name,
+                ),
+              ),
+            ];
+
+      return FoodCombinationModel(
+        id: 'assigned_${meal.mealId}',
+        comboNumber: idx + 1,
+        category: MealCategories.toTrackingKey(meal.mealType),
+        title: meal.name,
+        portion: meal.portion,
+        calories: meal.effectiveCalories ?? 0,
+        proteinGrams: meal.effectiveProtein ?? 0.0,
+        carbsGrams: meal.effectiveCarbs ?? 0.0,
+        fatsGrams: meal.effectiveFats ?? 0.0,
+        fibreGrams: 0.0,
+        itemDetails: items,
+        clinicalTip: meal.dietitianNote.isNotEmpty
+            ? meal.dietitianNote
+            : 'Assigned directly by your Diet2Dine care team (${meal.time}).',
+        imageAsset: items.isNotEmpty && items.first.imageUrl != null
+            ? items.first.imageUrl!
+            : (FoodImageCatalog.resolve(
+                    foodId: meal.mealId,
+                    explicitImageUrl: meal.imageUrl,
+                    foodName: meal.name) ??
+                FoodImageCatalog.idli),
+        tags: ['DIETITIAN ASSIGNED', meal.time],
+      );
+    });
+  }
+
+  String _normalizeToTrackingCategory(String raw) {
+    final s = raw.trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+    if (s.contains('breakfast') ||
+        s.contains('early_morning') ||
+        s.contains('morning_booster')) {
+      return 'breakfast';
+    }
+    if (s.contains('lunch')) return 'lunch';
+    if (s.contains('dinner')) return 'dinner';
+    if (s.contains('pre_workout') || s.contains('preworkout') || s.contains('workout')) {
+      return 'pre_workout';
+    }
+    if (s.contains('bed_time') || s.contains('bedtime') || s.contains('night')) {
+      return 'bed_time';
+    }
+    if (s.contains('others') ||
+        s.contains('midday') ||
+        s.contains('refresh') ||
+        s.contains('snack') ||
+        s.contains('tea') ||
+        s.contains('coffee')) {
+      return 'others';
+    }
+    return 'lunch';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -54,7 +164,7 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
       if (widget.initialCategory != null) {
         ref
             .read(foodTrackingCarouselProvider.notifier)
-            .setActiveCategory(widget.initialCategory!);
+            .setActiveCategory(_normalizeToTrackingCategory(widget.initialCategory!));
       } else {
         _setInitialCategoryByTime();
       }
@@ -68,17 +178,25 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
   }
 
   void _setInitialCategoryByTime() {
-    final hour = _currentDateTime.hour;
-    String category = 'breakfast';
-    if (hour < 11) {
+    final totalMinutes = _currentDateTime.hour * 60 + _currentDateTime.minute;
+    String category = 'lunch';
+    if (totalMinutes >= 300 && totalMinutes < 660) {
+      // 05:00 AM - 10:59 AM
       category = 'breakfast';
-    } else if (hour < 16) {
+    } else if (totalMinutes >= 660 && totalMinutes < 930) {
+      // 11:00 AM - 03:29 PM (covers 1:56 PM cleanly)
       category = 'lunch';
-    } else if (hour < 18) {
+    } else if (totalMinutes >= 930 && totalMinutes < 1035) {
+      // 03:30 PM - 05:14 PM
+      category = 'others';
+    } else if (totalMinutes >= 1035 && totalMinutes < 1140) {
+      // 05:15 PM - 06:59 PM
       category = 'pre_workout';
-    } else if (hour < 21) {
+    } else if (totalMinutes >= 1140 && totalMinutes < 1290) {
+      // 07:00 PM - 09:29 PM
       category = 'dinner';
     } else {
+      // 09:30 PM - 04:59 AM
       category = 'bed_time';
     }
     ref
@@ -150,19 +268,45 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     final secondaryTextColor =
         isDark ? AppColors.secondaryTextDark : AppColors.secondaryTextLight;
 
-    final todayStr = DateFormat('yyyy-MM-dd').format(_currentDateTime);
+    final selectedLogDate = ref.watch(selectedTrackingDateProvider);
+    final dateCheck = MealTrackingDatePolicy.validate(selectedLogDate);
+    final isViewOnly = !dateCheck.canLog;
+    final logDateStr = dateCheck.targetDateStr;
     final userUid = user?.uid ?? 'demo_user';
-    final planParams = ActivePlanParams(userId: userUid, localDate: todayStr);
+    final planParams = ActivePlanParams(userId: userUid, localDate: logDateStr);
     final activePlanAsync = ref.watch(userActivePlanProvider(planParams));
     final plan = activePlanAsync.value;
+    final dateMealLogs = user != null
+        ? (ref
+                .watch(
+                  todayMealLogsProvider(
+                    MealLogParams(userId: user.uid, localDate: logDateStr),
+                  ),
+                )
+                .value ??
+            const <String, MealLogModel>{})
+        : const <String, MealLogModel>{};
 
     final trackingState = ref.watch(foodTrackingCarouselProvider);
+    final effectiveTrackedMap = <String, bool>{
+      if (dateCheck.isToday) ...trackingState.trackedCategories,
+      for (final log in dateMealLogs.values)
+        if (log.completed || log.isPartial || log.isSkipped)
+          _normalizeToTrackingCategory(log.mealId): true,
+    };
     final patientSchedule = ref.watch(patientScheduleProvider);
-    final activeCategory = trackingState.activeCategory;
-    final combinations = FoodCombinationsData.getByCategory(activeCategory);
+    final activeCategory = _normalizeToTrackingCategory(trackingState.activeCategory);
+    final assignedCombos = _assignedCombosForCategory(plan, activeCategory);
+    final defaultCombos = FoodCombinationsData.getByCategory(activeCategory);
+    final combinations = [
+      ...assignedCombos,
+      ...(defaultCombos.isNotEmpty
+          ? defaultCombos
+          : FoodCombinationsData.getByCategory('lunch')),
+    ];
 
     final trackedCount =
-        trackingState.trackedCategories.values.where((v) => v).length;
+        effectiveTrackedMap.values.where((v) => v).length;
 
     return Scaffold(
       backgroundColor:
@@ -307,51 +451,6 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      // 46 Clinical Recipes Button
-                      InkWell(
-                        onTap: () {
-                          ClinicalRecipeSearchSheet.show(
-                            context,
-                            initialMealSlot: activeCategory,
-                            onRecipeSelected: (recipe) {
-                              ClinicalRecipeDetailsSheet.show(
-                                context,
-                                recipe: recipe,
-                              );
-                            },
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(18),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: primaryColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: primaryColor.withValues(alpha: 0.35),
-                              width: 1.2,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.menu_book_rounded,
-                                  size: 14, color: primaryColor),
-                              const SizedBox(width: 4),
-                              Text(
-                                '46 Recipes',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -372,10 +471,201 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                 children: [
                   const SizedBox(height: 12),
 
+              // Consistent Past / Today / Future Date Navigation Bar
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: surfaceColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: dateCheck.isFuture
+                              ? const Color(0xFFF59E0B)
+                              : borderColor,
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Previous day',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => ref
+                                    .read(selectedTrackingDateProvider.notifier)
+                                    .previousDay(),
+                                icon: Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: primaryColor,
+                                ),
+                              ),
+                              ActionChip(
+                                avatar: Icon(
+                                  Icons.calendar_today_rounded,
+                                  size: 14,
+                                  color: primaryColor,
+                                ),
+                                label: Text(
+                                  dateCheck.isToday
+                                      ? 'Today, ${DateFormat('d MMM').format(selectedLogDate)}'
+                                      : DateFormat('EEE, d MMM yyyy')
+                                          .format(selectedLogDate),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: textColor,
+                                  ),
+                                ),
+                                onPressed: () async {
+                                  final clinicNow =
+                                      MealTrackingDatePolicy.clinicToday();
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: selectedLogDate,
+                                    firstDate: clinicNow.subtract(
+                                      const Duration(days: 90),
+                                    ),
+                                    lastDate: clinicNow.add(
+                                      const Duration(days: 30),
+                                    ),
+                                  );
+                                  if (picked != null) {
+                                    ref
+                                        .read(selectedTrackingDateProvider
+                                            .notifier)
+                                        .setDate(picked);
+                                  }
+                                },
+                              ),
+                              IconButton(
+                                tooltip: 'Next day',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => ref
+                                    .read(selectedTrackingDateProvider.notifier)
+                                    .nextDay(),
+                                icon: Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: primaryColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!dateCheck.isToday)
+                                TextButton(
+                                  onPressed: () => ref
+                                      .read(selectedTrackingDateProvider
+                                          .notifier)
+                                      .goToday(),
+                                  child: const Text(
+                                    'Today',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: dateCheck.isToday
+                                      ? const Color(0xFF10B981)
+                                          .withValues(alpha: 0.14)
+                                      : (dateCheck.isFuture
+                                          ? const Color(0xFFF59E0B)
+                                              .withValues(alpha: 0.16)
+                                          : (dateCheck.canLog
+                                              ? primaryColor
+                                                  .withValues(alpha: 0.14)
+                                              : Colors.grey
+                                                  .withValues(alpha: 0.16))),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  dateCheck.badgeLabel,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: dateCheck.isToday
+                                        ? const Color(0xFF047857)
+                                        : (dateCheck.isFuture
+                                            ? const Color(0xFFB45309)
+                                            : (dateCheck.canLog
+                                                ? primaryColor
+                                                : secondaryTextColor)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isViewOnly) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFFF59E0B)
+                                .withValues(alpha: 0.6),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.lock_clock_rounded,
+                              size: 16,
+                              color: Color(0xFFB45309),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                dateCheck.reasonMessage ??
+                                    'View-only date. Meal logging is disabled.',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF92400E),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
               // 1. MEAL CATEGORY SELECTOR TABS (From Handwritten Notes: Breakfast, Lunch, Dinner, Pre-work, Bedtime, Others)
               _buildCategoryTabs(
                 activeCategory: activeCategory,
-                trackedMap: trackingState.trackedCategories,
+                trackedMap: effectiveTrackedMap,
                 patientSchedule: patientSchedule,
                 primaryColor: primaryColor,
                 surfaceColor: surfaceColor,
@@ -419,6 +709,10 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                   combinations: combinations,
                   activeCategory: activeCategory,
                   trackingState: trackingState,
+                  effectiveTrackedMap: effectiveTrackedMap,
+                  dateLogs: dateMealLogs,
+                  isViewOnly: isViewOnly,
+                  viewOnlyReason: dateCheck.reasonMessage,
                   userId: userUid,
                   planId: plan?.planId ?? 'diet2dine_plan_standard',
                   planVersion: plan?.version ?? 1,
@@ -447,6 +741,9 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                   combinations: combinations,
                   activeCategory: activeCategory,
                   trackingState: trackingState,
+                  effectiveTrackedMap: effectiveTrackedMap,
+                  isViewOnly: isViewOnly,
+                  viewOnlyReason: dateCheck.reasonMessage,
                   userId: userUid,
                   planId: plan?.planId ?? 'diet2dine_plan_standard',
                   planVersion: plan?.version ?? 1,
@@ -893,6 +1190,10 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     required List<FoodCombinationModel> combinations,
     required String activeCategory,
     required FoodTrackingState trackingState,
+    required Map<String, bool> effectiveTrackedMap,
+    required Map<String, MealLogModel> dateLogs,
+    required bool isViewOnly,
+    String? viewOnlyReason,
     required String userId,
     required String planId,
     required int planVersion,
@@ -922,10 +1223,12 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
               },
               itemBuilder: (context, index) {
                 final combo = combinations[index];
-                final isSelectedAndTracked =
-                    (trackingState.selectedComboIds[activeCategory] ==
+                final hasFirestoreLog =
+                    dateLogs.values.any((l) => l.mealId == combo.category && (l.completed || l.isPartial || l.isSkipped));
+                final isSelectedAndTracked = hasFirestoreLog ||
+                    ((trackingState.selectedComboIds[activeCategory] ==
                             combo.id) &&
-                    (trackingState.trackedCategories[activeCategory] == true);
+                        (effectiveTrackedMap[activeCategory] == true));
 
                 return AnimatedBuilder(
                   animation: _pageController,
@@ -951,6 +1254,8 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                       userId: userId,
                       planId: planId,
                       planVersion: planVersion,
+                      isViewOnly: isViewOnly,
+                      viewOnlyReason: viewOnlyReason,
                     ),
                     onToggleItem: (itemId) {
                       _pauseAutoSwipeTemporarily();
@@ -1145,8 +1450,11 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) => Container(
                       color: isDark ? Colors.grey[850] : Colors.grey[300],
-                      child: Icon(Icons.restaurant_rounded,
-                          size: 70, color: primaryColor),
+                      child: Icon(
+                        Icons.restaurant_rounded,
+                        size: 70,
+                        color: primaryColor,
+                      ),
                     ),
                   ),
 
@@ -1189,7 +1497,9 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            'COMBO ${combo.comboNumber}',
+                            combo.id.startsWith('assigned_')
+                                ? 'PRESCRIBED PLAN'
+                                : 'COMBO ${combo.comboNumber}',
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -1780,22 +2090,40 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                   ),
                 ],
               ),
-              // Center: Food item title
+              // Center: Food item image + title
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  item.name,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight:
-                        isItemChecked ? FontWeight.bold : FontWeight.w500,
-                    color: isItemChecked ? textColor : secondaryTextColor,
-                    decoration:
-                        isItemChecked ? null : TextDecoration.lineThrough,
-                    height: 1.15,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                child: Row(
+                  children: [
+                    FoodImageAvatar(
+                      imageUrl: FoodImageCatalog.resolve(
+                        foodId: item.foodId ?? item.id,
+                        explicitImageUrl: item.imageUrl,
+                        foodName: item.name,
+                      ),
+                      foodName: item.name,
+                      size: 28,
+                      borderRadius: 7,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        item.name,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight:
+                              isItemChecked ? FontWeight.bold : FontWeight.w500,
+                          color: isItemChecked ? textColor : secondaryTextColor,
+                          decoration: isItemChecked
+                              ? null
+                              : TextDecoration.lineThrough,
+                          height: 1.15,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               // Bottom Row: Portion + Food Type
@@ -1970,6 +2298,9 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     required List<FoodCombinationModel> combinations,
     required String activeCategory,
     required FoodTrackingState trackingState,
+    required Map<String, bool> effectiveTrackedMap,
+    required bool isViewOnly,
+    String? viewOnlyReason,
     required String userId,
     required String planId,
     required int planVersion,
@@ -1988,19 +2319,25 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'All Combinations in this Slot',
-                style: AppTypography.serifHeading(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: textColor,
+              Expanded(
+                child: Text(
+                  'All Combinations in this Slot',
+                  style: AppTypography.serifHeading(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
+                  ),
                 ),
               ),
-              Text(
-                'Tap arrow to customize items',
-                style: AppTypography.caption(
-                  fontSize: 12,
-                  color: secondaryTextColor,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Tap arrow to customize items',
+                  textAlign: TextAlign.right,
+                  style: AppTypography.caption(
+                    fontSize: 12,
+                    color: secondaryTextColor,
+                  ),
                 ),
               ),
             ],
@@ -2016,7 +2353,7 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
               final isTicked =
                   (trackingState.selectedComboIds[activeCategory] ==
                           combo.id) &&
-                  (trackingState.trackedCategories[activeCategory] == true);
+                  (effectiveTrackedMap[activeCategory] == true);
 
               final isExpanded = _expandedComboIds.contains(combo.id);
 
@@ -2206,6 +2543,8 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                                 userId: userId,
                                 planId: planId,
                                 planVersion: planVersion,
+                                isViewOnly: isViewOnly,
+                                viewOnlyReason: viewOnlyReason,
                               ),
                               child: Container(
                                 padding: const EdgeInsets.all(8),
@@ -2488,6 +2827,8 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     required String userId,
     required String planId,
     required int planVersion,
+    bool isViewOnly = false,
+    String? viewOnlyReason,
   }) {
     _pauseAutoSwipeTemporarily();
     HapticFeedback.lightImpact();
@@ -2496,11 +2837,23 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
       context,
       combo: combo,
       category: combo.category,
-      onConfirm: () => _toggleTick(
+      isViewOnly: isViewOnly,
+      viewOnlyReason: viewOnlyReason,
+      onSubmitActivity: ({
+        required String status,
+        String? actualQuantity,
+        String? skipReason,
+        String? patientNote,
+      }) =>
+          _toggleTick(
         combo: combo,
         userId: userId,
         planId: planId,
         planVersion: planVersion,
+        status: status,
+        actualQuantity: actualQuantity,
+        skipReason: skipReason,
+        patientNote: patientNote,
       ),
     );
   }
@@ -2513,8 +2866,27 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     required String userId,
     required String planId,
     required int planVersion,
+    String status = 'completed',
+    String? actualQuantity,
+    String? skipReason,
+    String? patientNote,
   }) async {
     HapticFeedback.mediumImpact();
+    final selectedLogDate = ref.read(selectedTrackingDateProvider);
+    final dateCheck = MealTrackingDatePolicy.validate(selectedLogDate);
+    if (!dateCheck.canLog) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            dateCheck.reasonMessage ?? 'Meal logging is disabled for this date.',
+          ),
+          backgroundColor: const Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
+    final targetDateStr = dateCheck.targetDateStr;
 
     final isNowTracked = await ref
         .read(foodTrackingCarouselProvider.notifier)
@@ -2523,32 +2895,51 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
           userId: userId,
           planId: planId,
           planVersion: planVersion,
+          status: status,
+          actualQuantity: actualQuantity,
+          skipReason: skipReason,
+          patientNote: patientNote,
+          localDate: targetDateStr,
         );
 
     if (!mounted) return;
+
+    final catLabel = combo.category.toUpperCase().replaceAll('_', ' ');
+    final statusMsg = status == 'skipped'
+        ? '$catLabel marked SKIPPED for $targetDateStr.'
+        : status == 'partial'
+            ? '$catLabel marked PARTIAL for $targetDateStr.'
+            : (isNowTracked
+                ? 'Tracked! ${combo.title} completed for $catLabel ($targetDateStr).'
+                : '$catLabel untracked.');
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor:
-            isNowTracked ? const Color(0xFF10B981) : Colors.grey[800],
+        backgroundColor: status == 'skipped'
+            ? const Color(0xFFDC2626)
+            : status == 'partial'
+                ? const Color(0xFFD97706)
+                : (isNowTracked ? const Color(0xFF10B981) : Colors.grey[800]),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: Row(
           children: [
             Icon(
-              isNowTracked
-                  ? Icons.check_circle_rounded
-                  : Icons.remove_circle_outline_rounded,
+              status == 'skipped'
+                  ? Icons.cancel_outlined
+                  : status == 'partial'
+                      ? Icons.timelapse_rounded
+                      : (isNowTracked
+                          ? Icons.check_circle_rounded
+                          : Icons.remove_circle_outline_rounded),
               color: Colors.white,
               size: 20,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                isNowTracked
-                    ? 'Tracked! ${combo.title} recorded for ${combo.category.toUpperCase().replaceAll('_', ' ')}.'
-                    : '${combo.category.toUpperCase().replaceAll('_', ' ')} untracked.',
+                statusMsg,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,

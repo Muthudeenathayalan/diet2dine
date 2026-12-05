@@ -38,8 +38,8 @@ class UserProgressScreen extends ConsumerWidget {
       );
     }
 
-    final now = DateTime.now();
-    final todayStr = DateFormat('yyyy-MM-dd').format(now);
+    final selectedDate = ref.watch(selectedTrackingDateProvider);
+    final todayStr = DateFormat('yyyy-MM-dd').format(selectedDate);
     final streakStatsAsync = ref.watch(streakStatsProvider(user.uid));
     final stats = streakStatsAsync.value;
     final todayLogsAsync = ref.watch(
@@ -58,6 +58,23 @@ class UserProgressScreen extends ConsumerWidget {
           'Care Progress',
           style: AppTypography.serifHeading(fontSize: 22, color: textColor),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Chip(
+              avatar: Icon(Icons.calendar_today_rounded,
+                  size: 14, color: primaryColor),
+              label: Text(
+                DateFormat('d MMM yyyy').format(selectedDate),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(

@@ -221,14 +221,29 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
     required String userId,
     required String planId,
     required int planVersion,
+    String status = 'completed',
+    String? actualQuantity,
+    String? skipReason,
+    String? patientNote,
+    String? localDate,
   }) async {
-    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final targetDateStr =
+        localDate ?? DateFormat('yyyy-MM-dd').format(DateTime.now());
     final cat = combination.category.toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+    final normStatus = status == 'partial' || status == 'skipped'
+        ? status
+        : 'completed';
+    final isExplicitUpdate = actualQuantity != null ||
+        skipReason != null ||
+        patientNote != null ||
+        normStatus != 'completed';
     final isAlreadySelectedAndTracked =
         (state.selectedComboIds[cat] == combination.id) &&
         (state.trackedCategories[cat] == true);
 
-    final newTrackedState = !isAlreadySelectedAndTracked;
+    final newTrackedState = normStatus == 'completed'
+        ? (isExplicitUpdate ? true : !isAlreadySelectedAndTracked)
+        : false;
 
     final updatedCombos = Map<String, String>.from(state.selectedComboIds);
     updatedCombos[cat] = combination.id;
@@ -241,15 +256,19 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
       trackedCategories: updatedTracked,
     );
 
-    // Persist to SharedPreferences
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('$_prefPrefix${todayStr}_${cat}_id', combination.id);
-      await prefs.setBool(
-        '$_prefPrefix${todayStr}_${cat}_tracked',
-        newTrackedState,
-      );
-    } catch (_) {}
+    // Persist to SharedPreferences for today
+    if (localDate == null ||
+        localDate == DateFormat('yyyy-MM-dd').format(DateTime.now())) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+            '$_prefPrefix${targetDateStr}_${cat}_id', combination.id);
+        await prefs.setBool(
+          '$_prefPrefix${targetDateStr}_${cat}_tracked',
+          newTrackedState,
+        );
+      } catch (_) {}
+    }
 
     // Calculate dynamic nutrients and list of consumed items for dietitian
     final unselected = state.unselectedItemIds[combination.id] ?? {};
@@ -280,8 +299,12 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
         planVersion: planVersion > 0 ? planVersion : 1,
         mealId: cat,
         mealName: mealLogName,
-        localDate: todayStr,
-        completed: newTrackedState,
+        localDate: targetDateStr,
+        completed: normStatus == 'completed' ? newTrackedState : false,
+        status: normStatus,
+        actualQuantity: actualQuantity,
+        skipReason: skipReason,
+        patientNote: patientNote,
         totalAssignedMeals: 5,
       );
     } catch (_) {}

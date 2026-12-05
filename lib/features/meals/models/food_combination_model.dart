@@ -9,6 +9,8 @@ class ComboFoodItem {
   final bool isChecked;
   final int calories;
   final double proteinGrams;
+  final String? foodId;
+  final String? imageUrl;
 
   const ComboFoodItem({
     required this.id,
@@ -21,6 +23,8 @@ class ComboFoodItem {
     this.isChecked = true,
     this.calories = 0,
     this.proteinGrams = 0.0,
+    this.foodId,
+    this.imageUrl,
   });
 
   String get displayText {
@@ -48,6 +52,8 @@ class ComboFoodItem {
     bool? isChecked,
     int? calories,
     double? proteinGrams,
+    String? foodId,
+    String? imageUrl,
   }) {
     return ComboFoodItem(
       id: id ?? this.id,
@@ -60,6 +66,8 @@ class ComboFoodItem {
       isChecked: isChecked ?? this.isChecked,
       calories: calories ?? this.calories,
       proteinGrams: proteinGrams ?? this.proteinGrams,
+      foodId: foodId ?? this.foodId,
+      imageUrl: imageUrl ?? this.imageUrl,
     );
   }
 
@@ -75,6 +83,8 @@ class ComboFoodItem {
       'isChecked': isChecked,
       'calories': calories,
       'proteinGrams': proteinGrams,
+      if (foodId != null && foodId!.isNotEmpty) 'foodId': foodId,
+      if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
     };
   }
 
@@ -90,6 +100,8 @@ class ComboFoodItem {
       isChecked: map['isChecked'] as bool? ?? true,
       calories: (map['calories'] as num?)?.toInt() ?? 0,
       proteinGrams: (map['proteinGrams'] as num?)?.toDouble() ?? 0.0,
+      foodId: map['foodId'] as String?,
+      imageUrl: map['imageUrl'] as String?,
     );
   }
 }

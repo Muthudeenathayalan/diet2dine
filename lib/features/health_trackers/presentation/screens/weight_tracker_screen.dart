@@ -13,6 +13,44 @@ import 'package:nourish/features/health_trackers/repositories/health_tracker_rep
 class WeightTrackerScreen extends ConsumerWidget {
   const WeightTrackerScreen({super.key});
 
+  void _showEditDialog(BuildContext context, WidgetRef ref, String logId, double currentKg) {
+    final controller = TextEditingController(text: currentKg.toStringAsFixed(1));
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          'Edit Weight Entry',
+          style: AppTypography.serifHeading(fontSize: 20),
+        ),
+        content: NourishTextField(
+          label: 'Updated Weight (kg)',
+          hintText: 'e.g. 67.8',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          controller: controller,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () async {
+              final val = double.tryParse(controller.text.trim());
+              if (val != null && val > 20 && val < 350) {
+                await ref.read(healthTrackerRepositoryProvider).updateWeightLog(logId, val);
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              }
+            },
+            child: const Text('Update', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showLogDialog(BuildContext context, WidgetRef ref) {
     final controller = TextEditingController();
     showDialog(
@@ -190,12 +228,32 @@ class WeightTrackerScreen extends ConsumerWidget {
                                   ),
                                 ],
                               ),
-                              Text(
-                                '${log.weightKg} kg',
-                                style: AppTypography.title(
-                                  fontSize: 18,
-                                  color: AppColors.primary,
-                                ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${log.weightKg} kg',
+                                    style: AppTypography.title(
+                                      fontSize: 18,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    tooltip: 'Edit weight entry',
+                                    onPressed: () => _showEditDialog(
+                                      context,
+                                      ref,
+                                      log.id,
+                                      log.weightKg,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

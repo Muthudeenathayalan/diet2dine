@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/firebase/firebase_config.dart';
 import '../models/meal_log_model.dart';
+import '../models/meal_tracking_date_policy.dart';
 import '../models/streak_stats_model.dart';
 
 class MealCompletionResult {
@@ -52,9 +53,7 @@ class MealRepository {
           final map = <String, MealLogModel>{};
           for (final doc in snapshot.docs) {
             final model = MealLogModel.fromMap(doc.data(), doc.id);
-            if (model.completed) {
-              map[model.mealId] = model;
-            }
+            map[model.mealId] = model;
           }
           return map;
         });
@@ -108,10 +107,19 @@ class MealRepository {
     required String localDate,
     required bool completed,
     required int totalAssignedMeals,
+    String status = 'completed',
+    String? actualQuantity,
+    String? skipReason,
     String? photoUrl,
     String? patientNote,
     String timezone = 'Asia/Kolkata',
   }) async {
+    final dateCheck = MealTrackingDatePolicy.validateString(localDate);
+    if (!dateCheck.canLog) {
+      throw StateError(
+        dateCheck.reasonMessage ?? 'Meal logging is restricted for this date.',
+      );
+    }
     if (FirebaseConfig.hasCloudFunctions || FirebaseConfig.isEmulator) {
       try {
         final callable = _functions.httpsCallable('recordMealCheckIn');
@@ -125,6 +133,11 @@ class MealRepository {
           'date': localDate,
           'localDate': localDate,
           'completed': completed,
+          'status': status,
+          if (actualQuantity != null && actualQuantity.isNotEmpty)
+            'actualQuantity': actualQuantity,
+          if (skipReason != null && skipReason.isNotEmpty)
+            'skipReason': skipReason,
           'photoUrl': ?photoUrl,
           'patientNote': ?patientNote,
           'timezone': timezone,
@@ -158,6 +171,9 @@ class MealRepository {
       localDate: localDate,
       completed: completed,
       totalAssignedMeals: totalAssignedMeals,
+      status: status,
+      actualQuantity: actualQuantity,
+      skipReason: skipReason,
       photoUrl: photoUrl,
       patientNote: patientNote,
     );
@@ -222,10 +238,15 @@ class MealRepository {
     required String localDate,
     required bool completed,
     required int totalAssignedMeals,
+    String status = 'completed',
+    String? actualQuantity,
+    String? skipReason,
     String? photoUrl,
     String? patientNote,
   }) async {
     final mealDocId = '${localDate}_$mealId';
+    final parsedLogDate =
+        MealTrackingDatePolicy.parseYmd(localDate) ?? DateTime.now();
     final mealLogRef = _firestore
         .collection('users')
         .doc(userId)
@@ -237,7 +258,8 @@ class MealRepository {
         .collection('streak_stats')
         .doc('current');
 
-    if (completed) {
+    final isPartialOrSkipped = status == 'partial' || status == 'skipped';
+    if (completed || isPartialOrSkipped) {
       await mealLogRef.set({
         'id': mealDocId,
         'userId': userId,
@@ -247,7 +269,13 @@ class MealRepository {
         'slotId': mealId,
         'mealName': mealName,
         'localDate': localDate,
-        'completed': true,
+        'logTimestamp': Timestamp.fromDate(parsedLogDate),
+        'completed': status == 'completed' && completed,
+        'status': status,
+        if (actualQuantity != null && actualQuantity.isNotEmpty)
+          'actualQuantity': actualQuantity,
+        if (skipReason != null && skipReason.isNotEmpty)
+          'skipReason': skipReason,
         'reviewed': false,
         'photoUrl': ?photoUrl,
         'patientNote': ?patientNote,
@@ -323,7 +351,7 @@ class MealRepository {
     // Canonical daily_logs write (consistent fields for mobile & admin portal)
     final dailyLogRef =
         _firestore.collection('daily_logs').doc('${userId}_$localDate');
-    if (completed) {
+    if (completed || isPartialOrSkipped) {
       await dailyLogRef.set({
         'userId': userId,
         'date': localDate,
@@ -333,8 +361,13 @@ class MealRepository {
           mealId: {
             'mealId': mealId,
             'mealName': mealName,
-            'completed': true,
-            'isCompleted': true,
+            'completed': status == 'completed' && completed,
+            'status': status,
+            if (actualQuantity != null && actualQuantity.isNotEmpty)
+              'actualQuantity': actualQuantity,
+            if (skipReason != null && skipReason.isNotEmpty)
+              'skipReason': skipReason,
+            'isCompleted': status == 'completed' && completed,
             'photoUrl': ?photoUrl,
             'completedAt': FieldValue.serverTimestamp(),
           }

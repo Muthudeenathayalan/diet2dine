@@ -49,15 +49,25 @@ class HealthTrackerRepository {
     await docRef.set(item.toMap());
   }
 
-  // Water (no hardcoded fake glasses fallback)
-  Stream<WaterLog?> streamTodayWater(String userId, String date) {
-    final docId = '${userId}_$date';
-    return _firestore.collection('water_logs').doc(docId).snapshots().map((
-      doc,
-    ) {
-      if (!doc.exists) return null;
-      return WaterLog.fromFirestore(doc);
+  Future<void> updateWeightLog(String logId, double weightKg) async {
+    await _firestore.collection('weight_logs').doc(logId).update({
+      'weightKg': weightKg,
+      'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  // Water (no hardcoded fake glasses fallback; query-based so missing day doc returns null without PERMISSION_DENIED)
+  Stream<WaterLog?> streamTodayWater(String userId, String date) {
+    return _firestore
+        .collection('water_logs')
+        .where('userId', isEqualTo: userId)
+        .where('date', isEqualTo: date)
+        .limit(1)
+        .snapshots()
+        .map((snap) {
+          if (snap.docs.isEmpty) return null;
+          return WaterLog.fromFirestore(snap.docs.first);
+        });
   }
 
   Stream<List<WaterLog>> streamWaterHistory(String userId, {int limit = 30}) {
@@ -122,11 +132,16 @@ class HealthTrackerRepository {
 
   // Steps
   Stream<StepLog?> streamTodaySteps(String userId, String date) {
-    final docId = '${userId}_$date';
-    return _firestore.collection('step_logs').doc(docId).snapshots().map((doc) {
-      if (!doc.exists) return null;
-      return StepLog.fromFirestore(doc);
-    });
+    return _firestore
+        .collection('step_logs')
+        .where('userId', isEqualTo: userId)
+        .where('date', isEqualTo: date)
+        .limit(1)
+        .snapshots()
+        .map((snap) {
+          if (snap.docs.isEmpty) return null;
+          return StepLog.fromFirestore(snap.docs.first);
+        });
   }
 
   Stream<List<StepLog>> streamStepHistory(String userId, {int limit = 30}) {
@@ -172,13 +187,16 @@ class HealthTrackerRepository {
 
   // Sleep
   Stream<SleepLog?> streamTodaySleep(String userId, String date) {
-    final docId = '${userId}_$date';
-    return _firestore.collection('sleep_logs').doc(docId).snapshots().map((
-      doc,
-    ) {
-      if (!doc.exists) return null;
-      return SleepLog.fromFirestore(doc);
-    });
+    return _firestore
+        .collection('sleep_logs')
+        .where('userId', isEqualTo: userId)
+        .where('date', isEqualTo: date)
+        .limit(1)
+        .snapshots()
+        .map((snap) {
+          if (snap.docs.isEmpty) return null;
+          return SleepLog.fromFirestore(snap.docs.first);
+        });
   }
 
   Stream<List<SleepLog>> streamSleepHistory(String userId, {int limit = 30}) {
@@ -328,6 +346,69 @@ class HealthTrackerRepository {
         });
       }
     }
+  }
+
+  /// Admin/Dietitian-only follow-up tracking (never shown or pushed to user mobile app).
+  Future<void> saveAdminFollowUp({
+    required String userId,
+    required String followUpDate,
+    required String followUpFocus,
+    required String followUpInstructions,
+    required String staffName,
+  }) async {
+    final followUpData = {
+      'nextDate': followUpDate,
+      'focus': followUpFocus,
+      'instructions': followUpInstructions,
+      'status': 'scheduled',
+      'adminOnly': true,
+      'updatedBy': staffName,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('admin_notes')
+        .doc('follow_up')
+        .set(followUpData, SetOptions(merge: true));
+
+    await _firestore.collection('users').doc(userId).set({
+      'followUpPlan': followUpData,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// Sends Start•Keep•Stop habit prescription to the patient's mobile app.
+  Future<void> sendSksToUser({
+    required String userId,
+    required String startHabit,
+    required String keepHabit,
+    required String stopHabit,
+    required String staffName,
+  }) async {
+    await _firestore.collection('users').doc(userId).set({
+      'sksPrescription': {
+        'start': startHabit,
+        'keep': keepHabit,
+        'stop': stopHabit,
+        'updatedBy': staffName,
+        'updatedAt': FieldValue.serverTimestamp(),
+      },
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('notifications')
+        .add({
+      'title': 'Updated SKS Habit Plan',
+      'body': '$staffName updated your Start•Keep•Stop daily habits.',
+      'type': 'sks_prescription',
+      'read': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
   }
 
   Future<void> assignSksAndFollowUp({

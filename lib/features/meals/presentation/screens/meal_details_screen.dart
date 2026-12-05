@@ -1,18 +1,19 @@
-import 'package:file_picker/file_picker.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/food_image_avatar.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
+import '../../../diet_plans/data/food_image_catalog.dart';
+import '../../../diet_plans/models/meal_combo_models.dart';
 import '../../../diet_plans/models/meal_model.dart';
 import '../../../diet_plans/models/recipe_library_model.dart';
 import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
 import '../../controllers/meal_controller.dart';
 import '../../controllers/meal_swap_controller.dart';
 import '../../models/meal_log_model.dart';
+import '../../models/meal_tracking_date_policy.dart';
 import '../widgets/swap_my_plate_sheet.dart';
 
 class MealDetailsScreen extends ConsumerStatefulWidget {
@@ -35,10 +36,11 @@ class MealDetailsScreen extends ConsumerStatefulWidget {
 
 class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
   late bool _isCompleted;
+  String _selectedStatus = 'completed'; // 'completed', 'partial', 'skipped'
   double _quantity = 1.0;
+  final TextEditingController _actualQtyCtrl = TextEditingController();
+  final TextEditingController _skipReasonCtrl = TextEditingController();
   final TextEditingController _patientNoteCtrl = TextEditingController();
-  String? _uploadedPhotoUrl;
-  bool _isUploadingPhoto = false;
 
   @override
   void initState() {
@@ -48,47 +50,10 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
 
   @override
   void dispose() {
+    _actualQtyCtrl.dispose();
+    _skipReasonCtrl.dispose();
     _patientNoteCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickAndUploadMealPhoto(String userId) async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
-    );
-    if (picked == null) return;
-    setState(() => _isUploadingPhoto = true);
-    try {
-      final bytes = await picked.readAsBytes();
-      final storagePath =
-          'users/$userId/meal_photos/${DateTime.now().millisecondsSinceEpoch}_${picked.name}';
-      final refStorage = FirebaseStorage.instance.ref().child(storagePath);
-      await refStorage.putData(
-        bytes,
-        SettableMetadata(contentType: 'image/jpeg'),
-      );
-      final url = await refStorage.getDownloadURL();
-      if (mounted) {
-        setState(() {
-          _uploadedPhotoUrl = url;
-          _isUploadingPhoto = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Meal photo uploaded and ready to check in!'),
-            backgroundColor: AppColors.primary,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isUploadingPhoto = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Photo upload error: $e')),
-        );
-      }
-    }
   }
 
   void _openRequestChange(BuildContext context) {
@@ -111,6 +76,16 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
   }
 
   List<String> _extractIngredients() {
+    if (widget.meal.foodItems.isNotEmpty) {
+      return widget.meal.foodItems.map((fi) {
+        final qty = fi.quantity == fi.quantity.roundToDouble()
+            ? fi.quantity.toInt().toString()
+            : fi.quantity.toStringAsFixed(1);
+        final unit = FoodMeasurementUnits.shortLabel(fi.unit);
+        return '${fi.name} — $qty $unit (${fi.calories} kcal • P ${fi.proteinGrams.toStringAsFixed(1)}g • C ${fi.carbsGrams.toStringAsFixed(1)}g • F ${fi.fatsGrams.toStringAsFixed(1)}g)';
+      }).toList();
+    }
+
     final recipe = FoodRecipeLibrary.items.cast<FoodRecipeItem?>().firstWhere(
       (r) =>
           r?.name.toLowerCase().contains(widget.meal.name.toLowerCase()) ==
@@ -140,7 +115,10 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserModelProvider).value;
-    final todayFormatted = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final selectedDate = ref.watch(selectedTrackingDateProvider);
+    final dateValidation = MealTrackingDatePolicy.validate(selectedDate);
+    final todayFormatted = dateValidation.targetDateStr;
+    final isDateRestricted = !dateValidation.canLog;
     final mealActionState = ref.watch(mealActionControllerProvider);
     final isPending = mealActionState.pendingMealIds.contains(
       widget.meal.mealId,
@@ -169,7 +147,10 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
           .value;
       if (mealLogs != null) {
         existingLog = mealLogs[widget.meal.mealId];
-        _isCompleted = existingLog?.completed ?? false;
+        _isCompleted = existingLog?.isCompleted ?? false;
+        if (existingLog != null && _selectedStatus == 'completed') {
+          _selectedStatus = existingLog.status;
+        }
       }
     }
     final activePlanMealsCount = (user != null
@@ -370,8 +351,15 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                   orElse: () => null,
                                 );
 
+                            final hasAssignedMacros =
+                                displayedMeal.foodItems.isNotEmpty ||
+                                (displayedMeal.calories != null &&
+                                    displayedMeal.calories! > 0);
+
                             int baseCalories = 280;
-                            if (recipe != null) {
+                            if (hasAssignedMacros) {
+                              baseCalories = displayedMeal.effectiveCalories ?? 0;
+                            } else if (recipe != null) {
                               baseCalories = recipe.calories;
                             } else {
                               final slot = displayedMeal.mealType.toLowerCase();
@@ -386,12 +374,15 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                               }
                             }
 
-                            final double baseProtein =
-                                (baseCalories * 0.18 / 4).clamp(8.0, 32.0);
-                            final double baseCarbs =
-                                (baseCalories * 0.55 / 4).clamp(20.0, 75.0);
-                            final double baseFat =
-                                (baseCalories * 0.22 / 9).clamp(4.0, 18.0);
+                            final double baseProtein = hasAssignedMacros
+                                ? (displayedMeal.effectiveProtein ?? 0.0)
+                                : (baseCalories * 0.18 / 4).clamp(8.0, 32.0);
+                            final double baseCarbs = hasAssignedMacros
+                                ? (displayedMeal.effectiveCarbs ?? 0.0)
+                                : (baseCalories * 0.55 / 4).clamp(20.0, 75.0);
+                            final double baseFat = hasAssignedMacros
+                                ? (displayedMeal.effectiveFats ?? 0.0)
+                                : (baseCalories * 0.22 / 9).clamp(4.0, 18.0);
                             final double baseFiber =
                                 (baseCalories * 0.04).clamp(3.0, 12.0);
 
@@ -627,7 +618,63 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        ...ingredients.map((ing) {
+                        if (displayedMeal.foodItems.isNotEmpty)
+                          ...displayedMeal.foodItems.map((fi) {
+                            final qty = fi.quantity == fi.quantity.roundToDouble()
+                                ? fi.quantity.toInt().toString()
+                                : fi.quantity.toStringAsFixed(1);
+                            final unit = FoodMeasurementUnits.shortLabel(fi.unit);
+                            final img = FoodImageCatalog.resolve(
+                              foodId: fi.foodId,
+                              explicitImageUrl: fi.imageUrl,
+                              foodName: fi.name,
+                            );
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.backgroundLight,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: borderColor),
+                              ),
+                              child: Row(
+                                children: [
+                                  FoodImageAvatar(
+                                    imageUrl: img,
+                                    foodName: fi.name,
+                                    size: 40,
+                                    borderRadius: 10,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${fi.name} — $qty $unit',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            color: textColor,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${fi.calories} kcal • P ${fi.proteinGrams.toStringAsFixed(1)}g • C ${fi.carbsGrams.toStringAsFixed(1)}g • F ${fi.fatsGrams.toStringAsFixed(1)}g',
+                                          style: AppTypography.caption(
+                                            fontSize: 12,
+                                            color: secondaryTextColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          })
+                        else
+                          ...ingredients.map((ing) {
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: Row(
@@ -680,7 +727,7 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                'Meal Photo & Patient Note',
+                                'Daily Meal Activity & Note',
                                 style: AppTypography.title(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -740,49 +787,70 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                             ),
                           ],
                           const SizedBox(height: 12),
+                          const Text(
+                            'Daily Meal Status (prescribed meal stays unchanged):',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              ChoiceChip(
+                                label: const Text('Completed'),
+                                selected: _selectedStatus == 'completed',
+                                onSelected: (_) => setState(
+                                    () => _selectedStatus = 'completed'),
+                              ),
+                              ChoiceChip(
+                                label: const Text('Partially Completed'),
+                                selected: _selectedStatus == 'partial',
+                                onSelected: (_) =>
+                                    setState(() => _selectedStatus = 'partial'),
+                              ),
+                              ChoiceChip(
+                                label: const Text('Skipped'),
+                                selected: _selectedStatus == 'skipped',
+                                onSelected: (_) =>
+                                    setState(() => _selectedStatus = 'skipped'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if (_selectedStatus != 'skipped') ...[
+                            TextField(
+                              controller: _actualQtyCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Actual Quantity Consumed (optional)',
+                                hintText: 'e.g., 1 bowl / 150 g / half plate',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ] else ...[
+                            TextField(
+                              controller: _skipReasonCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Reason for Skipping',
+                                hintText: 'e.g., Fasting, Not hungry, Travelling',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
                           TextField(
                             controller: _patientNoteCtrl,
                             decoration: const InputDecoration(
-                              hintText: 'Optional note (e.g., light oil, full bowl)',
+                              labelText: 'Daily Meal Feedback (optional)',
+                              hintText: 'e.g., Felt full & energetic, mild bloating',
                               isDense: true,
                               border: OutlineInputBorder(),
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: _isUploadingPhoto
-                                    ? null
-                                    : () => _pickAndUploadMealPhoto(user.uid),
-                                icon: _isUploadingPhoto
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.camera_alt_outlined, size: 18),
-                                label: Text(
-                                  (_uploadedPhotoUrl ?? existingLog?.photoUrl) != null
-                                      ? 'Change Food Photo'
-                                      : 'Attach Food Photo',
-                                ),
-                              ),
-                              if ((_uploadedPhotoUrl ?? existingLog?.photoUrl) != null)
-                                const Text(
-                                  'Photo attached',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF15803D),
-                                  ),
-                                ),
-                            ],
                           ),
                         ],
                       ),
@@ -794,10 +862,16 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                   SizedBox(
                     height: 58,
                     child: ElevatedButton(
-                      onPressed: isPending || user == null
+                      onPressed: isPending || user == null || isDateRestricted
                           ? null
                           : () async {
-                              final newComp = !_isCompleted;
+                              final newComp = _selectedStatus == 'completed'
+                                  ? !_isCompleted
+                                  : false;
+                              final effectiveStatus =
+                                  (_selectedStatus == 'completed' && !newComp)
+                                      ? 'completed'
+                                      : _selectedStatus;
                               setState(() => _isCompleted = newComp);
                               await ref
                                   .read(mealControllerProvider.notifier)
@@ -810,10 +884,19 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                     localDate: todayFormatted,
                                     completed: newComp,
                                     totalAssignedMeals: activePlanMealsCount,
-                                    photoUrl: _uploadedPhotoUrl ?? existingLog?.photoUrl,
-                                    patientNote: _patientNoteCtrl.text.trim().isNotEmpty
-                                        ? _patientNoteCtrl.text.trim()
-                                        : null,
+                                    status: effectiveStatus,
+                                    actualQuantity:
+                                        _actualQtyCtrl.text.trim().isNotEmpty
+                                            ? _actualQtyCtrl.text.trim()
+                                            : null,
+                                    skipReason:
+                                        _skipReasonCtrl.text.trim().isNotEmpty
+                                            ? _skipReasonCtrl.text.trim()
+                                            : null,
+                                    patientNote:
+                                        _patientNoteCtrl.text.trim().isNotEmpty
+                                            ? _patientNoteCtrl.text.trim()
+                                            : null,
                                   );
                             },
                       style: ElevatedButton.styleFrom(
@@ -841,9 +924,15 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                               ),
                             )
                           : Text(
-                              _isCompleted
-                                  ? "I've had my ${widget.meal.mealType} • Undo"
-                                  : "I've had my ${widget.meal.mealType}",
+                              isDateRestricted
+                                  ? 'View Only (${dateValidation.isFuture ? 'Future Date' : 'Outside 30-Day Window'})'
+                                  : (_selectedStatus == 'partial'
+                                      ? 'Save Partial Meal Log'
+                                      : (_selectedStatus == 'skipped'
+                                          ? 'Save Skipped Meal Log'
+                                          : (_isCompleted
+                                              ? "I've had my ${widget.meal.mealType} • Undo"
+                                              : "I've had my ${widget.meal.mealType}"))),
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,

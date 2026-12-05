@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:nourish/core/firebase/firebase_config.dart';
 import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/auth/models/user_model.dart';
 import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
@@ -258,4 +259,49 @@ final patientWorkoutLogsProvider =
           .watch(healthTrackerRepositoryProvider)
           .streamWorkoutLogs(userId)
           .handleError((_) => const <WorkoutLogEntry>[]);
+    });
+
+final patientBookingsProvider =
+    StreamProvider.family<List<ConsultationBooking>, String>((ref, userId) {
+      return ref
+          .watch(healthTrackerRepositoryProvider)
+          .streamUserBookings(userId)
+          .handleError((_) => const <ConsultationBooking>[]);
+    });
+
+final patientMedicalReportsProvider =
+    StreamProvider.family<List<MedicalReportItem>, String>((ref, userId) {
+      return ref
+          .watch(healthTrackerRepositoryProvider)
+          .streamMedicalReports(userId)
+          .handleError((_) => const <MedicalReportItem>[]);
+    });
+
+final patientAdminNotesProvider =
+    StreamProvider.family<List<Map<String, dynamic>>, String>((ref, userId) {
+      return FirebaseConfig.firestore
+          .collection('users')
+          .doc(userId)
+          .collection('admin_notes')
+          .orderBy('createdAt', descending: true)
+          .limit(50)
+          .snapshots()
+          .map((snap) => snap.docs.map((d) => {'id': d.id, ...d.data()}).toList())
+          .handleError((_) => const <Map<String, dynamic>>[]);
+    });
+
+final patientIntakeMapProvider =
+    StreamProvider.family<Map<String, dynamic>?, String>((ref, userId) {
+      return FirebaseConfig.firestore
+          .collection('users')
+          .doc(userId)
+          .snapshots()
+          .map((snap) {
+            final raw = snap.data()?['clinicalIntake'];
+            if (raw is Map) {
+              return Map<String, dynamic>.from(raw);
+            }
+            return null;
+          })
+          .handleError((_) => null);
     });

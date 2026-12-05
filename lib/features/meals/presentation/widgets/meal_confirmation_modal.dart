@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/food_image_avatar.dart';
+import '../../../diet_plans/data/food_image_catalog.dart';
 import '../../controllers/food_tracking_carousel_controller.dart';
 import '../../models/food_combination_model.dart';
 import 'add_combo_item_modal.dart';
@@ -12,20 +14,39 @@ import 'add_combo_item_modal.dart';
 class MealConfirmationModal extends ConsumerStatefulWidget {
   final FoodCombinationModel combo;
   final String category;
-  final Future<void> Function() onConfirm;
+  final bool isViewOnly;
+  final String? viewOnlyReason;
+  final Future<void> Function()? onConfirm;
+  final Future<void> Function({
+    required String status,
+    String? actualQuantity,
+    String? skipReason,
+    String? patientNote,
+  })? onSubmitActivity;
 
   const MealConfirmationModal({
     super.key,
     required this.combo,
     required this.category,
-    required this.onConfirm,
+    this.isViewOnly = false,
+    this.viewOnlyReason,
+    this.onConfirm,
+    this.onSubmitActivity,
   });
 
   static Future<void> show(
     BuildContext context, {
     required FoodCombinationModel combo,
     required String category,
-    required Future<void> Function() onConfirm,
+    bool isViewOnly = false,
+    String? viewOnlyReason,
+    Future<void> Function()? onConfirm,
+    Future<void> Function({
+      required String status,
+      String? actualQuantity,
+      String? skipReason,
+      String? patientNote,
+    })? onSubmitActivity,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -34,7 +55,10 @@ class MealConfirmationModal extends ConsumerStatefulWidget {
       builder: (_) => MealConfirmationModal(
         combo: combo,
         category: category,
+        isViewOnly: isViewOnly,
+        viewOnlyReason: viewOnlyReason,
         onConfirm: onConfirm,
+        onSubmitActivity: onSubmitActivity,
       ),
     );
   }
@@ -46,6 +70,18 @@ class MealConfirmationModal extends ConsumerStatefulWidget {
 
 class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
   bool _isSubmitting = false;
+  String _selectedStatus = 'completed';
+  final _actualQuantityCtrl = TextEditingController();
+  final _skipReasonCtrl = TextEditingController();
+  final _patientNoteCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _actualQuantityCtrl.dispose();
+    _skipReasonCtrl.dispose();
+    _patientNoteCtrl.dispose();
+    super.dispose();
+  }
 
   String get _mealTitle {
     final cat = widget.category.toLowerCase().replaceAll('_', ' ').trim();
@@ -392,6 +428,17 @@ class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
                                   ),
                                 ),
                                 const SizedBox(width: 10),
+                                FoodImageAvatar(
+                                  imageUrl: FoodImageCatalog.resolve(
+                                    foodId: item.foodId ?? item.id,
+                                    explicitImageUrl: item.imageUrl,
+                                    foodName: item.name,
+                                  ),
+                                  foodName: item.name,
+                                  size: 36,
+                                  borderRadius: 8,
+                                ),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:
@@ -474,12 +521,14 @@ class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
                                     color: _mealAccentColor,
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    'Did you eat anything else during $_mealTitle?',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: textColor,
+                                  Expanded(
+                                    child: Text(
+                                      'Did you eat anything else during $_mealTitle?',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: textColor,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -587,6 +636,119 @@ class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 16),
+
+                        // Daily Intake Status & Optional Details (No photo upload)
+                        if (widget.isViewOnly) ...[
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(12),
+                              border:
+                                  Border.all(color: const Color(0xFFF59E0B)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.lock_clock_rounded,
+                                    color: Color(0xFFB45309), size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    widget.viewOnlyReason ??
+                                        'View-only date. Meal submission is disabled.',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF92400E),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                        Text(
+                          'Daily Meal Status',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: textColor,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            ChoiceChip(
+                              label: const Text('Completed'),
+                              selected: _selectedStatus == 'completed',
+                              selectedColor:
+                                  const Color(0xFF10B981).withValues(alpha: 0.2),
+                              onSelected: (_) =>
+                                  setState(() => _selectedStatus = 'completed'),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Partially Completed'),
+                              selected: _selectedStatus == 'partial',
+                              selectedColor:
+                                  const Color(0xFFF59E0B).withValues(alpha: 0.2),
+                              onSelected: (_) =>
+                                  setState(() => _selectedStatus = 'partial'),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Skipped'),
+                              selected: _selectedStatus == 'skipped',
+                              selectedColor:
+                                  const Color(0xFFEF4444).withValues(alpha: 0.2),
+                              onSelected: (_) =>
+                                  setState(() => _selectedStatus = 'skipped'),
+                            ),
+                          ],
+                        ),
+                        if (_selectedStatus == 'partial') ...[
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _actualQuantityCtrl,
+                            decoration: InputDecoration(
+                              labelText: 'Actual Quantity Consumed',
+                              hintText: 'e.g., Ate 1 of 2 idlis & half cup sambar',
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              isDense: true,
+                            ),
+                          ),
+                        ],
+                        if (_selectedStatus == 'skipped') ...[
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _skipReasonCtrl,
+                            decoration: InputDecoration(
+                              labelText: 'Reason for Skipping',
+                              hintText: 'e.g., Travelling, not hungry, acidity',
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              isDense: true,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _patientNoteCtrl,
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: 'Daily Meal Feedback (optional)',
+                            hintText: 'How did you feel after this meal?',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            isDense: true,
+                          ),
+                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -625,13 +787,31 @@ class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
                             ),
                             elevation: 2,
                           ),
-                          onPressed: _isSubmitting
+                          onPressed: (_isSubmitting || widget.isViewOnly)
                               ? null
                               : () async {
                                   setState(() => _isSubmitting = true);
                                   HapticFeedback.heavyImpact();
+                                  final submitFn = widget.onSubmitActivity;
+                                  final legacyFn = widget.onConfirm;
+                                  final status = _selectedStatus;
+                                  final qty = _actualQuantityCtrl.text.trim();
+                                  final reason = _skipReasonCtrl.text.trim();
+                                  final note = _patientNoteCtrl.text.trim();
                                   Navigator.of(context).pop();
-                                  await widget.onConfirm();
+                                  if (submitFn != null) {
+                                    await submitFn(
+                                      status: status,
+                                      actualQuantity:
+                                          qty.isNotEmpty ? qty : null,
+                                      skipReason:
+                                          reason.isNotEmpty ? reason : null,
+                                      patientNote:
+                                          note.isNotEmpty ? note : null,
+                                    );
+                                  } else if (legacyFn != null) {
+                                    await legacyFn();
+                                  }
                                 },
                           child: _isSubmitting
                               ? const SizedBox(
@@ -654,9 +834,13 @@ class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
                                     const SizedBox(width: 8),
                                     Flexible(
                                       child: Text(
-                                        isAlreadyTracked
-                                            ? 'Update $_mealTitle Tracking'
-                                            : 'I have had my $_mealTitle',
+                                        _selectedStatus == 'skipped'
+                                            ? 'Log $_mealTitle Skipped'
+                                            : _selectedStatus == 'partial'
+                                                ? 'Save Partial $_mealTitle'
+                                                : (isAlreadyTracked
+                                                    ? 'Update $_mealTitle Tracking'
+                                                    : 'I have had my $_mealTitle'),
                                         style: const TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.bold,

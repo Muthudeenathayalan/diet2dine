@@ -7,6 +7,9 @@ class MealLogModel {
   final String mealName;
   final String localDate; // YYYY-MM-DD
   final bool completed;
+  final String status; // 'completed', 'partial', 'skipped'
+  final String? actualQuantity;
+  final String? skipReason;
   final DateTime? completedAt;
   final String? photoUrl;
   final String? patientNote;
@@ -24,6 +27,9 @@ class MealLogModel {
     required this.mealName,
     required this.localDate,
     required this.completed,
+    this.status = 'completed',
+    this.actualQuantity,
+    this.skipReason,
     this.completedAt,
     this.photoUrl,
     this.patientNote,
@@ -32,6 +38,10 @@ class MealLogModel {
     this.reviewedBy,
     this.reviewedAt,
   });
+
+  bool get isCompleted => status == 'completed' || (completed && status != 'partial' && status != 'skipped');
+  bool get isPartial => status == 'partial';
+  bool get isSkipped => status == 'skipped';
 
   static DateTime? _parseDate(dynamic val) {
     if (val == null) return null;
@@ -46,6 +56,9 @@ class MealLogModel {
   }
 
   factory MealLogModel.fromMap(Map<String, dynamic> map, String docId) {
+    final comp = map['completed'] as bool? ?? true;
+    final parsedStatus = (map['status'] as String?) ??
+        (comp ? 'completed' : 'skipped');
     return MealLogModel(
       id: docId,
       userId: map['userId'] as String? ?? '',
@@ -54,7 +67,10 @@ class MealLogModel {
       mealId: (map['mealId'] ?? map['slotId']) as String? ?? '',
       mealName: map['mealName'] as String? ?? '',
       localDate: map['localDate'] as String? ?? '',
-      completed: map['completed'] as bool? ?? true,
+      completed: comp,
+      status: parsedStatus,
+      actualQuantity: map['actualQuantity'] as String?,
+      skipReason: map['skipReason'] as String?,
       completedAt: _parseDate(map['completedAt']),
       photoUrl: map['photoUrl'] as String?,
       patientNote: map['patientNote'] as String?,
@@ -76,6 +92,9 @@ class MealLogModel {
       'mealName': mealName,
       'localDate': localDate,
       'completed': completed,
+      'status': status,
+      if (actualQuantity != null) 'actualQuantity': actualQuantity,
+      if (skipReason != null) 'skipReason': skipReason,
       if (photoUrl != null) 'photoUrl': photoUrl,
       if (patientNote != null) 'patientNote': patientNote,
       'reviewed': reviewed,

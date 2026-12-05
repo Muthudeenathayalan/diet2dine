@@ -1,7 +1,27 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/meal_log_model.dart';
+import '../models/meal_tracking_date_policy.dart';
 import '../models/streak_stats_model.dart';
 import '../repositories/meal_repository.dart';
+
+class SelectedTrackingDateController extends Notifier<DateTime> {
+  @override
+  DateTime build() => MealTrackingDatePolicy.clinicToday();
+
+  void setDate(DateTime date) =>
+      state = MealTrackingDatePolicy.dateOnly(date);
+
+  void previousDay() => state = state.subtract(const Duration(days: 1));
+
+  void nextDay() => state = state.add(const Duration(days: 1));
+
+  void goToday() => state = MealTrackingDatePolicy.clinicToday();
+}
+
+final selectedTrackingDateProvider =
+    NotifierProvider<SelectedTrackingDateController, DateTime>(
+  SelectedTrackingDateController.new,
+);
 
 final mealRepositoryProvider = Provider<MealRepository>((ref) {
   return MealRepository();
@@ -44,6 +64,14 @@ final streakStatsProvider = StreamProvider.family<StreakStatsModel?, String>((
       .watch(mealRepositoryProvider)
       .getStreakStatsStream(userId)
       .handleError((_) => null);
+});
+
+final patientMealHistoryProvider =
+    StreamProvider.family<List<MealLogModel>, String>((ref, userId) {
+  return ref
+      .watch(mealRepositoryProvider)
+      .streamPatientMealHistory(userId, limit: 30)
+      .handleError((_) => const <MealLogModel>[]);
 });
 
 class MealActionState {
@@ -90,12 +118,22 @@ class MealActionController extends Notifier<MealActionState> {
     required String localDate,
     required bool completed,
     required int totalAssignedMeals,
+    String status = 'completed',
+    String? actualQuantity,
+    String? skipReason,
     String? photoUrl,
     String? patientNote,
     String timezone = 'Asia/Kolkata',
   }) async {
     // Prevent rapid duplicate clicks
     if (state.pendingMealIds.contains(mealId)) return null;
+
+    final dateCheck = MealTrackingDatePolicy.validateString(localDate);
+    if (!dateCheck.canLog) {
+      throw StateError(
+        dateCheck.reasonMessage ?? 'Meal logging is restricted for this date.',
+      );
+    }
 
     final updatedPending = Set<String>.from(state.pendingMealIds)..add(mealId);
     state = state.copyWith(
@@ -113,6 +151,9 @@ class MealActionController extends Notifier<MealActionState> {
         localDate: localDate,
         completed: completed,
         totalAssignedMeals: totalAssignedMeals,
+        status: status,
+        actualQuantity: actualQuantity,
+        skipReason: skipReason,
         photoUrl: photoUrl,
         patientNote: patientNote,
         timezone: timezone,
