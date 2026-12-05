@@ -30,22 +30,40 @@ class AdminSettingsScreen extends ConsumerWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'Portal & Clinical Settings',
-                    style: AppTypography.serifHeading(
-                      fontSize: 24,
-                      color: AdminColors.text,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.asset(
+                      'assets/images/admin_care_desk.jpg',
+                      width: 58,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Configure default prescription durations, tracking date windows, and UI accessibility.',
-                    style: AppTypography.caption(
-                      fontSize: 13,
-                      color: AdminColors.secondaryText,
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Portal & Clinical Settings',
+                          style: AppTypography.serifHeading(
+                            fontSize: 24,
+                            color: AdminColors.text,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Configure default prescription durations, tracking date windows, and UI accessibility.',
+                          style: AppTypography.caption(
+                            fontSize: 13,
+                            color: AdminColors.secondaryText,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

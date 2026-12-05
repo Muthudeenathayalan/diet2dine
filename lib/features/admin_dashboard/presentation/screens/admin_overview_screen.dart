@@ -185,11 +185,18 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(16),
                             child: Image.asset(
-                              'assets/images/admin_hero_nutrition.jpg',
-                              width: 260,
-                              height: 160,
+                              'assets/images/admin_plan_studio.jpg',
+                              width: 268,
+                              height: 164,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                              errorBuilder: (_, _, _) => Image.asset(
+                                'assets/images/admin_hero_nutrition.jpg',
+                                width: 268,
+                                height: 164,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
+                              ),
                             ),
                           ),
                         ],

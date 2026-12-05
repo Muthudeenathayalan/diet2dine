@@ -453,7 +453,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Compact 228px Lavender Serenity SaaS Sidebar on desktop / tablet
+                  // Compact 228px Sage & Botanical SaaS Sidebar on desktop / tablet
           if (isDesktop)
             Container(
               width: 228,
@@ -461,6 +461,65 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
+                    child: Container(
+                      height: 68,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AdminColors.border),
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.asset(
+                            'assets/images/admin_care_desk.jpg',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              color: AdminColors.secondarySoft,
+                            ),
+                          ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.08),
+                                  const Color(0xFF1B3325)
+                                      .withValues(alpha: 0.72),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const Positioned(
+                            left: 10,
+                            bottom: 8,
+                            right: 10,
+                            child: Row(
+                              children: [
+                                Icon(Icons.eco_rounded,
+                                    color: Colors.white, size: 13),
+                                SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    'Botanical Care Studio',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   Expanded(
                     child: ListView.builder(
                       padding: const EdgeInsets.symmetric(

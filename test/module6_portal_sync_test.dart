@@ -203,16 +203,16 @@ void main() {
       });
     }
 
-    test('Admin Portal uses Lavender Serenity while Mobile retains Warm Cream palette', () {
+    test('Admin Portal uses Sage & Botanical Olive while Mobile retains Warm Cream palette', () {
       final adminTheme = AppTheme.adminPortalTheme();
       final mobileTheme = AppTheme.lightTheme();
 
-      expect(adminTheme.scaffoldBackgroundColor, const Color(0xFFF5F1F8));
+      expect(adminTheme.scaffoldBackgroundColor, const Color(0xFFF3F6F2));
       expect(adminTheme.cardTheme.color, const Color(0xFFFFFFFF));
-      expect(adminTheme.colorScheme.primary, const Color(0xFF88739F));
-      expect(adminTheme.colorScheme.secondary, const Color(0xFFDCCDE8));
-      expect(adminTheme.colorScheme.tertiary, const Color(0xFFE9DCCF));
-      expect(adminTheme.colorScheme.onSurface, const Color(0xFF44394E));
+      expect(adminTheme.colorScheme.primary, const Color(0xFF3B6E52));
+      expect(adminTheme.colorScheme.secondary, const Color(0xFFDCE8DC));
+      expect(adminTheme.colorScheme.tertiary, const Color(0xFFE9E0D2));
+      expect(adminTheme.colorScheme.onSurface, const Color(0xFF243129));
 
       expect(mobileTheme.scaffoldBackgroundColor, AppColors.backgroundLight);
       expect(mobileTheme.colorScheme.primary, AppColors.primaryLight);

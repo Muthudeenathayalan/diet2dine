@@ -1,33 +1,33 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
-/// Diet2Dine Admin & Dietitian Portal — "Lavender Serenity" Healthcare SaaS Palette
+/// Diet2Dine Admin & Dietitian Portal — "Sage & Botanical Olive" Healthcare SaaS Palette
 /// Scoped exclusively to the Admin & Dietitian Web Portal (`/care/*`, `/admin/*`)
 /// while preserving the Warm Cream mobile app identity (`AppColors`).
-///   Background: #F5F1F8
+///   Background: #F3F6F2
 ///   Cards / Surface: #FFFFFF
-///   Primary: #88739F
-///   Primary Hover: #75618D
-///   Secondary: #DCCDE8
-///   Accent: #E9DCCF
-///   Text: #44394E
-///   Secondary Text: #756B7D
-///   Borders: #E8E1EC
+///   Primary: #3B6E52
+///   Primary Hover: #2C543E
+///   Secondary: #DCE8DC
+///   Accent / Highlight: #E9E0D2
+///   Text: #243129
+///   Secondary Text: #5D6D62
+///   Borders: #DCE3DA
 class AdminColors {
-  static const Color background = Color(0xFFF5F1F8);
+  static const Color background = Color(0xFFF3F6F2);
   static const Color card = Color(0xFFFFFFFF);
   static const Color surface = card;
-  static const Color primary = Color(0xFF88739F);
-  static const Color primaryHover = Color(0xFF75618D);
-  static const Color primaryDeep = primaryHover; // AA contrast text/icons on light lavender
+  static const Color primary = Color(0xFF3B6E52);
+  static const Color primaryHover = Color(0xFF2C543E);
+  static const Color primaryDeep = primaryHover; // AA contrast text/icons on soft sage
   static const Color onPrimary = Color(0xFFFFFFFF);
-  static const Color secondary = Color(0xFFDCCDE8);
-  static const Color secondarySoft = Color(0xFFEEE6F4);
-  static const Color accent = Color(0xFFE9DCCF);
-  static const Color accentSoft = Color(0xFFF6EFE8);
-  static const Color text = Color(0xFF44394E);
-  static const Color secondaryText = Color(0xFF756B7D);
-  static const Color border = Color(0xFFE8E1EC);
+  static const Color secondary = Color(0xFFDCE8DC);
+  static const Color secondarySoft = Color(0xFFEAF2EA);
+  static const Color accent = Color(0xFFE9E0D2);
+  static const Color accentSoft = Color(0xFFF5F0E7);
+  static const Color text = Color(0xFF243129);
+  static const Color secondaryText = Color(0xFF5D6D62);
+  static const Color border = Color(0xFFDCE3DA);
 
   // Backwards-compatible semantic names inside Admin Portal files
   static const Color backgroundLight = background;
@@ -64,10 +64,10 @@ class AdminColors {
   static const Color info = AppColors.info;
   static const Color infoLight = AppColors.infoLight;
 
-  static const Color shadow = Color(0x1044394E);
+  static const Color shadow = Color(0x10243129);
   static const List<BoxShadow> cardShadow = [
     BoxShadow(
-      color: Color(0x0D443B4B),
+      color: Color(0x0D243129),
       blurRadius: 16,
       offset: Offset(0, 4),
       spreadRadius: 0,

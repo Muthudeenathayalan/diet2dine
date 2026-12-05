@@ -655,6 +655,18 @@ class _AdminFoodLibraryScreenState
                       return Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.asset(
+                              'assets/images/foods/veg_salad.jpg',
+                              width: 58,
+                              height: 58,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
                           Expanded(child: titleCol),
                           const SizedBox(width: 16),
                           addBtn,

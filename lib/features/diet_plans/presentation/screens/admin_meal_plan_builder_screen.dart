@@ -969,22 +969,41 @@ class _AdminMealPlanBuilderScreenState
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              'Meal Combo Library & Patient Plan Builder',
-                              style: AppTypography.serifHeading(
-                                fontSize: 20,
-                                color: textColor,
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.asset(
+                                'assets/images/admin_plan_studio.jpg',
+                                width: 58,
+                                height: 48,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
                               ),
                             ),
-                            Text(
-                              'Build reusable Breakfast, Lunch & Dinner combos once, then assign 14-day patient plans.',
-                              style: AppTypography.caption(
-                                fontSize: 12,
-                                color: AdminColors.textSecondary,
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Meal Combo Library & Patient Plan Builder',
+                                    style: AppTypography.serifHeading(
+                                      fontSize: 20,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Build reusable Breakfast, Lunch & Dinner combos once, then assign 14-day patient plans.',
+                                    style: AppTypography.caption(
+                                      fontSize: 12,
+                                      color: AdminColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],

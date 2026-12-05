@@ -73,22 +73,40 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        'Dietitian & Staff Management',
-                        style: AppTypography.serifHeading(
-                          fontSize: 28,
-                          color: AdminColors.textLight,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          'assets/images/admin_clinical_care.jpg',
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Manage clinical dietitians, availability, roles, and patient care assignments.',
-                        style: AppTypography.caption(
-                          fontSize: 14,
-                          color: AdminColors.secondaryTextLight,
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Dietitian & Staff Management',
+                              style: AppTypography.serifHeading(
+                                fontSize: 26,
+                                color: AdminColors.textLight,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Manage clinical dietitians, availability, roles, and patient care assignments.',
+                              style: AppTypography.caption(
+                                fontSize: 13.5,
+                                color: AdminColors.secondaryTextLight,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],

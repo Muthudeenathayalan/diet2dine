@@ -324,17 +324,38 @@ class _AdminReportsBillingScreenState
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        'Meal Tracking Review, Practice Reports & Billing',
-                        style: AppTypography.serifHeading(fontSize: 26),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Inspect submitted patient daily meal adherence & status, export practice metrics, and manage invoices.',
-                        style: AppTypography.caption(fontSize: 14),
+                      if (MediaQuery.of(context).size.width >= 600) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.asset(
+                            'assets/images/admin_hero_nutrition.jpg',
+                            width: 60,
+                            height: 50,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) =>
+                                const SizedBox.shrink(),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Meal Tracking Review, Practice Reports & Billing',
+                              style: AppTypography.serifHeading(fontSize: 24),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Inspect submitted patient daily meal adherence & status, export practice metrics, and manage invoices.',
+                              style: AppTypography.caption(fontSize: 13.5),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

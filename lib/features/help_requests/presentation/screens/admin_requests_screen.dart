@@ -126,16 +126,48 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Care Communications, Consultations & Intake Reviews',
-                style: AppTypography.serifHeading(fontSize: 28),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AdminColors.card,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AdminColors.border),
+                ),
+                child: Row(
+                  children: [
+                    if (MediaQuery.of(context).size.width >= 600) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          'assets/images/admin_care_desk.jpg',
+                          width: 72,
+                          height: 58,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Care Communications, Consultations & Intake Reviews',
+                            style: AppTypography.serifHeading(fontSize: 24),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Manage unread patient messages, appointment slots, and clinical intake questionnaire reviews.',
+                            style: AppTypography.caption(fontSize: 13.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Manage unread patient messages, appointment slots, and clinical intake questionnaire reviews.',
-                style: AppTypography.caption(fontSize: 15),
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
 
               // Section Switcher
               Wrap(
