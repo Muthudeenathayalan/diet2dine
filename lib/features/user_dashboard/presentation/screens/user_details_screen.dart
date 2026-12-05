@@ -6,17 +6,15 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../auth/models/user_model.dart';
 import '../../../questionnaires/controllers/clinical_intake_controller.dart';
+import '../widgets/profile_edit_request_sheet.dart';
 
-class UserDetailsScreen extends ConsumerStatefulWidget {
+/// Neat, visual My Details screen organizing the patient's profile, body KPIs,
+/// nutrition profile, and daily routine with a 1-tap Edit & Approval Request workflow.
+class UserDetailsScreen extends ConsumerWidget {
   const UserDetailsScreen({super.key});
 
   @override
-  ConsumerState<UserDetailsScreen> createState() => _UserDetailsScreenState();
-}
-
-class _UserDetailsScreenState extends ConsumerState<UserDetailsScreen> {
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final firebaseUser = ref.watch(authStateProvider).value;
     final user =
         ref.watch(currentUserModelProvider).value ??
@@ -28,62 +26,59 @@ class _UserDetailsScreenState extends ConsumerState<UserDetailsScreen> {
                     (firebaseUser.displayName != null &&
                         firebaseUser.displayName!.trim().isNotEmpty)
                     ? firebaseUser.displayName!
-                    : 'Friend',
+                    : 'Member',
                 role: 'user',
                 hasActivePlan: true,
               )
             : null);
 
-    final intake = ref.watch(clinicalIntakeProvider);
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = isDark
-        ? AppColors.primaryDark
-        : AppColors.primaryLight;
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
-    final secondaryTextColor = isDark
-        ? AppColors.secondaryTextDark
-        : AppColors.secondaryTextLight;
+    const primaryColor = AppColors.primaryLight;
+    const surfaceColor = AppColors.surfaceLight;
+    const borderColor = AppColors.borderLight;
+    const textColor = AppColors.textLight;
+    const secondaryTextColor = AppColors.secondaryTextLight;
 
     if (user == null) {
-      return Scaffold(
-        backgroundColor: isDark
-            ? AppColors.backgroundDark
-            : AppColors.backgroundLight,
+      return const Scaffold(
+        backgroundColor: AppColors.backgroundLight,
         body: Center(child: CircularProgressIndicator(color: primaryColor)),
       );
     }
 
+    final intake = ref.watch(clinicalIntakeProvider);
+    final isApproved =
+        intake.status == 'approved' ||
+        (user.status == 'approved' && !intake.hasPendingApproval) ||
+        user.clinicalIntake?['status'] == 'approved';
+    final isPending = !isApproved &&
+        (intake.hasPendingApproval || intake.status == 'pending_approval');
+
     return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
+      backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
         title: Text(
-          'My Details & Clinical Intake',
+          'My Details',
           style: AppTypography.serifHeading(fontSize: 22, color: textColor),
         ),
         actions: [
-          TextButton.icon(
-            onPressed: () => context.push('/mandatory-intake?mode=edit'),
-            icon: Icon(
-              Icons.edit_note_rounded,
-              size: 20,
-              color: primaryColor,
-            ),
-            label: Text(
-              'Edit Intake',
-              style: AppTypography.button(
-                fontSize: 15,
-                color: primaryColor,
-                fontWeight: FontWeight.bold,
+          if (!isApproved && !isPending)
+            TextButton.icon(
+              onPressed: () => showProfileEditRequestSheet(
+                context,
+                ref: ref,
+                user: user,
+                intake: intake,
+              ),
+              icon: const Icon(Icons.edit_rounded, size: 18, color: primaryColor),
+              label: Text(
+                'Edit & Request',
+                style: AppTypography.button(
+                  fontSize: 14,
+                  color: primaryColor,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
-          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -92,106 +87,13 @@ class _UserDetailsScreenState extends ConsumerState<UserDetailsScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 20,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Profile Banner Card
+                  // 1. Identity + Status + Body KPIs Hero Card
                   Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: surfaceColor,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: borderColor, width: 1.2),
-                      boxShadow: AppColors.cardShadow,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 64,
-                          height: 64,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isDark
-                                ? AppColors.selectedSurfaceDark
-                                : AppColors.selectedSurfaceLight,
-                          ),
-                          child: Center(
-                            child: Text(
-                              user.displayName.isNotEmpty
-                                  ? user.displayName
-                                        .substring(0, 1)
-                                        .toUpperCase()
-                                  : 'U',
-                              style: AppTypography.serifHeading(
-                                fontSize: 28,
-                                color: primaryColor,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.displayName,
-                                style: AppTypography.title(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  color: textColor,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                user.email,
-                                style: AppTypography.caption(
-                                  fontSize: 14,
-                                  color: secondaryTextColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: intake.hasPendingApproval
-                                ? const Color(0xFFD97706).withValues(alpha: 0.12)
-                                : (isDark
-                                    ? AppColors.selectedSurfaceDark
-                                    : AppColors.selectedSurfaceLight),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            intake.hasPendingApproval
-                                ? 'Changes Pending Review'
-                                : (user.hasActivePlan ? 'Active Plan' : 'Awaiting Review'),
-                            style: AppTypography.caption(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: intake.hasPendingApproval
-                                  ? const Color(0xFFD97706)
-                                  : primaryColor,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // Current Intake Summary
-                  Container(
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: surfaceColor,
                       borderRadius: BorderRadius.circular(22),
@@ -199,154 +101,307 @@ class _UserDetailsScreenState extends ConsumerState<UserDetailsScreen> {
                       boxShadow: AppColors.cardShadow,
                     ),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'Clinical Intake Summary',
-                              style: AppTypography.serifHeading(
-                                fontSize: 20,
-                                color: textColor,
+                            CircleAvatar(
+                              radius: 28,
+                              backgroundColor: AppColors.selectedSurfaceLight,
+                              child: Text(
+                                user.displayName.isNotEmpty
+                                    ? user.displayName
+                                        .substring(0, 1)
+                                        .toUpperCase()
+                                    : 'M',
+                                style: AppTypography.serifHeading(
+                                  fontSize: 24,
+                                  color: primaryColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    user.displayName,
+                                    style: AppTypography.title(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.bold,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    user.email,
+                                    style: AppTypography.caption(
+                                      fontSize: 13.5,
+                                      color: secondaryTextColor,
+                                    ),
+                                  ),
+                                  if (user.phone != null &&
+                                      user.phone!.trim().isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      user.phone!,
+                                      style: AppTypography.caption(
+                                        fontSize: 12.5,
+                                        color: secondaryTextColor,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
                               decoration: BoxDecoration(
-                                color: primaryColor.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(8),
+                                color: isPending
+                                    ? const Color(0xFFFEF3C7)
+                                    : isApproved
+                                        ? const Color(0xFFDCFCE7)
+                                        : primaryColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
-                                'BMI: ${intake.bmi.toStringAsFixed(1)} (${intake.bmiCategory})',
+                                isPending
+                                    ? 'Request Pending'
+                                    : isApproved
+                                        ? 'Approved'
+                                        : 'Verified',
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.bold,
-                                  color: primaryColor,
+                                  color: isPending
+                                      ? const Color(0xFFB45309)
+                                      : isApproved
+                                          ? const Color(0xFF15803D)
+                                          : primaryColor,
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Your dietitian prepares your Focus Plate and Circadian Schedule based on this record.',
-                          style: AppTypography.body(
-                            fontSize: 14,
-                            color: secondaryTextColor,
+                        if (intake.hasPendingApproval) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFFBEB),
+                              borderRadius: BorderRadius.circular(12),
+                              border:
+                                  Border.all(color: const Color(0xFFFDE68A)),
+                            ),
+                            child: const Text(
+                              'Your edit request is with the Admin team and will update automatically once approved.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF92400E),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                         const SizedBox(height: 16),
-                        Divider(color: borderColor, height: 1),
-                        const SizedBox(height: 16),
-
-                        _buildDetailRow(
-                          'Physical Metrics',
-                          '${intake.heightCm.toStringAsFixed(0)} cm • ${intake.weightKg.toStringAsFixed(1)} kg (${intake.gender}, ${intake.age} yrs)',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Estimated BMR',
-                          '${intake.estimatedBmr} kcal / day (Mifflin-St Jeor)',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Ideal Weight Range',
-                          intake.idealWeightRange,
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Primary Goal',
-                          intake.primaryGoal.isNotEmpty ? intake.primaryGoal : 'Caloric Deficit & Longevity',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Dietary Preference',
-                          intake.dietPreference.isNotEmpty ? intake.dietPreference : 'Vegetarian',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Food Allergies',
-                          intake.allergies.isNotEmpty ? intake.allergies.join(', ') : 'None / No known allergies',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Food Dislikes',
-                          intake.dislikes.isNotEmpty ? intake.dislikes.join(', ') : 'None specified',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Medical Conditions',
-                          intake.medicalConditions.isNotEmpty ? intake.medicalConditions.join(', ') : 'None reported',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Circadian Meal Times',
-                          'B: ${intake.breakfastTime} | L: ${intake.lunchTime} | D: ${intake.dinnerTime}',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Sleep Schedule',
-                          'Wake: ${intake.wakeUpTime} | Bed: ${intake.bedTime}',
-                          textColor,
-                          secondaryTextColor,
-                        ),
-                        _buildDetailRow(
-                          'Approval Status',
-                          intake.hasPendingApproval ? 'Pending Dietitian Review' : 'Approved & Active',
-                          textColor,
-                          secondaryTextColor,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _kpiTile(
+                                'BMI',
+                                intake.bmi.toStringAsFixed(1),
+                                intake.bmiCategory,
+                                primaryColor,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _kpiTile(
+                                'Est. BMR',
+                                '${intake.estimatedBmr}',
+                                'kcal/day',
+                                const Color(0xFFEA580C),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _kpiTile(
+                                'Ideal Weight',
+                                intake.idealWeightRange,
+                                'Target range',
+                                const Color(0xFF059669),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(height: 16),
 
-                  const SizedBox(height: 24),
-
-                  SizedBox(
-                    height: 56,
-                    child: ElevatedButton.icon(
-                      onPressed: () => context.push('/mandatory-intake?mode=edit'),
-                      icon: const Icon(Icons.edit_note_rounded, size: 22),
-                      label: const Text('Edit Clinical Health Intake'),
+                  // 2. Personal & Body Metrics Card
+                  _sectionCard(
+                    surfaceColor: surfaceColor,
+                    borderColor: borderColor,
+                    icon: Icons.person_outline_rounded,
+                    title: 'Personal & Body Metrics',
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        _metricTile('Gender', intake.gender),
+                        _metricTile('Age', '${intake.age} yrs'),
+                        _metricTile('Height', '${intake.heightCm.toStringAsFixed(0)} cm'),
+                        _metricTile('Weight', '${intake.weightKg.toStringAsFixed(1)} kg'),
+                        _metricTile(
+                          'Primary Goal',
+                          intake.primaryGoal.isNotEmpty
+                              ? intake.primaryGoal
+                              : 'Weight loss',
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
 
-                  // Switch to Dietitian Portal Button
-                  SizedBox(
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(
-                          color: Color(0xFFDFBA63),
-                          width: 1.5,
+                  // 3. Diet & Health Profile Card
+                  _sectionCard(
+                    surfaceColor: surfaceColor,
+                    borderColor: borderColor,
+                    icon: Icons.health_and_safety_outlined,
+                    title: 'Diet & Clinical Profile',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _tagGroup(
+                          'Diet Preference',
+                          [
+                            intake.dietPreference.isNotEmpty
+                                ? intake.dietPreference
+                                : 'Vegetarian',
+                          ],
+                          primaryColor,
+                        ),
+                        const SizedBox(height: 12),
+                        _tagGroup(
+                          'Allergies',
+                          intake.allergies.isNotEmpty
+                              ? intake.allergies
+                              : const ['None'],
+                          const Color(0xFFD97706),
+                        ),
+                        const SizedBox(height: 12),
+                        _tagGroup(
+                          'Medical Conditions',
+                          intake.medicalConditions.isNotEmpty
+                              ? intake.medicalConditions
+                              : const ['None reported'],
+                          const Color(0xFF2563EB),
+                        ),
+                        if (intake.dislikes.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          _tagGroup(
+                            'Dislikes',
+                            intake.dislikes,
+                            secondaryTextColor,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // 4. Daily Routine Timings Card
+                  _sectionCard(
+                    surfaceColor: surfaceColor,
+                    borderColor: borderColor,
+                    icon: Icons.schedule_rounded,
+                    title: 'Daily Routine Schedule',
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        _timePill('Wake Up', intake.wakeUpTime),
+                        _timePill('Breakfast', intake.breakfastTime),
+                        _timePill('Lunch', intake.lunchTime),
+                        _timePill('Dinner', intake.dinnerTime),
+                        _timePill('Bedtime', intake.bedTime),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Primary CTA: Controlled Correction Request when locked/approved,
+                  // otherwise direct Edit & Request submission.
+                  if (isPending)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: const [
+                          Icon(
+                            Icons.hourglass_top_rounded,
+                            color: Color(0xFFB45309),
+                            size: 20,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Your clinical update request is pending dietitian review.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: 52,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: primaryColor,
+                          side: BorderSide(
+                            color: primaryColor.withValues(alpha: 0.45),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => showProfileEditRequestSheet(
+                          context,
+                          ref: ref,
+                          user: user,
+                          intake: intake,
+                        ),
+                        icon: const Icon(Icons.edit_note_rounded, size: 22),
+                        label: Text(
+                          isApproved
+                              ? 'Request Admin-Controlled Correction'
+                              : 'Edit Details & Request Admin Approval',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
+                    ),
+                  if (user.isStaff) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
                       onPressed: () => context.go('/care/overview'),
-                      icon: const Icon(
-                        Icons.admin_panel_settings_outlined,
-                        color: Color(0xFFDFBA63),
-                      ),
-                      label: const Text(
-                        'Switch to Dietitian Care Portal',
-                        style: TextStyle(
-                          color: Color(0xFFDFBA63),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
+                      label: const Text('Return to Care Portal'),
                     ),
-                  ),
-                  const SizedBox(height: 28),
+                  ],
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
@@ -356,58 +411,190 @@ class _UserDetailsScreenState extends ConsumerState<UserDetailsScreen> {
     );
   }
 
-  Widget _buildDetailRow(
-    String label,
-    String value,
-    Color textColor,
-    Color secondaryTextColor, {
-    String? note,
+  Widget _kpiTile(String label, String value, String sub, Color accent) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textLight,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            sub,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: AppColors.secondaryTextLight,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionCard({
+    required Color surfaceColor,
+    required Color borderColor,
+    required IconData icon,
+    required String title,
+    required Widget child,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor, width: 1.2),
+        boxShadow: AppColors.cardShadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 140,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: secondaryTextColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: textColor,
-                    fontWeight: FontWeight.w600,
-                  ),
+              Icon(icon, color: AppColors.primaryLight, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: AppTypography.serifHeading(
+                  fontSize: 18,
+                  color: AppColors.textLight,
                 ),
               ),
             ],
           ),
-          if (note != null) ...[
-            const SizedBox(height: 3),
-            Padding(
-              padding: const EdgeInsets.only(left: 140),
-              child: Text(
-                note,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontStyle: FontStyle.italic,
-                  color: secondaryTextColor.withValues(alpha: 0.8),
-                ),
-              ),
+          const Divider(height: 22),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _metricTile(String label, String value) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 135),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.backgroundLight,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.secondaryTextLight,
+              fontWeight: FontWeight.w600,
             ),
-          ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textLight,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tagGroup(String label, List<String> tags, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            color: AppColors.secondaryTextLight,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: tags
+              .map(
+                (t) => Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: color.withValues(alpha: 0.25)),
+                  ),
+                  child: Text(
+                    t,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _timePill(String label, String time) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.selectedSurfaceLight,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: AppColors.secondaryTextLight,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Text(
+            time,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primaryLight,
+            ),
+          ),
         ],
       ),
     );

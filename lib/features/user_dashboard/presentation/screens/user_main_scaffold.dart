@@ -206,6 +206,27 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (user?.isAdmin == true) ...[
+                                  OutlinedButton.icon(
+                                    onPressed: () => context.go('/care/overview'),
+                                    icon: const Icon(
+                                      Icons.admin_panel_settings_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Admin Portal'),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 38),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                ],
                                 // Profile / Settings Avatar Button
                                 InkWell(
                                   onTap: () => context.push('/app/settings'),

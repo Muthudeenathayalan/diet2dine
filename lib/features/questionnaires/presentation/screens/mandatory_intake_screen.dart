@@ -157,7 +157,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Loaded Dr. Kayal Vilizhi 11:00 AM late breakfast schedule!'),
+        content: Text('Loaded Rumetha 11:00 AM late breakfast schedule!'),
         duration: Duration(seconds: 1),
       ),
     );
@@ -180,8 +180,23 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   }
 
   Future<void> _submitIntake() async {
+    final existing = ref.read(clinicalIntakeProvider);
     final authUser = FirebaseAuth.instance.currentUser;
     final user = ref.read(currentUserModelProvider).value;
+    final alreadyApproved =
+        existing.status == 'approved' ||
+        (user?.dietitianApproved == true && !existing.hasPendingApproval);
+    if (alreadyApproved && !widget.isEditing) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Clinical intake is already approved.'),
+            backgroundColor: Color(0xFF10B981),
+          ),
+        );
+      }
+      return;
+    }
     final patientUid = authUser?.uid ?? user?.uid ?? 'active_patient';
 
     final profile = ClinicalIntakeProfile(
@@ -261,6 +276,20 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
     final textColor = isDark ? AppColors.textDark : AppColors.textLight;
     final secondaryTextColor =
         isDark ? AppColors.secondaryTextDark : AppColors.secondaryTextLight;
+
+    final intake = ref.watch(clinicalIntakeProvider);
+    final userModel = ref.watch(currentUserModelProvider).value;
+    final hasRealProfile =
+        userModel != null || intake.userId != 'guest_patient';
+    final isApprovedFromFirebase =
+        hasRealProfile &&
+        (intake.status == 'approved' ||
+            ((userModel?.dietitianApproved ?? false) &&
+                !intake.hasPendingApproval));
+    final isPendingFromFirebase =
+        hasRealProfile &&
+        !isApprovedFromFirebase &&
+        (intake.hasPendingApproval || intake.status == 'pending_approval');
 
     return Scaffold(
       backgroundColor:
@@ -344,6 +373,66 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (isApprovedFromFirebase && !widget.isEditing)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 14),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDCEBDD),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFF10B981)
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.verified_user_rounded,
+                                    color: Color(0xFF047857)),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Clinical Intake Approved. Duplicate submissions are locked; request an admin-controlled revision if corrections are needed.',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF065F46),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (isPendingFromFirebase)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 14),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8E8C9),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFFF59E0B)
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.hourglass_top_rounded,
+                                    color: Color(0xFFB45309)),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Clinical Intake Submitted • Awaiting Dietitian Approval.',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF92400E),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         if (widget.isEditing) _buildDietitianNoticeBanner(),
                         _buildCurrentStepView(
                           isDark,
@@ -360,7 +449,13 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
             ),
 
             // 3. Bottom Controls Bar
-            _buildBottomControls(isDark, surfaceColor, borderColor),
+            _buildBottomControls(
+              isDark,
+              surfaceColor,
+              borderColor,
+              isApprovedLocked: isApprovedFromFirebase && !widget.isEditing,
+              isPendingLocked: isPendingFromFirebase && !widget.isEditing,
+            ),
           ],
         ),
       ),
@@ -1312,7 +1407,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
               child: OutlinedButton.icon(
                 onPressed: _loadDrKayalPreset,
                 icon: const Icon(Icons.wb_sunny_rounded, size: 16),
-                label: const Text('Dr. Kayal 11 AM Preset'),
+                label: const Text('Rumetha 11 AM Preset'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFFD97706),
                   side: BorderSide(
@@ -1716,8 +1811,12 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   Widget _buildBottomControls(
     bool isDark,
     Color surfaceColor,
-    Color borderColor,
-  ) {
+    Color borderColor, {
+    bool isApprovedLocked = false,
+    bool isPendingLocked = false,
+  }) {
+    final hideSubmitOnFinalStep =
+        _currentStep == 2 && (isApprovedLocked || isPendingLocked);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
@@ -1752,7 +1851,30 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                 const SizedBox(width: 12),
               ],
               Expanded(
-                child: ElevatedButton(
+                child: hideSubmitOnFinalStep
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: isApprovedLocked
+                              ? const Color(0xFFDCEBDD)
+                              : const Color(0xFFF8E8C9),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          isApprovedLocked
+                              ? 'Approved by Dietitian'
+                              : 'Pending Dietitian Approval',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.bold,
+                            color: isApprovedLocked
+                                ? const Color(0xFF047857)
+                                : const Color(0xFFB45309),
+                          ),
+                        ),
+                      )
+                    : ElevatedButton(
                   onPressed: () {
                     if (_currentStep < 2) {
                       setState(() => _currentStep++);

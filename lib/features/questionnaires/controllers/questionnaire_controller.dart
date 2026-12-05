@@ -35,12 +35,17 @@ final userSubmissionsProvider =
 
 final pendingSubmissionsProvider =
     StreamProvider<List<QuestionnaireSubmission>>((ref) {
-      final currentUser = ref.watch(currentUserModelProvider).value;
+      ref.watch(
+        currentUserModelProvider.select(
+          (u) => '${u.value?.uid ?? ''}:${u.value?.role ?? ''}',
+        ),
+      );
+      final currentUser = ref.read(currentUserModelProvider).value;
       if (currentUser == null || !currentUser.isStaff) {
         return Stream.value(const []);
       }
-      final patients = ref.watch(allPatientsProvider).value ?? [];
-      final assignedIds = patients.map((p) => p.uid).toSet();
+      final idsKey = ref.watch(scopedPatientIdsKeyProvider);
+      final assignedIds = idsKey.isEmpty ? <String>{} : idsKey.split(',').toSet();
 
       return ref
           .watch(questionnaireRepositoryProvider)

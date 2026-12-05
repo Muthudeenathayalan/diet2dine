@@ -19,9 +19,6 @@ import '../../../meals/presentation/screens/track_my_food_screen.dart';
 import '../../../meals/presentation/widgets/swap_my_plate_sheet.dart';
 import '../../../questionnaires/controllers/clinical_intake_controller.dart';
 import '../../../questionnaires/models/clinical_intake_profile.dart';
-import '../../../diet_plans/presentation/widgets/clinical_recipe_search_sheet.dart';
-import '../../../diet_plans/presentation/widgets/clinical_recipe_details_sheet.dart';
-import '../../../diet_plans/presentation/widgets/no_fire_booklets_sheet.dart';
 import '../../../diet_plans/presentation/widgets/smart_grocery_list_modal.dart';
 import '../../../health_trackers/presentation/widgets/bedtime_reminder_card.dart';
 import '../../../health_trackers/controllers/health_tracker_controllers.dart';
@@ -98,7 +95,8 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
       return const Scaffold(body: Center(child: Diet2DineLoadingState()));
     }
 
-    final todayStr = DateFormat('yyyy-MM-dd').format(_currentDateTime);
+    final selectedDate = ref.watch(selectedTrackingDateProvider);
+    final todayStr = DateFormat('yyyy-MM-dd').format(selectedDate);
     final planParams = ActivePlanParams(userId: user.uid, localDate: todayStr);
     final activePlanAsync = ref.watch(userActivePlanProvider(planParams));
 
@@ -133,30 +131,31 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
             ? '${bookings.first.preferredDate} • ${bookings.first.preferredTimeSlot}'
             : 'Call ${bookings.first.status}')
         : 'Schedule slot';
-    final followUpDate =
-        (user.followUpPlan?['nextDate'] as String?)?.trim() ?? '';
-    final followUpMetric =
-        followUpDate.isNotEmpty ? 'Next: $followUpDate' : 'Admin SKS';
     final sksStart = (user.sksPrescription?['start'] as String?)?.trim();
     final sksKeep = (user.sksPrescription?['keep'] as String?)?.trim();
     final sksStop = (user.sksPrescription?['stop'] as String?)?.trim();
+    final String sksMetric =
+        (sksStart != null && sksStart.isNotEmpty) ? 'Start•Keep•Stop' : 'Habit Plan';
 
     return Scaffold(
       backgroundColor: isDark
           ? AppColors.backgroundDark
           : AppColors.backgroundLight,
       body: SafeArea(
-        child: activePlanAsync.when(
-          loading: () => const Diet2DineLoadingState(
-            message: 'Loading your personalized care dashboard...',
-          ),
-          error: (err, _) => Center(
-            child: Text(
-              'Could not load dashboard: $err',
-              style: TextStyle(color: textColor),
-            ),
-          ),
-          data: (plan) {
+        child: (!activePlanAsync.hasValue && activePlanAsync.isLoading)
+            ? const Diet2DineLoadingState(
+                message: 'Loading your personalized care dashboard...',
+              )
+            : (activePlanAsync.hasError && !activePlanAsync.hasValue)
+                ? Center(
+                    child: Text(
+                      'Could not load dashboard: ${activePlanAsync.error}',
+                      style: TextStyle(color: textColor),
+                    ),
+                  )
+                : Builder(
+                    builder: (context) {
+                      final plan = activePlanAsync.value;
             final meals = plan?.meals ?? [];
             final totalMealsCount = meals.isNotEmpty ? meals.length : 3;
             final completedCount = completedMap.values
@@ -315,7 +314,7 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                                             ),
                                           ),
                                           Text(
-                                            '12 Clinical Features',
+                                            '11 Clinical Features',
                                             style: AppTypography.caption(
                                               fontSize: 13,
                                               color: primaryColor,
@@ -344,23 +343,8 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                                         bglMetric: bglMetricStr,
                                         medsMetric: medsMetricStr,
                                         bookCallMetric: bookCallMetric,
-                                        followUpMetric: followUpMetric,
+                                        followUpMetric: sksMetric,
                                       ),
-
-                                      const SizedBox(height: 24),
-
-                                      // 5.5 Clinical Recipes & No-Fire Booklets Hub
-                                      _buildClinicalRecipesHubBanner(
-                                        context: context,
-                                        primaryColor: primaryColor,
-                                        surfaceColor: surfaceColor,
-                                        borderColor: borderColor,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                        isDark: isDark,
-                                      ),
-
-                                      const SizedBox(height: 24),
 
                                       // Quick Tools: Smart Weekly Grocery List, Fridge Diet Sheet, 30-Day Milestone Analysis
                                       _buildClinicalToolsBanner(
@@ -554,7 +538,7 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '12 Clinical Features',
+                                  '11 Clinical Features',
                                   style: AppTypography.caption(
                                     fontSize: 13,
                                     color: primaryColor,
@@ -583,23 +567,10 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                               bglMetric: bglMetricStr,
                               medsMetric: medsMetricStr,
                               bookCallMetric: bookCallMetric,
-                              followUpMetric: followUpMetric,
+                              followUpMetric: sksMetric,
                             ),
 
                             const SizedBox(height: 22),
-
-                            // 5.5 Clinical Recipes & No-Fire Booklets Hub
-                            _buildClinicalRecipesHubBanner(
-                              context: context,
-                              primaryColor: primaryColor,
-                              surfaceColor: surfaceColor,
-                              borderColor: borderColor,
-                              textColor: textColor,
-                              secondaryTextColor: secondaryTextColor,
-                              isDark: isDark,
-                            ),
-
-                            const SizedBox(height: 18),
 
                             // SKS Habit Prescription (Start • Keep • Stop)
                             SksHabitCard(
@@ -758,28 +729,70 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          ElevatedButton(
-            onPressed: () => context.push(
-              profile.isCompleted
-                  ? '/mandatory-intake?mode=edit'
-                  : '/mandatory-intake',
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: bannerColor,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(
+          if (isApproved)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981).withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                ),
               ),
-              elevation: 0,
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle_rounded,
+                      size: 14, color: Color(0xFF10B981)),
+                  SizedBox(width: 4),
+                  Text(
+                    'Approved',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF047857),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (isPending)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                ),
+              ),
+              child: const Text(
+                'Pending Approval',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFB45309),
+                ),
+              ),
+            )
+          else
+            ElevatedButton(
+              onPressed: () => context.push('/mandatory-intake'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: bannerColor,
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                elevation: 0,
+              ),
+              child: const Text(
+                'Start',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
             ),
-            child: Text(
-              profile.hasPendingApproval
-                  ? 'Review'
-                  : (profile.isCompleted ? 'Edit' : 'Start'),
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-            ),
-          ),
         ],
       ),
     );
@@ -1690,7 +1703,6 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                           if (activeSlot?.isCurrentlyActive(_currentDateTime) == true && !isCompleted) ...[
                             const SizedBox(height: 6),
                             const Row(
-                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   Icons.notifications_active_rounded,
@@ -1698,12 +1710,16 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                                   color: Color(0xFF10B981),
                                 ),
                                 SizedBox(width: 4),
-                                Text(
-                                  'Meal Window Active • Savor your food mindfully',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF10B981),
+                                Flexible(
+                                  child: Text(
+                                    'Meal Window Active • Savor your food mindfully',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF10B981),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -2102,13 +2118,6 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
         route: '/reports',
       ),
       _FeatureItem(
-        title: 'Recipes',
-        metric: 'Curated',
-        icon: Icons.soup_kitchen_outlined,
-        color: const Color(0xFFF57C00), // amber
-        route: '/recipes',
-      ),
-      _FeatureItem(
         title: 'Book a Call',
         metric: bookCallMetric,
         icon: Icons.phone_in_talk_rounded,
@@ -2116,7 +2125,7 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
         route: '/consult-nutritionist',
       ),
       _FeatureItem(
-        title: 'Follow-Up & SKS',
+        title: 'SKS Habits',
         metric: followUpMetric,
         icon: Icons.fact_check_outlined,
         color: const Color(0xFFB45309),
@@ -2161,153 +2170,6 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
           isDark: isDark,
         );
       },
-    );
-  }
-
-  Widget _buildClinicalRecipesHubBanner({
-    required BuildContext context,
-    required Color primaryColor,
-    required Color surfaceColor,
-    required Color borderColor,
-    required Color textColor,
-    required Color secondaryTextColor,
-    required bool isDark,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.menu_book_rounded, color: primaryColor, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'Diet2Dine Clinical Kitchen & Recipes',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: textColor,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            '46 RECIPES',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF10B981),
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Dr. Kayalvilizhi clinical formulas • Measured grams & cooking steps',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: secondaryTextColor,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    ClinicalRecipeSearchSheet.show(
-                      context,
-                      onRecipeSelected: (recipe) {
-                        ClinicalRecipeDetailsSheet.show(context, recipe: recipe);
-                      },
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 0,
-                  ),
-                  icon: const Icon(Icons.search_rounded, size: 16),
-                  label: const Text(
-                    'Explore 46 Recipes',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    NoFireBookletsSheet.show(context);
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: textColor,
-                    side: BorderSide(color: borderColor),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 16, color: Color(0xFFEF4444)),
-                  label: const Text(
-                    'No-Fire Booklets (3)',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 
