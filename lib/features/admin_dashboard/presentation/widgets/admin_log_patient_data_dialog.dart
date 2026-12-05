@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/firebase/firebase_config.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/models/user_model.dart';
 
@@ -50,10 +51,15 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
   bool _dinner = true;
 
   int _waterGlasses = 8;
+  String get _staffDisplayName {
+    final name = FirebaseAuth.instance.currentUser?.displayName?.trim();
+    return (name != null && name.isNotEmpty) ? name : 'Clinical Dietitian';
+  }
+
   final _stepsController = TextEditingController(text: '4500');
   final _weightController = TextEditingController(text: '68.0');
-  final _notesController = TextEditingController(
-    text: 'Clinical data logged by Dietitian Dr. Ananya Sharma via consultation',
+  late final TextEditingController _notesController = TextEditingController(
+    text: 'Clinical data logged by $_staffDisplayName via consultation',
   );
 
   @override
@@ -117,10 +123,10 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: ColorScheme.light(
-              primary: AppColors.primary,
+              primary: AdminColors.primary,
               onPrimary: Colors.white,
               surface: Colors.white,
-              onSurface: AppColors.textLight,
+              onSurface: AdminColors.textLight,
             ),
           ),
           child: child!,
@@ -159,7 +165,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
           'completed': true,
           'name': meal,
           'completedAt': FieldValue.serverTimestamp(),
-          'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
+          'loggedBy': _staffDisplayName,
         };
       }
 
@@ -206,7 +212,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
           'localDate': dateKey,
           'completed': true,
           'completedAt': FieldValue.serverTimestamp(),
-          'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
+          'loggedBy': _staffDisplayName,
         }, SetOptions(merge: true));
       }
 
@@ -219,7 +225,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
         'date': dateKey,
         'glasses': _waterGlasses,
         'targetGlasses': 10,
-        'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
+        'loggedBy': _staffDisplayName,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
@@ -233,7 +239,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
         'glasses': _waterGlasses,
         'ml': _waterGlasses * 250,
         'targetGlasses': 10,
-        'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
+        'loggedBy': _staffDisplayName,
         'timestamp': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
@@ -247,7 +253,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
           'date': dateKey,
           'steps': steps,
           'goalSteps': 6000,
-          'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
+          'loggedBy': _staffDisplayName,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
@@ -260,7 +266,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
           'date': dateKey,
           'steps': steps,
           'goalSteps': 6000,
-          'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
+          'loggedBy': _staffDisplayName,
           'timestamp': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
@@ -298,7 +304,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
           .add({
         'action': 'ADMIN_DAILY_DATA_LOGGED',
         'targetDate': dateKey,
-        'loggedBy': 'Dr. Ananya Sharma, RD (Admin)',
+        'loggedBy': _staffDisplayName,
         'details':
             'Dietitian logged: ${completedMeals.length} meals (${completedMeals.join(', ')}), $_waterGlasses glasses water, $steps steps, ${weightKg ?? "N/A"} kg.',
         'timestamp': FieldValue.serverTimestamp(),
@@ -335,7 +341,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error saving daily data: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: AdminColors.error,
           ),
         );
       }
@@ -346,12 +352,12 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor =
-        isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
+        isDark ? AdminColors.surfaceDark : AdminColors.surfaceLight;
+    final textColor = isDark ? AdminColors.textDark : AdminColors.textLight;
     final secondaryTextColor =
-        isDark ? AppColors.secondaryTextDark : AppColors.secondaryTextLight;
+        isDark ? AdminColors.secondaryTextDark : AdminColors.secondaryTextLight;
     final borderColor =
-        isDark ? AppColors.borderDark : AppColors.borderLight;
+        isDark ? AdminColors.borderDark : AdminColors.borderLight;
 
     return Dialog(
       backgroundColor: surfaceColor,
@@ -368,12 +374,12 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
+                    color: AdminColors.primary.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.edit_calendar_rounded,
-                    color: AppColors.primary,
+                    color: AdminColors.primary,
                     size: 24,
                   ),
                 ),
@@ -464,13 +470,13 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.08),
+                          color: AdminColors.primary.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           children: [
                             const Icon(Icons.person_rounded,
-                                color: AppColors.primary, size: 20),
+                                color: AdminColors.primary, size: 20),
                             const SizedBox(width: 10),
                             Text(
                               'Patient: ${_selectedPatient.displayName}',
@@ -508,7 +514,7 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.primary,
+                                  color: AdminColors.primary,
                                 ),
                               ),
                             ],
@@ -519,8 +525,8 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
                           icon: const Icon(Icons.calendar_month_rounded, size: 18),
                           label: const Text('Change Date'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            side: const BorderSide(color: AppColors.primary),
+                            foregroundColor: AdminColors.primary,
+                            side: const BorderSide(color: AdminColors.primary),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),

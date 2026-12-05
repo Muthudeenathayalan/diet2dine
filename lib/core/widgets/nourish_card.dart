@@ -5,8 +5,8 @@ class NourishCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
-  final Color backgroundColor;
-  final Color borderColor;
+  final Color? backgroundColor;
+  final Color? borderColor;
   final double borderWidth;
   final double borderRadius;
   final VoidCallback? onTap;
@@ -17,8 +17,8 @@ class NourishCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(20),
     this.margin,
-    this.backgroundColor = AppColors.card,
-    this.borderColor = AppColors.border,
+    this.backgroundColor,
+    this.borderColor,
     this.borderWidth = 1.2,
     this.borderRadius = 22.0, // 20-24px card radius
     this.onTap,
@@ -27,12 +27,21 @@ class NourishCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final resolvedBg = backgroundColor ?? theme.cardTheme.color ?? AppColors.card;
+    final cardShape = theme.cardTheme.shape;
+    final themedBorder = cardShape is RoundedRectangleBorder
+        ? cardShape.side.color
+        : theme.dividerColor;
+    final resolvedBorder = borderColor ??
+        (themedBorder == Colors.transparent ? AppColors.border : themedBorder);
+
     Widget content = Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: resolvedBg,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: borderColor, width: borderWidth),
+        border: Border.all(color: resolvedBorder, width: borderWidth),
         boxShadow: AppColors.cardShadow,
       ),
       padding: padding,

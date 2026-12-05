@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/firebase/firebase_config.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../auth/models/user_model.dart';
 import '../../../diet_plans/models/diet_plan_model.dart';
@@ -143,7 +143,7 @@ class _AdminPatientDatewiseLogsDialogState
                 'title':
                     'Meal Logged: ${log.mealName.isNotEmpty ? log.mealName : log.mealId}',
                 'icon': Icons.restaurant_rounded,
-                'color': AppColors.success,
+                'color': AdminColors.success,
                 'desc':
                     'Slot: ${log.mealId.toUpperCase()} • ${log.reviewed ? "Reviewed by dietitian" : "Awaiting dietitian review"}',
               });
@@ -203,7 +203,7 @@ class _AdminPatientDatewiseLogsDialogState
               'title':
                   'Hydration Recorded: $_waterGlasses / $_targetWaterGlasses glasses',
               'icon': Icons.water_drop_rounded,
-              'color': AppColors.info,
+              'color': AdminColors.info,
               'desc':
                   '${(_waterGlasses! * 0.25).toStringAsFixed(2)} L consumed on $dateStr',
             });
@@ -226,7 +226,7 @@ class _AdminPatientDatewiseLogsDialogState
               'time': dateStr,
               'title': 'Steps Activity: $_steps steps logged',
               'icon': Icons.directions_walk_rounded,
-              'color': AppColors.success,
+              'color': AdminColors.success,
               'desc': 'Goal: $_goalSteps steps',
             });
           }
@@ -322,7 +322,7 @@ class _AdminPatientDatewiseLogsDialogState
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          backgroundColor: AppColors.surfaceLight,
+          backgroundColor: AdminColors.surfaceLight,
           title: Text('Review Meal: ${log.mealName}'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -332,7 +332,7 @@ class _AdminPatientDatewiseLogsDialogState
                 'Logged on ${log.localDate}${log.completedAt != null ? " at ${DateFormat('hh:mm a').format(log.completedAt!)}" : ""}',
                 style: const TextStyle(
                   fontSize: 12.5,
-                  color: AppColors.secondaryTextLight,
+                  color: AdminColors.secondaryTextLight,
                 ),
               ),
               const SizedBox(height: 12),
@@ -408,9 +408,9 @@ class _AdminPatientDatewiseLogsDialogState
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
-              primary: AppColors.primaryLight,
+              primary: AdminColors.primaryLight,
               onPrimary: Colors.white,
-              onSurface: AppColors.textLight,
+              onSurface: AdminColors.textLight,
             ),
           ),
           child: child!,
@@ -434,10 +434,10 @@ class _AdminPatientDatewiseLogsDialogState
 
     // Build slot comparisons cleanly from published plan or canonical 4 slots
     final defaultSlots = [
-      {'slot': 'BREAKFAST', 'key': 'breakfast', 'time': '08:30 AM', 'icon': Icons.wb_sunny_rounded, 'color': AppColors.amber},
-      {'slot': 'LUNCH', 'key': 'lunch', 'time': '01:00 PM', 'icon': Icons.wb_cloudy_rounded, 'color': AppColors.success},
-      {'slot': 'EVENING SNACK', 'key': 'snack', 'time': '05:00 PM', 'icon': Icons.coffee_rounded, 'color': AppColors.primaryLight},
-      {'slot': 'DINNER', 'key': 'dinner', 'time': '08:00 PM', 'icon': Icons.nightlight_round, 'color': AppColors.textLight},
+      {'slot': 'BREAKFAST', 'key': 'breakfast', 'time': '08:30 AM', 'icon': Icons.wb_sunny_rounded, 'color': AdminColors.amber},
+      {'slot': 'LUNCH', 'key': 'lunch', 'time': '01:00 PM', 'icon': Icons.wb_cloudy_rounded, 'color': AdminColors.success},
+      {'slot': 'EVENING SNACK', 'key': 'snack', 'time': '05:00 PM', 'icon': Icons.coffee_rounded, 'color': AdminColors.primaryLight},
+      {'slot': 'DINNER', 'key': 'dinner', 'time': '08:00 PM', 'icon': Icons.nightlight_round, 'color': AdminColors.textLight},
     ];
 
     int completedMeals = 0;
@@ -448,7 +448,7 @@ class _AdminPatientDatewiseLogsDialogState
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      backgroundColor: AppColors.backgroundLight,
+      backgroundColor: AdminColors.backgroundLight,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 850),
@@ -459,15 +459,15 @@ class _AdminPatientDatewiseLogsDialogState
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               decoration: const BoxDecoration(
-                color: AppColors.surfaceLight,
+                color: AdminColors.surfaceLight,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-                border: Border(bottom: BorderSide(color: AppColors.borderLight)),
+                border: Border(bottom: BorderSide(color: AdminColors.borderLight)),
               ),
               child: Row(
                 children: [
                   CircleAvatar(
                     radius: 20,
-                    backgroundColor: AppColors.primaryLight,
+                    backgroundColor: AdminColors.primaryLight,
                     foregroundColor: Colors.white,
                     child: Text(
                       p.displayName.isNotEmpty
@@ -490,7 +490,7 @@ class _AdminPatientDatewiseLogsDialogState
                                 style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.textLight,
+                                  color: AdminColors.textLight,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -500,7 +500,7 @@ class _AdminPatientDatewiseLogsDialogState
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 2.5),
                               decoration: BoxDecoration(
-                                color: AppColors.successLight,
+                                color: AdminColors.successLight,
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: const Text(
@@ -508,7 +508,7 @@ class _AdminPatientDatewiseLogsDialogState
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.success,
+                                  color: AdminColors.success,
                                 ),
                               ),
                             ),
@@ -519,14 +519,14 @@ class _AdminPatientDatewiseLogsDialogState
                           '${p.email}${p.age != null ? " • Age: ${p.age}" : ""}${p.phone != null && p.phone!.isNotEmpty ? " • ${p.phone}" : ""}',
                           style: const TextStyle(
                               fontSize: 12,
-                              color: AppColors.secondaryTextLight),
+                              color: AdminColors.secondaryTextLight),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded,
-                        color: AppColors.secondaryTextLight),
+                        color: AdminColors.secondaryTextLight),
                     tooltip: 'Close',
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -538,8 +538,8 @@ class _AdminPatientDatewiseLogsDialogState
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               decoration: const BoxDecoration(
-                color: AppColors.selectedSurfaceLight,
-                border: Border(bottom: BorderSide(color: AppColors.borderLight)),
+                color: AdminColors.selectedSurfaceLight,
+                border: Border(bottom: BorderSide(color: AdminColors.borderLight)),
               ),
               child: Row(
                 children: [
@@ -574,13 +574,13 @@ class _AdminPatientDatewiseLogsDialogState
                                     horizontal: 12, vertical: 7),
                                 decoration: BoxDecoration(
                                   color: isSel
-                                      ? AppColors.primaryLight
-                                      : AppColors.surfaceLight,
+                                      ? AdminColors.primaryLight
+                                      : AdminColors.surfaceLight,
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
                                     color: isSel
-                                        ? AppColors.primaryLight
-                                        : AppColors.borderLight,
+                                        ? AdminColors.primaryLight
+                                        : AdminColors.borderLight,
                                   ),
                                 ),
                                 child: Text(
@@ -592,7 +592,7 @@ class _AdminPatientDatewiseLogsDialogState
                                         : FontWeight.w500,
                                     color: isSel
                                         ? Colors.white
-                                        : AppColors.textLight,
+                                        : AdminColors.textLight,
                                   ),
                                 ),
                               ),
@@ -624,7 +624,7 @@ class _AdminPatientDatewiseLogsDialogState
               child: _isLoading
                   ? const Center(
                       child: CircularProgressIndicator(
-                          color: AppColors.primaryLight))
+                          color: AdminColors.primaryLight))
                   : SingleChildScrollView(
                       padding: const EdgeInsets.all(20),
                       child: Column(
@@ -634,10 +634,10 @@ class _AdminPatientDatewiseLogsDialogState
                           Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceLight,
+                              color: AdminColors.surfaceLight,
                               borderRadius: BorderRadius.circular(12),
                               border:
-                                  Border.all(color: AppColors.borderLight),
+                                  Border.all(color: AdminColors.borderLight),
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -649,7 +649,7 @@ class _AdminPatientDatewiseLogsDialogState
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 5),
                                         decoration: BoxDecoration(
-                                          color: AppColors.selectedSurfaceLight,
+                                          color: AdminColors.selectedSurfaceLight,
                                           borderRadius:
                                               BorderRadius.circular(6),
                                         ),
@@ -658,7 +658,7 @@ class _AdminPatientDatewiseLogsDialogState
                                           style: const TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
-                                            color: AppColors.primaryLight,
+                                            color: AdminColors.primaryLight,
                                             letterSpacing: 0.5,
                                           ),
                                         ),
@@ -674,7 +674,7 @@ class _AdminPatientDatewiseLogsDialogState
                                               style: const TextStyle(
                                                 fontSize: 16,
                                                 fontWeight: FontWeight.bold,
-                                                color: AppColors.textLight,
+                                                color: AdminColors.textLight,
                                               ),
                                               overflow: TextOverflow.ellipsis,
                                             ),
@@ -684,7 +684,7 @@ class _AdminPatientDatewiseLogsDialogState
                                                   : 'Historical Check-In Record',
                                               style: const TextStyle(
                                                   fontSize: 12,
-                                                  color: AppColors
+                                                  color: AdminColors
                                                       .secondaryTextLight),
                                               overflow: TextOverflow.ellipsis,
                                             ),
@@ -700,8 +700,8 @@ class _AdminPatientDatewiseLogsDialogState
                                       horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
                                     color: completedMeals >= 3
-                                        ? AppColors.successLight
-                                        : AppColors.amberLight,
+                                        ? AdminColors.successLight
+                                        : AdminColors.amberLight,
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
@@ -710,8 +710,8 @@ class _AdminPatientDatewiseLogsDialogState
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.bold,
                                       color: completedMeals >= 3
-                                          ? AppColors.success
-                                          : AppColors.amber,
+                                          ? AdminColors.success
+                                          : AdminColors.amber,
                                     ),
                                   ),
                                 ),
@@ -725,7 +725,7 @@ class _AdminPatientDatewiseLogsDialogState
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.textLight,
+                              color: AdminColors.textLight,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -789,7 +789,7 @@ class _AdminPatientDatewiseLogsDialogState
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.textLight,
+                              color: AdminColors.textLight,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -807,7 +807,7 @@ class _AdminPatientDatewiseLogsDialogState
                                     ? '${(_waterGlasses! * 0.25).toStringAsFixed(2)} L'
                                     : 'Pending patient log',
                                 icon: Icons.water_drop_rounded,
-                                color: AppColors.info,
+                                color: AdminColors.info,
                               ),
                               _buildTelemetryMiniCard(
                                 title: 'Steps Count',
@@ -818,7 +818,7 @@ class _AdminPatientDatewiseLogsDialogState
                                     ? '${((_steps! / _goalSteps) * 100).round()}% of daily goal'
                                     : 'Pending patient log',
                                 icon: Icons.directions_walk_rounded,
-                                color: AppColors.success,
+                                color: AdminColors.success,
                               ),
                               _buildTelemetryMiniCard(
                                 title: 'Body Weight',
@@ -829,7 +829,7 @@ class _AdminPatientDatewiseLogsDialogState
                                     ? 'Synced weight entry'
                                     : 'Awaiting patient input',
                                 icon: Icons.monitor_weight_outlined,
-                                color: AppColors.amber,
+                                color: AdminColors.amber,
                               ),
                               _buildTelemetryMiniCard(
                                 title: 'Sleep Duration',
@@ -838,7 +838,7 @@ class _AdminPatientDatewiseLogsDialogState
                                     : 'No sleep logged',
                                 subtitle: _sleepQuality ?? 'Pending log',
                                 icon: Icons.bedtime_rounded,
-                                color: AppColors.primaryLight,
+                                color: AdminColors.primaryLight,
                               ),
                               _buildTelemetryMiniCard(
                                 title: 'Blood Glucose',
@@ -847,7 +847,7 @@ class _AdminPatientDatewiseLogsDialogState
                                     : 'No reading logged',
                                 subtitle: _bglContext ?? 'Optional tracker',
                                 icon: Icons.bloodtype_outlined,
-                                color: AppColors.error,
+                                color: AdminColors.error,
                               ),
                             ],
                           ),
@@ -858,17 +858,17 @@ class _AdminPatientDatewiseLogsDialogState
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.textLight,
+                              color: AdminColors.textLight,
                             ),
                           ),
                           const SizedBox(height: 10),
                           Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceLight,
+                              color: AdminColors.surfaceLight,
                               borderRadius: BorderRadius.circular(12),
                               border:
-                                  Border.all(color: AppColors.borderLight),
+                                  Border.all(color: AdminColors.borderLight),
                             ),
                             child: _auditEvents.isEmpty
                                 ? const Center(
@@ -876,7 +876,7 @@ class _AdminPatientDatewiseLogsDialogState
                                       'No patient submissions recorded for this date.',
                                       style: TextStyle(
                                         fontSize: 13,
-                                        color: AppColors.secondaryTextLight,
+                                        color: AdminColors.secondaryTextLight,
                                       ),
                                     ),
                                   )
@@ -895,7 +895,7 @@ class _AdminPatientDatewiseLogsDialogState
                                                       horizontal: 8,
                                                       vertical: 4),
                                               decoration: BoxDecoration(
-                                                color: AppColors
+                                                color: AdminColors
                                                     .selectedSurfaceLight,
                                                 borderRadius:
                                                     BorderRadius.circular(6),
@@ -905,7 +905,7 @@ class _AdminPatientDatewiseLogsDialogState
                                                 style: const TextStyle(
                                                   fontSize: 11.5,
                                                   fontWeight: FontWeight.bold,
-                                                  color: AppColors.textLight,
+                                                  color: AdminColors.textLight,
                                                 ),
                                               ),
                                             ),
@@ -926,14 +926,14 @@ class _AdminPatientDatewiseLogsDialogState
                                                       fontWeight:
                                                           FontWeight.bold,
                                                       color:
-                                                          AppColors.textLight,
+                                                          AdminColors.textLight,
                                                     ),
                                                   ),
                                                   Text(
                                                     evt['desc'] as String,
                                                     style: const TextStyle(
                                                       fontSize: 11.5,
-                                                      color: AppColors
+                                                      color: AdminColors
                                                           .secondaryTextLight,
                                                     ),
                                                   ),
@@ -977,10 +977,10 @@ class _AdminPatientDatewiseLogsDialogState
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: AdminColors.surfaceLight,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isCompleted ? AppColors.success : AppColors.borderLight,
+          color: isCompleted ? AdminColors.success : AdminColors.borderLight,
           width: isCompleted ? 1.4 : 1.0,
         ),
       ),
@@ -1018,7 +1018,7 @@ class _AdminPatientDatewiseLogsDialogState
                   Text(
                     '• $scheduledTime',
                     style: const TextStyle(
-                        fontSize: 12, color: AppColors.secondaryTextLight),
+                        fontSize: 12, color: AdminColors.secondaryTextLight),
                   ),
                 ],
               ),
@@ -1030,8 +1030,8 @@ class _AdminPatientDatewiseLogsDialogState
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: isCompleted
-                          ? AppColors.successLight
-                          : AppColors.selectedSurfaceLight,
+                          ? AdminColors.successLight
+                          : AdminColors.selectedSurfaceLight,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -1042,8 +1042,8 @@ class _AdminPatientDatewiseLogsDialogState
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: isCompleted
-                            ? AppColors.success
-                            : AppColors.secondaryTextLight,
+                            ? AdminColors.success
+                            : AdminColors.secondaryTextLight,
                       ),
                     ),
                   ),
@@ -1078,14 +1078,14 @@ class _AdminPatientDatewiseLogsDialogState
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
-              color: AppColors.textLight,
+              color: AdminColors.textLight,
             ),
           ),
           const SizedBox(height: 3),
           Text(
             'Portion: $portion',
             style: const TextStyle(
-                fontSize: 12, color: AppColors.secondaryTextLight),
+                fontSize: 12, color: AdminColors.secondaryTextLight),
           ),
           if (log?.photoUrl != null && log!.photoUrl!.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -1098,7 +1098,7 @@ class _AdminPatientDatewiseLogsDialogState
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => const Text(
                   'Submitted photo attachment',
-                  style: TextStyle(fontSize: 11.5, color: AppColors.info),
+                  style: TextStyle(fontSize: 11.5, color: AdminColors.info),
                 ),
               ),
             ),
@@ -1109,7 +1109,7 @@ class _AdminPatientDatewiseLogsDialogState
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppColors.selectedSurfaceLight,
+                color: AdminColors.selectedSurfaceLight,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -1117,7 +1117,7 @@ class _AdminPatientDatewiseLogsDialogState
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.primaryLight,
+                  color: AdminColors.primaryLight,
                 ),
               ),
             ),
@@ -1127,10 +1127,10 @@ class _AdminPatientDatewiseLogsDialogState
             spacing: 6,
             runSpacing: 6,
             children: [
-              _buildMacroPill('Calories', calories, AppColors.amber),
-              _buildMacroPill('Protein', protein, AppColors.info),
-              _buildMacroPill('Carbs', carbs, AppColors.success),
-              _buildMacroPill('Fat', fat, AppColors.primaryLight),
+              _buildMacroPill('Calories', calories, AdminColors.amber),
+              _buildMacroPill('Protein', protein, AdminColors.info),
+              _buildMacroPill('Carbs', carbs, AdminColors.success),
+              _buildMacroPill('Fat', fat, AdminColors.primaryLight),
             ],
           ),
         ],
@@ -1168,9 +1168,9 @@ class _AdminPatientDatewiseLogsDialogState
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.surfaceLight,
+          color: AdminColors.surfaceLight,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.borderLight),
+          border: Border.all(color: AdminColors.borderLight),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1184,7 +1184,7 @@ class _AdminPatientDatewiseLogsDialogState
                     title,
                     style: const TextStyle(
                       fontSize: 11.5,
-                      color: AppColors.secondaryTextLight,
+                      color: AdminColors.secondaryTextLight,
                       fontWeight: FontWeight.w600,
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -1198,7 +1198,7 @@ class _AdminPatientDatewiseLogsDialogState
               style: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textLight,
+                color: AdminColors.textLight,
               ),
             ),
             Text(

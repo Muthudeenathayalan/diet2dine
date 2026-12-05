@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/firebase/firebase_config.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/nourish_card.dart';
 import '../../../auth/controllers/auth_controller.dart';
@@ -33,7 +33,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.lock_outline_rounded,
-                  size: 44, color: AppColors.error),
+                  size: 44, color: AdminColors.error),
               const SizedBox(height: 12),
               Text(
                 'Super Admin Access Required',
@@ -58,10 +58,11 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
         .toList();
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+      padding: const EdgeInsets.all(16),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: double.infinity,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -79,7 +80,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                         'Dietitian & Staff Management',
                         style: AppTypography.serifHeading(
                           fontSize: 28,
-                          color: AppColors.textLight,
+                          color: AdminColors.textLight,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -87,7 +88,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                         'Manage clinical dietitians, availability, roles, and patient care assignments.',
                         style: AppTypography.caption(
                           fontSize: 14,
-                          color: AppColors.secondaryTextLight,
+                          color: AdminColors.secondaryTextLight,
                         ),
                       ),
                     ],
@@ -107,16 +108,16 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                   margin: const EdgeInsets.only(bottom: 16),
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.amberLight,
+                    color: AdminColors.amberLight,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: AppColors.amber.withValues(alpha: 0.45),
+                      color: AdminColors.amber.withValues(alpha: 0.45),
                     ),
                   ),
                   child: const Row(
                     children: [
                       Icon(Icons.security_rounded,
-                          color: AppColors.amber, size: 20),
+                          color: AdminColors.amber, size: 20),
                       SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -124,7 +125,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textLight,
+                            color: AdminColors.textLight,
                           ),
                         ),
                       ),
@@ -137,7 +138,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                 loading: () => const Center(
                   child: Padding(
                     padding: EdgeInsets.all(32),
-                    child: CircularProgressIndicator(color: AppColors.primary),
+                    child: CircularProgressIndicator(color: AdminColors.primary),
                   ),
                 ),
                 error: (err, _) => NourishCard(
@@ -174,27 +175,27 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                               label: 'Total Staff',
                               value: '${dietitians.length}',
                               icon: Icons.medical_services_outlined,
-                              color: AppColors.primary,
+                              color: AdminColors.primary,
                             ),
                             _StatTile(
                               label: 'Active Dietitians',
                               value: '$activeCount',
                               icon: Icons.verified_user_outlined,
-                              color: AppColors.success,
+                              color: AdminColors.success,
                             ),
                             _StatTile(
                               label: 'Available Today',
                               value: '$availableCount',
                               icon: Icons.event_available_rounded,
-                              color: AppColors.info,
+                              color: AdminColors.info,
                             ),
                             _StatTile(
                               label: 'Unassigned Patients',
                               value: '${unassignedPatients.length}',
                               icon: Icons.person_search_rounded,
                               color: unassignedPatients.isNotEmpty
-                                  ? AppColors.amber
-                                  : AppColors.success,
+                                  ? AdminColors.amber
+                                  : AdminColors.success,
                             ),
                           ];
                           if (isWide) {
@@ -276,7 +277,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                               const Icon(
                                 Icons.medical_information_outlined,
                                 size: 40,
-                                color: AppColors.secondaryTextLight,
+                                color: AdminColors.secondaryTextLight,
                               ),
                               const SizedBox(height: 12),
                               Text(
@@ -326,144 +327,157 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
   ) {
     final isSuspended = d.status != 'active';
 
-    return NourishCard(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(18),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 12,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
+    final profileHeader = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: isSuspended
+              ? AdminColors.errorLight
+              : AdminColors.selectedSurfaceLight,
+          foregroundColor:
+              isSuspended ? AdminColors.error : AdminColors.primaryLight,
+          child: Text(
+            d.displayName.isNotEmpty ? d.displayName[0].toUpperCase() : 'D',
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: isSuspended
-                    ? AppColors.errorLight
-                    : AppColors.selectedSurfaceLight,
-                foregroundColor:
-                    isSuspended ? AppColors.error : AppColors.primaryLight,
-                child: Text(
-                  d.displayName.isNotEmpty
-                      ? d.displayName[0].toUpperCase()
-                      : 'D',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        d.displayName,
-                        style: AppTypography.title(fontSize: 16),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: d.isSuperAdmin
-                              ? AppColors.selectedSurfaceLight
-                              : AppColors.infoLight,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          d.isSuperAdmin ? 'SUPER ADMIN' : 'DIETITIAN',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: d.isSuperAdmin
-                                ? AppColors.primaryLight
-                                : AppColors.info,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isSuspended
-                              ? AppColors.errorLight
-                              : AppColors.successLight,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          isSuspended ? 'SUSPENDED' : 'ACTIVE',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color:
-                                isSuspended ? AppColors.error : AppColors.success,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
                   Text(
-                    '${d.specialization} • ${d.email}${d.phone.isNotEmpty ? " • ${d.phone}" : ""}',
-                    style: AppTypography.caption(fontSize: 13),
+                    d.displayName,
+                    style: AppTypography.title(fontSize: 16),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Assigned Patients: $assignedCount • Availability: ${d.isAvailable ? "Available for consults" : "Busy / Off-duty"}',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textLight,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: d.isSuperAdmin
+                          ? AdminColors.selectedSurfaceLight
+                          : AdminColors.infoLight,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      d.isSuperAdmin ? 'SUPER ADMIN' : 'DIETITIAN',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: d.isSuperAdmin
+                            ? AdminColors.primaryLight
+                            : AdminColors.info,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isSuspended
+                          ? AdminColors.errorLight
+                          : AdminColors.successLight,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      isSuspended ? 'SUSPENDED' : 'ACTIVE',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color:
+                            isSuspended ? AdminColors.error : AdminColors.success,
+                      ),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 4),
+              Text(
+                '${d.specialization} • ${d.email}${d.phone.isNotEmpty ? " • ${d.phone}" : ""}',
+                style: AppTypography.caption(fontSize: 13),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Assigned Patients: $assignedCount • Availability: ${d.isAvailable ? "Available for consults" : "Busy / Off-duty"}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AdminColors.textLight,
+                ),
+              ),
             ],
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+        ),
+      ],
+    );
+
+    final actionButtons = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+          onPressed: () => _showAssignPatientsDialog(
+            context,
+            d,
+            allPatients,
+            superAdminUid,
+          ),
+          icon: const Icon(Icons.assignment_ind_outlined, size: 16),
+          label: const Text('Assign Patients', style: TextStyle(fontSize: 12.5)),
+        ),
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          ),
+          onPressed: () => _showDietitianFormDialog(
+            context,
+            superAdminUid,
+            existing: d,
+          ),
+          icon: const Icon(Icons.edit_outlined, size: 16),
+          label: const Text('Edit', style: TextStyle(fontSize: 12.5)),
+        ),
+      ],
+    );
+
+    return NourishCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(18),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          if (bounds.maxWidth < 740) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                profileHeader,
+                const SizedBox(height: 12),
+                actionButtons,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 40),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-                onPressed: () => _showAssignPatientsDialog(
-                  context,
-                  d,
-                  allPatients,
-                  superAdminUid,
-                ),
-                icon: const Icon(Icons.assignment_ind_outlined, size: 16),
-                label: const Text('Assign Patients',
-                    style: TextStyle(fontSize: 12.5)),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(0, 40),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                ),
-                onPressed: () => _showDietitianFormDialog(
-                  context,
-                  superAdminUid,
-                  existing: d,
-                ),
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Edit', style: TextStyle(fontSize: 12.5)),
-              ),
+              Expanded(child: profileHeader),
+              const SizedBox(width: 16),
+              actionButtons,
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -490,7 +504,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          backgroundColor: AppColors.surfaceLight,
+          backgroundColor: AdminColors.surfaceLight,
           title: Text(
             existing == null ? 'Add Dietitian / Staff' : 'Edit Staff Profile',
             style: AppTypography.serifHeading(fontSize: 20),
@@ -650,7 +664,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceLight,
+        backgroundColor: AdminColors.surfaceLight,
         title: Text(
           'Assign Patients to ${dietitian.displayName}',
           style: AppTypography.serifHeading(fontSize: 20),
@@ -680,7 +694,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                       trailing: isAssignedHere
                           ? const Chip(
                               label: Text('Assigned'),
-                              backgroundColor: AppColors.selectedSurfaceLight,
+                              backgroundColor: AdminColors.selectedSurfaceLight,
                             )
                           : ElevatedButton(
                               style: ElevatedButton.styleFrom(
@@ -753,21 +767,25 @@ class _StatTile extends StatelessWidget {
             child: Icon(icon, color: color, size: 22),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: AppTypography.serifHeading(
-                  fontSize: 24,
-                  color: AppColors.textLight,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  style: AppTypography.serifHeading(
+                    fontSize: 24,
+                    color: AdminColors.textLight,
+                  ),
                 ),
-              ),
-              Text(
-                label,
-                style: AppTypography.caption(fontSize: 12),
-              ),
-            ],
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.caption(fontSize: 12),
+                ),
+              ],
+            ),
           ),
         ],
       ),

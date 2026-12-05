@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/accessibility/accessibility_providers.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../auth/models/user_model.dart';
@@ -15,17 +16,23 @@ import '../../../questionnaires/controllers/questionnaire_controller.dart';
 import '../widgets/admin_command_search_modal.dart';
 import 'admin_dietitians_screen.dart';
 import 'admin_overview_screen.dart';
+import 'admin_patient_audit_logs_screen.dart';
 import 'admin_reports_billing_screen.dart';
+import 'admin_settings_screen.dart';
 import 'admin_users_screen.dart';
 
 class AdminMainScaffold extends ConsumerStatefulWidget {
   final int initialIndex;
   final String? initialSection;
+  final String? initialPatientId;
+  final String? initialPatientName;
 
   const AdminMainScaffold({
     super.key,
     this.initialIndex = 0,
     this.initialSection,
+    this.initialPatientId,
+    this.initialPatientName,
   });
 
   @override
@@ -40,22 +47,29 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
         const AdminOverviewScreen(),
         const AdminUsersScreen(),
         if (isSuperAdmin) const AdminDietitiansScreen(),
+        AdminPatientAuditLogsScreen(initialUserId: widget.initialPatientId),
         const AdminFoodLibraryScreen(),
-        const AdminMealPlanBuilderScreen(),
+        AdminMealPlanBuilderScreen(
+          initialUserId: widget.initialPatientId,
+          initialUserName: widget.initialPatientName,
+        ),
         const AdminRequestsScreen(),
         const AdminReportsBillingScreen(),
+        const AdminSettingsScreen(),
       ];
 
   List<Map<String, dynamic>> _navItemsForRole(bool isSuperAdmin) => [
         {
           'id': 'overview',
           'label': 'Overview',
+          'section': 'Workspace',
           'icon': Icons.dashboard_outlined,
           'selectedIcon': Icons.dashboard_rounded,
         },
         {
           'id': 'users',
           'label': 'Users',
+          'section': 'Workspace',
           'icon': Icons.people_outline,
           'selectedIcon': Icons.people_rounded,
         },
@@ -63,32 +77,51 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
           {
             'id': 'dietitians',
             'label': 'Dietitians',
+            'section': 'Workspace',
             'icon': Icons.medical_services_outlined,
             'selectedIcon': Icons.medical_services_rounded,
           },
         {
+          'id': 'daily-tracking',
+          'label': 'Daily Tracking',
+          'section': 'Monitoring',
+          'icon': Icons.fact_check_outlined,
+          'selectedIcon': Icons.fact_check_rounded,
+        },
+        {
           'id': 'foods',
           'label': 'Food Library',
+          'section': 'Nutrition',
           'icon': Icons.restaurant_menu_outlined,
           'selectedIcon': Icons.restaurant_menu_rounded,
         },
         {
           'id': 'plan-builder',
           'label': 'Plan Builder',
+          'section': 'Nutrition',
           'icon': Icons.edit_calendar_outlined,
           'selectedIcon': Icons.edit_calendar_rounded,
         },
         {
           'id': 'requests',
           'label': 'Requests',
+          'section': 'Care & Intake',
           'icon': Icons.chat_bubble_outline_rounded,
           'selectedIcon': Icons.chat_bubble_rounded,
         },
         {
           'id': 'reports-billing',
           'label': 'Reports & Billing',
+          'section': 'Administration',
           'icon': Icons.receipt_long_outlined,
           'selectedIcon': Icons.receipt_long_rounded,
+        },
+        {
+          'id': 'settings',
+          'label': 'Settings',
+          'section': 'Administration',
+          'icon': Icons.settings_outlined,
+          'selectedIcon': Icons.settings_rounded,
         },
       ];
 
@@ -97,6 +130,17 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
     super.initState();
     _selectedIndex = widget.initialIndex;
     _pendingSection = widget.initialSection;
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminMainScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSection != widget.initialSection &&
+        widget.initialSection != null) {
+      _pendingSection = widget.initialSection;
+    } else if (oldWidget.initialIndex != widget.initialIndex) {
+      _selectedIndex = widget.initialIndex;
+    }
   }
 
   int _resolveIndexForSection(
@@ -111,8 +155,8 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
     int openRequestsCount,
     List<Map<String, dynamic>> navItems,
   ) {
-    const surfaceColor = AppColors.surfaceLight;
-    const textColor = AppColors.textLight;
+    const surfaceColor = AdminColors.surfaceLight;
+    const textColor = AdminColors.textLight;
 
     showModalBottomSheet(
       context: context,
@@ -140,7 +184,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                 return ListTile(
                   leading: Icon(
                     item['selectedIcon'] as IconData,
-                    color: AppColors.primaryLight,
+                    color: AdminColors.primaryLight,
                   ),
                   title: Text(
                     item['label'] as String,
@@ -166,6 +210,45 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
     );
   }
 
+  void _openDocumentUploadSheet() {
+    AdminDocumentUploadSheet.show(
+      context,
+      onPlanParsedAndApproved: (plan) async {
+        final patients = ref.read(allPatientsProvider).value ?? [];
+        UserModel? patient;
+        if (patients.isNotEmpty) {
+          patient = patients.firstWhere(
+            (p) => p.displayName.toLowerCase().contains(plan.patientName.toLowerCase()),
+            orElse: () => patients.first,
+          );
+        }
+        if (patient != null) {
+          final adminUser = ref.read(currentUserModelProvider).value;
+          await ref.read(dietPlanRepositoryProvider).saveAndActivateClinicalPlan(
+                userId: patient.uid,
+                planTitle: plan.planTitle,
+                meals: plan.meals,
+                notes: plan.clinicalGuidelines,
+                adminId: adminUser?.uid ?? '',
+              );
+          if (mounted) {
+            context.push(
+              '/care/users/${patient.uid}/plan?name=${Uri.encodeComponent(plan.patientName)}',
+            );
+          }
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Select or assign a patient before attaching an uploaded plan.',
+              ),
+            ),
+          );
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserModelProvider).value;
@@ -179,7 +262,10 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
     }
     final activeIndex = _selectedIndex.clamp(0, pages.length - 1);
 
-    final isDesktop = MediaQuery.of(context).size.width >= 860;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth >= 860;
+    final isWideHeader = screenWidth >= 1040;
+    final motionEnabled = ref.watch(accessibilityProvider).motionEnabled;
 
     final pendingSubmissionsAsync = ref.watch(pendingSubmissionsProvider);
     final pendingCount = pendingSubmissionsAsync.value?.length ?? 0;
@@ -188,15 +274,16 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
     final openRequestsCount =
         allRequestsAsync.value?.where((r) => r.status == 'open').length ?? 0;
 
-    const primaryColor = AppColors.primaryLight;
-    const surfaceColor = AppColors.surfaceLight;
-    const borderColor = AppColors.borderLight;
-    const textColor = AppColors.textLight;
-    const secondaryTextColor = AppColors.secondaryTextLight;
+    const primaryColor = AdminColors.primaryLight;
+    const surfaceColor = AdminColors.surfaceLight;
+    const borderColor = AdminColors.borderLight;
+    const textColor = AdminColors.textLight;
+    const secondaryTextColor = AdminColors.secondaryTextLight;
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
+      backgroundColor: AdminColors.backgroundLight,
       appBar: AppBar(
+        toolbarHeight: 60,
         title: Row(
           children: [
             Container(
@@ -217,124 +304,106 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                 ),
               ),
             ),
-            Text(
-              'diet2dine',
-              style: AppTypography.serifHeading(
-                fontSize: 24,
-                color: primaryColor,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.selectedSurfaceLight,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: borderColor),
-              ),
+            Flexible(
               child: Text(
-                user?.isSuperAdmin == true
-                    ? 'Super Admin Portal'
-                    : 'Dietitian Workspace',
-                style: AppTypography.caption(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+                'diet2dine',
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.serifHeading(
+                  fontSize: 24,
                   color: primaryColor,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ),
+            if (isWideHeader) ...[
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AdminColors.selectedSurfaceLight,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Text(
+                  user?.isSuperAdmin == true
+                      ? 'Super Admin Portal'
+                      : 'Dietitian Workspace',
+                  style: AppTypography.caption(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: primaryColor,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
         actions: [
           // Universal Quick Search & Command Bar
-          InkWell(
-            onTap: () => AdminCommandSearchModal.show(context),
-            borderRadius: BorderRadius.circular(999),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: borderColor),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.search_rounded, size: 16, color: primaryColor),
-                  const SizedBox(width: 8),
-                  Text(
-                    isDesktop
-                        ? 'Quick Search Patients & Plans (Ctrl+K)'
-                        : 'Search...',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: secondaryTextColor,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.peachSurface,
-              foregroundColor: primaryColor,
-              elevation: 0,
-              minimumSize: const Size(0, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            icon: const Icon(Icons.upload_file_rounded, size: 16),
-            label: const Text(
-              'Upload Document',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-            ),
-            onPressed: () {
-              AdminDocumentUploadSheet.show(
-                context,
-                onPlanParsedAndApproved: (plan) async {
-                  final patients = ref.read(allPatientsProvider).value ?? [];
-                  UserModel? patient;
-                  if (patients.isNotEmpty) {
-                    patient = patients.firstWhere(
-                      (p) => p.displayName.toLowerCase().contains(plan.patientName.toLowerCase()),
-                      orElse: () => patients.first,
-                    );
-                  }
-                  if (patient != null) {
-                    final adminUser = ref.read(currentUserModelProvider).value;
-                    await ref.read(dietPlanRepositoryProvider).saveAndActivateClinicalPlan(
-                          userId: patient.uid,
-                          planTitle: plan.planTitle,
-                          meals: plan.meals,
-                          notes: plan.clinicalGuidelines,
-                          adminId: adminUser?.uid ?? '',
-                        );
-                    if (context.mounted) {
-                      context.push(
-                        '/care/users/${patient.uid}/plan?name=${Uri.encodeComponent(plan.patientName)}',
-                      );
-                    }
-                  } else if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Select or assign a patient before attaching an uploaded plan.',
-                        ),
+          if (isWideHeader)
+            InkWell(
+              onTap: () => AdminCommandSearchModal.show(context),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AdminColors.background,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.search_rounded, size: 16, color: primaryColor),
+                    const SizedBox(width: 8),
+                    Text(
+                      isDesktop
+                          ? 'Search (Ctrl+K)'
+                          : 'Search...',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryTextColor,
                       ),
-                    );
-                  }
-                },
-              );
-            },
-          ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            IconButton(
+              icon: Icon(Icons.search_rounded, color: primaryColor),
+              tooltip: 'Quick Search Patients & Plans',
+              onPressed: () => AdminCommandSearchModal.show(context),
+            ),
+          const SizedBox(width: 4),
+          if (isWideHeader)
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AdminColors.peachSurface,
+                foregroundColor: primaryColor,
+                elevation: 0,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              icon: const Icon(Icons.upload_file_rounded, size: 16),
+              label: const Text(
+                'Upload Document',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+              onPressed: _openDocumentUploadSheet,
+            )
+          else
+            IconButton(
+              icon: Icon(Icons.upload_file_rounded, color: primaryColor),
+              tooltip: 'Upload Document',
+              onPressed: _openDocumentUploadSheet,
+            ),
           const SizedBox(width: 6),
-          if (user != null && isDesktop)
+          if (user != null && screenWidth >= 1360)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12.0),
               child: Center(
@@ -352,7 +421,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
             TextButton.icon(
               style: TextButton.styleFrom(
                 foregroundColor: primaryColor,
-                backgroundColor: AppColors.selectedSurfaceLight,
+                backgroundColor: AdminColors.selectedSurfaceLight,
                 minimumSize: const Size(0, 40),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -382,66 +451,225 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
         ],
       ),
       body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Navigation rail on desktop / tablet
+          // Compact 228px Lavender Serenity SaaS Sidebar on desktop / tablet
           if (isDesktop)
-            NavigationRail(
-              backgroundColor: surfaceColor,
-              selectedIndex: activeIndex,
-              onDestinationSelected: (index) =>
-                  setState(() => _selectedIndex = index),
-              labelType: NavigationRailLabelType.all,
-              indicatorColor: AppColors.selectedSurfaceLight,
-              selectedLabelTextStyle: AppTypography.caption(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: primaryColor,
+            Container(
+              width: 228,
+              color: surfaceColor,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                      itemCount: navItems.length,
+                      itemBuilder: (context, index) {
+                        final item = navItems[index];
+                        final label = item['label'] as String;
+                        final section = item['section'] as String? ?? '';
+                        final prevSection = index > 0
+                            ? (navItems[index - 1]['section'] as String? ?? '')
+                            : '';
+                        final isSelected = index == activeIndex;
+                        int badgeCount = 0;
+                        if (label == 'Requests') {
+                          badgeCount = openRequestsCount + pendingCount;
+                        }
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (section.isNotEmpty && section != prevSection)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  left: 10,
+                                  right: 10,
+                                  top: index == 0 ? 2 : 12,
+                                  bottom: 4,
+                                ),
+                                child: Text(
+                                  section.toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.9,
+                                    color: AdminColors.secondaryText,
+                                  ),
+                                ),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 3),
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(11),
+                                  hoverColor: AdminColors.secondarySoft
+                                      .withValues(alpha: 0.55),
+                                  onTap: () =>
+                                      setState(() => _selectedIndex = index),
+                                  child: AnimatedContainer(
+                                    duration: motionEnabled
+                                        ? const Duration(milliseconds: 180)
+                                        : Duration.zero,
+                                    curve: Curves.easeOutCubic,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? AdminColors.secondary
+                                              .withValues(alpha: 0.72)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(11),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? AdminColors.primary
+                                                .withValues(alpha: 0.35)
+                                            : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          (isSelected
+                                                  ? item['selectedIcon']
+                                                  : item['icon'])
+                                              as IconData,
+                                          size: 18,
+                                          color: isSelected
+                                              ? AdminColors.primaryHover
+                                              : secondaryTextColor,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                              color: isSelected
+                                                  ? AdminColors.text
+                                                  : secondaryTextColor,
+                                            ),
+                                          ),
+                                        ),
+                                        if (badgeCount > 0)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AdminColors.primary,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              '$badgeCount',
+                                              style: const TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  const Divider(height: 1, color: AdminColors.border),
+                  Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AdminColors.background,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AdminColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 15,
+                            backgroundColor: AdminColors.secondary,
+                            child: Text(
+                              (user?.displayName ?? 'A')
+                                  .substring(0, 1)
+                                  .toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: AdminColors.primaryHover,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  user?.displayName ?? 'Clinic Staff',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AdminColors.text,
+                                  ),
+                                ),
+                                Text(
+                                  isSuperAdmin ? 'Super Admin' : 'Dietitian',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: AdminColors.secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              unselectedLabelTextStyle: AppTypography.caption(
-                fontSize: 13,
-                color: secondaryTextColor,
-              ),
-              destinations: navItems.map((item) {
-                final label = item['label'] as String;
-                int badgeCount = 0;
-                if (label == 'Requests') badgeCount = openRequestsCount;
-
-                Widget iconWidget = Icon(
-                  item['icon'] as IconData,
-                  color: secondaryTextColor,
-                );
-                Widget selectedIconWidget = Icon(
-                  item['selectedIcon'] as IconData,
-                  color: primaryColor,
-                );
-
-                if (badgeCount > 0) {
-                  iconWidget = Badge.count(
-                    count: badgeCount,
-                    backgroundColor: AppColors.primary,
-                    textColor: Colors.white,
-                    child: iconWidget,
-                  );
-                  selectedIconWidget = Badge.count(
-                    count: badgeCount,
-                    backgroundColor: AppColors.primary,
-                    textColor: Colors.white,
-                    child: selectedIconWidget,
-                  );
-                }
-
-                return NavigationRailDestination(
-                  icon: iconWidget,
-                  selectedIcon: selectedIconWidget,
-                  label: Text(label),
-                );
-              }).toList(),
             ),
           if (isDesktop)
             VerticalDivider(thickness: 1, width: 1, color: borderColor),
 
-          // Main area
-          Expanded(child: pages[activeIndex]),
+          // Main 100% browser width area with smooth page transitions
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: motionEnabled
+                  ? const Duration(milliseconds: 200)
+                  : Duration.zero,
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: KeyedSubtree(
+                key: ValueKey('admin_page_$activeIndex'),
+                child: pages[activeIndex],
+              ),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: isDesktop
@@ -454,7 +682,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
               child: SafeArea(
                 child: NavigationBarTheme(
                   data: NavigationBarThemeData(
-                    indicatorColor: AppColors.selectedSurfaceLight,
+                    indicatorColor: AdminColors.selectedSurfaceLight,
                     labelTextStyle: WidgetStateProperty.resolveWith((states) {
                       if (states.contains(WidgetState.selected)) {
                         return AppTypography.caption(
@@ -537,7 +765,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                               icon: openRequestsCount > 0
                                   ? Badge.count(
                                       count: openRequestsCount,
-                                      backgroundColor: AppColors.primary,
+                                      backgroundColor: AdminColors.primary,
                                       textColor: Colors.white,
                                       child: const Icon(Icons.chat_bubble_outline_rounded, size: 22),
                                     )
@@ -549,7 +777,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                               icon: totalMoreBadges > 0
                                   ? Badge.count(
                                       count: totalMoreBadges,
-                                      backgroundColor: AppColors.primary,
+                                      backgroundColor: AdminColors.primary,
                                       textColor: Colors.white,
                                       child: const Icon(Icons.more_horiz_rounded, size: 22),
                                     )
@@ -586,13 +814,13 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                           if (badgeCount > 0) {
                             iconWidget = Badge.count(
                               count: badgeCount,
-                              backgroundColor: AppColors.primary,
+                              backgroundColor: AdminColors.primary,
                               textColor: Colors.white,
                               child: iconWidget,
                             );
                             selectedIconWidget = Badge.count(
                               count: badgeCount,
-                              backgroundColor: AppColors.primary,
+                              backgroundColor: AdminColors.primary,
                               textColor: Colors.white,
                               child: selectedIconWidget,
                             );

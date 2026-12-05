@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
+﻿import 'package:flutter/material.dart';
+import '../../../../core/theme/admin_colors.dart';
 
 /// Real-time Circadian Meal Status Board Widget.
 /// Displays visual time-capsules for Breakfast, Lunch, Snack, and Dinner
@@ -208,7 +208,7 @@ class AdminCircadianLiveBoard extends StatelessWidget {
       default: // upcoming
         bg = Colors.black.withValues(alpha: 0.04);
         border = Colors.black.withValues(alpha: 0.08);
-        textColor = AppColors.textSecondary;
+        textColor = AdminColors.textSecondary;
         icon = Icons.circle_outlined;
         label = time;
         break;

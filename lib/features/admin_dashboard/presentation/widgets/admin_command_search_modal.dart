@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../auth/models/user_model.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
@@ -42,13 +42,13 @@ class _AdminCommandSearchModalState
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor =
-        isDark ? AppColors.surfaceDark : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
+        isDark ? AdminColors.surfaceDark : AdminColors.surfaceLight;
+    final borderColor = isDark ? AdminColors.borderDark : AdminColors.borderLight;
+    final textColor = isDark ? AdminColors.textDark : AdminColors.textLight;
     final secondaryTextColor =
-        isDark ? AppColors.secondaryTextDark : AppColors.secondaryTextLight;
+        isDark ? AdminColors.secondaryTextDark : AdminColors.secondaryTextLight;
     final primaryColor =
-        isDark ? AppColors.primaryDark : AppColors.primaryLight;
+        isDark ? AdminColors.primaryDark : AdminColors.primaryLight;
 
     final patientsAsync = ref.watch(allPatientsProvider);
     final allPatients = patientsAsync.value ?? [];
@@ -188,7 +188,7 @@ class _AdminCommandSearchModalState
                                     content: Text(
                                       '🎉 Clinical file "${plan.fileName}" parsed & active for ${patient.displayName}! Real-time sync complete.',
                                     ),
-                                    backgroundColor: AppColors.primary,
+                                    backgroundColor: AdminColors.primary,
                                   ),
                                 );
                               }
@@ -197,7 +197,7 @@ class _AdminCommandSearchModalState
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text('Parsed plan from ${plan.fileName}'),
-                                    backgroundColor: AppColors.primary,
+                                    backgroundColor: AdminColors.primary,
                                   ),
                                 );
                               }
@@ -233,7 +233,7 @@ class _AdminCommandSearchModalState
                       color: const Color(0xFFF59E0B),
                       onTap: () {
                         Navigator.of(context).pop();
-                        context.push('/admin/questionnaires');
+                        context.push('/care/requests');
                       },
                     ),
                   ],

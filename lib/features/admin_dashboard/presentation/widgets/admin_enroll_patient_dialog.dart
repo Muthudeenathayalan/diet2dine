@@ -1,12 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/demo/demo_data.dart';
 import '../../../../core/firebase/firebase_config.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/models/user_model.dart';
 import '../../../diet_plans/models/diet_plan_model.dart';
+import '../../../diet_plans/models/meal_model.dart';
+import '../../../diet_plans/models/recipe_library_model.dart';
 
 /// Clinical Dialog for enrolling, registering, and provisioning a new patient
 /// directly into the Dietitian's Practice Roster.
@@ -163,7 +164,48 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
           .doc(patientUid)
           .set(userMap, SetOptions(merge: true));
 
-      // 2. Provision Initial Circadian Diet Plan
+      await FirebaseConfig.firestore
+          .collection('careAssignments')
+          .doc(patientUid)
+          .set({
+        'patientId': patientUid,
+        'dietitianId': widget.adminId,
+        'dietitianName': widget.adminName,
+        'assignedBy': widget.adminId,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      // 2. Provision Initial Clinical Diet Plan from shared clinical library (no demo data)
+      final templateItems = FoodRecipeLibrary.items;
+      final defaultMeals = [
+        if (templateItems.isNotEmpty)
+          MealModel(
+            mealId: 'breakfast',
+            name: templateItems[0].name,
+            mealType: 'breakfast',
+            time: '08:30 AM',
+            portion: templateItems[0].defaultPortion,
+            description: templateItems[0].preparationNotes,
+            instructions: templateItems[0].dietitianNotes,
+            imageUrl: templateItems[0].imageUrl,
+            calories: templateItems[0].calories,
+            order: 0,
+          ),
+        if (templateItems.length > 2)
+          MealModel(
+            mealId: 'lunch',
+            name: templateItems[2].name,
+            mealType: 'lunch',
+            time: '01:30 PM',
+            portion: templateItems[2].defaultPortion,
+            description: templateItems[2].preparationNotes,
+            instructions: templateItems[2].dietitianNotes,
+            imageUrl: templateItems[2].imageUrl,
+            calories: templateItems[2].calories,
+            order: 1,
+          ),
+      ];
+
       final defaultPlan = DietPlanModel(
         planId: planDocId,
         userId: patientUid,
@@ -171,7 +213,7 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
         effectiveStartDate: todayStr,
         status: 'published',
         version: 1,
-        meals: demoMealsList,
+        meals: defaultMeals,
         notes:
             'Prescribed by ${widget.adminName}. Aligned with circadian metabolic insulin sensitivity. Maintain 2.5L+ hydration daily.',
         publishedAt: DateTime.now(),
@@ -183,31 +225,14 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
           .doc(planDocId)
           .set(defaultPlan.toMap(), SetOptions(merge: true));
 
-      // 3. Initialize Dual-Layer Trackers (Water & Weight)
-      final waterData = {
-        'userId': patientUid,
-        'date': todayStr,
-        'glasses': 6,
-        'targetGlasses': 8,
-        'targetLiters': 2.5,
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-      await FirebaseConfig.firestore
-          .collection('water_logs')
-          .doc('${patientUid}_$todayStr')
-          .set(waterData, SetOptions(merge: true));
-      await FirebaseConfig.firestore
-          .collection('users')
-          .doc(patientUid)
-          .collection('water_logs')
-          .doc(todayStr)
-          .set(waterData, SetOptions(merge: true));
-
+      // 3. Initialize Clinical Baseline Weight Log (do not fabricate water intake before patient logs)
       final weightData = {
         'userId': patientUid,
         'date': todayStr,
         'weight': weight,
+        'weightKg': weight,
         'targetWeight': targetWeight,
+        'targetWeightKg': targetWeight,
         'bmi': double.parse((weight / ((height / 100) * (height / 100))).toStringAsFixed(1)),
         'notes': 'Initial clinical baseline weigh-in',
         'loggedAt': FieldValue.serverTimestamp(),
@@ -244,7 +269,7 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error enrolling patient: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: AdminColors.error,
           ),
         );
       }
@@ -270,12 +295,12 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
+                        color: AdminColors.primary.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(
                         Icons.person_add_alt_1_rounded,
-                        color: AppColors.primary,
+                        color: AdminColors.primary,
                         size: 24,
                       ),
                     ),
@@ -296,7 +321,7 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
                             'Clinical practice supervised by ${widget.adminName}',
                             style: AppTypography.caption(
                               fontSize: 12,
-                              color: AppColors.textSecondary,
+                              color: AdminColors.textSecondary,
                             ),
                           ),
                         ],
@@ -324,7 +349,7 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
+                            color: AdminColors.primary,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -435,7 +460,7 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
+                            color: AdminColors.primary,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -508,7 +533,7 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
+                            color: AdminColors.primary,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -614,7 +639,7 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
                     ElevatedButton.icon(
                       onPressed: _isLoading ? null : _enrollPatient,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: AdminColors.primary,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,

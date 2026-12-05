@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/nourish_card.dart';
 import '../../../auth/controllers/auth_controller.dart';
@@ -45,6 +45,8 @@ class _AdminReportsBillingScreenState
     final amountCtrl = TextEditingController(text: '1499');
     final notesCtrl = TextEditingController();
     String status = 'Pending';
+    bool isSubmitting = false;
+    String? errorMsg;
 
     await showDialog<void>(
       context: context,
@@ -60,6 +62,7 @@ class _AdminReportsBillingScreenState
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: selectedPatientId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Patient',
                     border: OutlineInputBorder(),
@@ -85,40 +88,70 @@ class _AdminReportsBillingScreenState
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: amountCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Amount (INR ₹)',
-                          border: OutlineInputBorder(),
+                if (MediaQuery.of(ctx).size.width < 560) ...[
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Amount (INR ₹)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: status,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Status',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'Pending', child: Text('Pending')),
+                      DropdownMenuItem(value: 'Paid', child: Text('Paid')),
+                      DropdownMenuItem(value: 'Overdue', child: Text('Overdue')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => status = v);
+                    },
+                  ),
+                ] else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: amountCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Amount (INR ₹)',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: status,
-                        decoration: const InputDecoration(
-                          labelText: 'Status',
-                          border: OutlineInputBorder(),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: status,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Status',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'Pending', child: Text('Pending')),
+                            DropdownMenuItem(value: 'Paid', child: Text('Paid')),
+                            DropdownMenuItem(value: 'Overdue', child: Text('Overdue')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setDialogState(() => status = v);
+                          },
                         ),
-                        items: const [
-                          DropdownMenuItem(value: 'Pending', child: Text('Pending')),
-                          DropdownMenuItem(value: 'Paid', child: Text('Paid')),
-                          DropdownMenuItem(value: 'Overdue', child: Text('Overdue')),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setDialogState(() => status = v);
-                        },
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: notesCtrl,
@@ -127,56 +160,93 @@ class _AdminReportsBillingScreenState
                     border: OutlineInputBorder(),
                   ),
                 ),
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorMsg!,
+                    style: const TextStyle(color: AdminColors.error, fontSize: 12.5),
+                  ),
+                ],
               ],
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
+              onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: AdminColors.primary,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () async {
-                final patient = patients.firstWhere(
-                  (p) => p.uid == selectedPatientId,
-                );
-                final amount = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
-                if (amount <= 0) return;
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final patient = patients.firstWhere(
+                        (p) => p.uid == selectedPatientId,
+                      );
+                      final serviceName = serviceCtrl.text.trim();
+                      if (serviceName.isEmpty) {
+                        setDialogState(() {
+                          errorMsg = 'Please enter a service description.';
+                        });
+                        return;
+                      }
+                      final amount =
+                          double.tryParse(amountCtrl.text.trim()) ?? 0.0;
+                      if (amount <= 0) {
+                        setDialogState(() {
+                          errorMsg = 'Amount must be greater than zero.';
+                        });
+                        return;
+                      }
 
-                final invNo =
-                    'INV-${DateTime.now().year}-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}';
-                await ref.read(healthTrackerRepositoryProvider).createInvoice(
-                      InvoiceItem(
-                        id: '',
-                        userId: patient.uid,
-                        patientName: patient.displayName,
-                        invoiceNo: invNo,
-                        serviceName: serviceCtrl.text.trim(),
-                        amount: amount,
-                        date: DateFormat('yyyy-MM-dd').format(DateTime.now()),
-                        status: status,
-                        notes: notesCtrl.text.trim().isNotEmpty
-                            ? notesCtrl.text.trim()
-                            : null,
-                        createdAt: DateTime.now(),
-                      ),
-                    );
-                if (ctx.mounted) Navigator.of(ctx).pop();
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Created invoice $invNo for ${patient.displayName}',
-                    ),
-                    backgroundColor: AppColors.primary,
-                  ),
-                );
-              },
-              child: const Text('Issue Invoice'),
+                      setDialogState(() {
+                        isSubmitting = true;
+                        errorMsg = null;
+                      });
+
+                      try {
+                        final invNo =
+                            'INV-${DateTime.now().year}-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}';
+                        await ref
+                            .read(healthTrackerRepositoryProvider)
+                            .createInvoice(
+                              InvoiceItem(
+                                id: '',
+                                userId: patient.uid,
+                                patientName: patient.displayName,
+                                invoiceNo: invNo,
+                                serviceName: serviceName,
+                                amount: amount,
+                                date: DateFormat('yyyy-MM-dd')
+                                    .format(DateTime.now()),
+                                status: status,
+                                notes: notesCtrl.text.trim().isNotEmpty
+                                    ? notesCtrl.text.trim()
+                                    : null,
+                                createdAt: DateTime.now(),
+                              ),
+                            );
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Created invoice $invNo for ${patient.displayName}',
+                            ),
+                            backgroundColor: AdminColors.primary,
+                          ),
+                        );
+                      } catch (e) {
+                        setDialogState(() {
+                          isSubmitting = false;
+                          errorMsg = 'Failed to create invoice: $e';
+                        });
+                      }
+                    },
+              child: Text(isSubmitting ? 'Issuing...' : 'Issue Invoice'),
             ),
           ],
         ),
@@ -212,7 +282,7 @@ class _AdminReportsBillingScreenState
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: AdminColors.primary,
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
@@ -240,10 +310,11 @@ class _AdminReportsBillingScreenState
     final invoicesAsync = ref.watch(scopedInvoicesProvider);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
+      padding: const EdgeInsets.all(16),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: double.infinity,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -262,25 +333,25 @@ class _AdminReportsBillingScreenState
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Inspect submitted patient meal photos & completion, export practice metrics, and manage invoices.',
+                        'Inspect submitted patient daily meal adherence & status, export practice metrics, and manage invoices.',
                         style: AppTypography.caption(fontSize: 14),
                       ),
                     ],
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       ChoiceChip(
                         label: const Text('Billing & Practice Summary'),
                         selected: _activeTab == 'billing',
-                        selectedColor: AppColors.peachSurface,
+                        selectedColor: AdminColors.peachSurface,
                         onSelected: (_) => setState(() => _activeTab = 'billing'),
                       ),
-                      const SizedBox(width: 8),
                       ChoiceChip(
                         label: const Text('Meal Submissions Review'),
                         selected: _activeTab == 'meals',
-                        selectedColor: AppColors.peachSurface,
+                        selectedColor: AdminColors.peachSurface,
                         onSelected: (_) => setState(() => _activeTab = 'meals'),
                       ),
                     ],
@@ -315,7 +386,7 @@ class _AdminReportsBillingScreenState
       loading: () => const Center(
         child: Padding(
           padding: EdgeInsets.all(40),
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: AdminColors.primary),
         ),
       ),
       error: (e, _) => Text('Error loading invoices: $e'),
@@ -356,7 +427,7 @@ class _AdminReportsBillingScreenState
                   'Total Invoices',
                   '${allInvoices.length}',
                   Icons.receipt_long_rounded,
-                  AppColors.primary,
+                  AdminColors.primary,
                 ),
                 _metricCard(
                   'Scoped Active Patients',
@@ -385,14 +456,15 @@ class _AdminReportsBillingScreenState
                           return FilterChip(
                             label: Text(s),
                             selected: _invoiceStatusFilter == s,
-                            selectedColor: AppColors.peachSurface,
+                            selectedColor: AdminColors.peachSurface,
                             onSelected: (_) =>
                                 setState(() => _invoiceStatusFilter = s),
                           );
                         }).toList(),
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
                           OutlinedButton.icon(
                             onPressed: () {
@@ -418,11 +490,10 @@ class _AdminReportsBillingScreenState
                             icon: const Icon(Icons.copy_all_rounded, size: 16),
                             label: const Text('Copy CSV'),
                           ),
-                          if (isSuperAdmin) ...[
-                            const SizedBox(width: 8),
+                          if (isSuperAdmin)
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
+                                backgroundColor: AdminColors.primary,
                                 foregroundColor: Colors.white,
                               ),
                               onPressed: () =>
@@ -430,7 +501,6 @@ class _AdminReportsBillingScreenState
                               icon: const Icon(Icons.add_rounded, size: 18),
                               label: const Text('Create Invoice'),
                             ),
-                          ],
                         ],
                       ),
                     ],
@@ -442,7 +512,7 @@ class _AdminReportsBillingScreenState
                       child: Center(
                         child: Text(
                           'No invoices match the selected filter.',
-                          style: TextStyle(color: AppColors.textSecondary),
+                          style: TextStyle(color: AdminColors.textSecondary),
                         ),
                       ),
                     )
@@ -453,9 +523,9 @@ class _AdminReportsBillingScreenState
                         margin: const EdgeInsets.only(bottom: 10),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppColors.background,
+                          color: AdminColors.background,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: AdminColors.border),
                         ),
                         child: Row(
                           children: [
@@ -482,7 +552,7 @@ class _AdminReportsBillingScreenState
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
-                                color: AppColors.primary,
+                                color: AdminColors.primary,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -494,7 +564,7 @@ class _AdminReportsBillingScreenState
                               decoration: BoxDecoration(
                                 color: isPaid
                                     ? const Color(0xFFDCFCE7)
-                                    : AppColors.peachSurface,
+                                    : AdminColors.peachSurface,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -504,7 +574,7 @@ class _AdminReportsBillingScreenState
                                   fontWeight: FontWeight.bold,
                                   color: isPaid
                                       ? const Color(0xFF15803D)
-                                      : AppColors.primary,
+                                      : AdminColors.primary,
                                 ),
                               ),
                             ),
@@ -555,6 +625,7 @@ class _AdminReportsBillingScreenState
         children: [
           DropdownButtonFormField<String>(
             initialValue: effectiveId,
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Inspect Meal Submissions & Photos for Patient',
               border: OutlineInputBorder(),
@@ -563,7 +634,11 @@ class _AdminReportsBillingScreenState
                 .map(
                   (p) => DropdownMenuItem(
                     value: p.uid,
-                    child: Text('${p.displayName} (${p.email})'),
+                    child: Text(
+                      '${p.displayName} (${p.email})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 )
                 .toList(),
@@ -576,7 +651,7 @@ class _AdminReportsBillingScreenState
             loading: () => const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(color: AppColors.primary),
+                child: CircularProgressIndicator(color: AdminColors.primary),
               ),
             ),
             error: (e, _) => Text('Error loading meal logs: $e'),
@@ -587,7 +662,7 @@ class _AdminReportsBillingScreenState
                   child: Center(
                     child: Text(
                       'No meal entries logged by this patient yet.',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: AdminColors.textSecondary),
                     ),
                   ),
                 );
@@ -598,9 +673,9 @@ class _AdminReportsBillingScreenState
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.background,
+                      color: AdminColors.background,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: AdminColors.border),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -618,7 +693,7 @@ class _AdminReportsBillingScreenState
                                 errorBuilder: (_, _, _) => Container(
                                   width: 72,
                                   height: 72,
-                                  color: AppColors.peachSurface,
+                                  color: AdminColors.peachSurface,
                                   child: const Icon(
                                     Icons.image_not_supported_outlined,
                                   ),
@@ -649,7 +724,7 @@ class _AdminReportsBillingScreenState
                                     decoration: BoxDecoration(
                                       color: log.reviewed
                                           ? const Color(0xFFDCFCE7)
-                                          : AppColors.peachSurface,
+                                          : AdminColors.peachSurface,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
@@ -659,7 +734,7 @@ class _AdminReportsBillingScreenState
                                         fontWeight: FontWeight.bold,
                                         color: log.reviewed
                                             ? const Color(0xFF15803D)
-                                            : AppColors.primary,
+                                            : AdminColors.primary,
                                       ),
                                     ),
                                   ),
@@ -697,7 +772,7 @@ class _AdminReportsBillingScreenState
                         ),
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: AdminColors.primary,
                             foregroundColor: Colors.white,
                           ),
                           onPressed: () => _showMealFeedbackDialog(

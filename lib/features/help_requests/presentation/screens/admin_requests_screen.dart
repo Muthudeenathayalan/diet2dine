@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:nourish/core/theme/app_colors.dart';
+import 'package:nourish/core/theme/admin_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
 import 'package:nourish/core/widgets/nourish_button.dart';
 import 'package:nourish/core/widgets/nourish_card.dart';
@@ -27,6 +27,9 @@ class AdminRequestsScreen extends ConsumerStatefulWidget {
 
 class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
   final Map<String, TextEditingController> _responseControllers = {};
+  final Map<String, TextEditingController> _bookingNoteControllers = {};
+  final Map<String, TextEditingController> _bookingTimeControllers = {};
+  final Set<String> _busyBookingIds = {};
   String _section = 'messages'; // 'messages' | 'consultations' | 'intakes'
   String _messageFilter = 'open'; // 'open' | 'unread' | 'all'
 
@@ -35,7 +38,27 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
     for (final c in _responseControllers.values) {
       c.dispose();
     }
+    for (final c in _bookingNoteControllers.values) {
+      c.dispose();
+    }
+    for (final c in _bookingTimeControllers.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  TextEditingController _getBookingNoteController(String id, String initial) {
+    return _bookingNoteControllers.putIfAbsent(
+      id,
+      () => TextEditingController(text: initial),
+    );
+  }
+
+  TextEditingController _getBookingTimeController(String id, String initial) {
+    return _bookingTimeControllers.putIfAbsent(
+      id,
+      () => TextEditingController(text: initial),
+    );
   }
 
   TextEditingController _getController(String id) {
@@ -52,7 +75,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please enter your response before sending.'),
-          backgroundColor: AppColors.error,
+          backgroundColor: AdminColors.error,
         ),
       );
       return;
@@ -69,7 +92,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Response delivered & notification queued for patient.'),
-          backgroundColor: AppColors.primary,
+          backgroundColor: AdminColors.primary,
         ),
       );
     }
@@ -95,10 +118,11 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
             .length;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1050),
+      padding: const EdgeInsets.all(16),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: double.infinity,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -125,7 +149,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                           : 'Messages & Help',
                     ),
                     selected: _section == 'messages',
-                    selectedColor: AppColors.peachSurface,
+                    selectedColor: AdminColors.peachSurface,
                     onSelected: (_) => setState(() => _section = 'messages'),
                   ),
                   ChoiceChip(
@@ -135,7 +159,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                           : 'Consultations',
                     ),
                     selected: _section == 'consultations',
-                    selectedColor: AppColors.peachSurface,
+                    selectedColor: AdminColors.peachSurface,
                     onSelected: (_) =>
                         setState(() => _section = 'consultations'),
                   ),
@@ -146,7 +170,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                           : 'Intake Reviews',
                     ),
                     selected: _section == 'intakes',
-                    selectedColor: AppColors.peachSurface,
+                    selectedColor: AdminColors.peachSurface,
                     onSelected: (_) => setState(() => _section = 'intakes'),
                   ),
                 ],
@@ -154,9 +178,9 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
               const SizedBox(height: 20),
 
               if (_section == 'messages')
-                _buildMessagesSection(context, allRequestsAsync, staff)
+                _buildMessagesSection(context, allRequestsAsync, patients, staff)
               else if (_section == 'consultations')
-                _buildConsultationsSection(context, bookingsAsync, staff)
+                _buildConsultationsSection(context, bookingsAsync, patients, staff)
               else
                 _buildIntakeReviewsSection(
                   context,
@@ -171,9 +195,113 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
     );
   }
 
+  UserModel? _findPatient(List<UserModel> patients, String userId) {
+    for (final p in patients) {
+      if (p.uid == userId) return p;
+    }
+    return null;
+  }
+
+  Widget _buildRequesterDetailsBanner({
+    required String userId,
+    required String fallbackName,
+    required String fallbackEmail,
+    required List<UserModel> patients,
+  }) {
+    final p = _findPatient(patients, userId);
+    final name = (p?.displayName.isNotEmpty == true)
+        ? p!.displayName
+        : (fallbackName.isNotEmpty ? fallbackName : 'Patient');
+    final email = (p?.email.isNotEmpty == true) ? p!.email : fallbackEmail;
+    final phone = p?.phone;
+    final ci = p?.clinicalIntake ?? const <String, dynamic>{};
+    final age = p?.age ?? (ci['age'] as num?)?.toInt();
+    final gender = ci['gender']?.toString();
+    final heightCm = (ci['heightCm'] as num?)?.toDouble();
+    final weightKg = (ci['weightKg'] as num?)?.toDouble();
+    final goal = ci['primaryGoal']?.toString();
+    final diet = ci['dietPreference']?.toString();
+
+    final basicParts = <String>[
+      if (phone != null && phone.trim().isNotEmpty) 'Phone: $phone',
+      if (age != null && age > 0) 'Age: $age',
+      if (gender != null && gender.isNotEmpty && gender != 'Not specified')
+        gender,
+      if (heightCm != null && heightCm > 0 && weightKg != null && weightKg > 0)
+        '${heightCm.toStringAsFixed(0)} cm / ${weightKg.toStringAsFixed(1)} kg',
+      if (diet != null && diet.isNotEmpty) 'Diet: $diet',
+      if (goal != null && goal.isNotEmpty) 'Goal: $goal',
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8, bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AdminColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AdminColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.person_outline_rounded,
+                      size: 15, color: AdminColors.primaryDeep),
+                  const SizedBox(width: 4),
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AdminColors.text,
+                    ),
+                  ),
+                ],
+              ),
+              if (email.isNotEmpty)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.email_outlined,
+                        size: 14, color: AdminColors.primaryDeep),
+                    const SizedBox(width: 4),
+                    Text(
+                      email,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AdminColors.secondaryText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          if (basicParts.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              basicParts.join(' • '),
+              style: const TextStyle(
+                fontSize: 12,
+                color: AdminColors.secondaryText,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildMessagesSection(
     BuildContext context,
     AsyncValue<List<HelpRequestModel>> allRequestsAsync,
+    List<UserModel> patients,
     UserModel? staff,
   ) {
     return Column(
@@ -185,19 +313,19 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
             ChoiceChip(
               label: const Text('Open'),
               selected: _messageFilter == 'open',
-              selectedColor: AppColors.peachSurface,
+              selectedColor: AdminColors.peachSurface,
               onSelected: (_) => setState(() => _messageFilter = 'open'),
             ),
             ChoiceChip(
               label: const Text('Unread Only'),
               selected: _messageFilter == 'unread',
-              selectedColor: AppColors.peachSurface,
+              selectedColor: AdminColors.peachSurface,
               onSelected: (_) => setState(() => _messageFilter = 'unread'),
             ),
             ChoiceChip(
               label: const Text('All Requests'),
               selected: _messageFilter == 'all',
-              selectedColor: AppColors.peachSurface,
+              selectedColor: AdminColors.peachSurface,
               onSelected: (_) => setState(() => _messageFilter = 'all'),
             ),
           ],
@@ -207,7 +335,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
           loading: () => const Center(
             child: Padding(
               padding: EdgeInsets.all(40),
-              child: CircularProgressIndicator(color: AppColors.primary),
+              child: CircularProgressIndicator(color: AdminColors.primary),
             ),
           ),
           error: (err, _) => Text('Error: $err'),
@@ -224,7 +352,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                 child: Center(
                   child: Text(
                     'No patient inquiries match this filter.',
-                    style: TextStyle(color: AppColors.textSecondary),
+                    style: TextStyle(color: AdminColors.textSecondary),
                   ),
                 ),
               );
@@ -253,8 +381,8 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               CircleAvatar(
-                                backgroundColor: AppColors.peachSurface,
-                                foregroundColor: AppColors.primary,
+                                backgroundColor: AdminColors.peachSurface,
+                                foregroundColor: AdminColors.primary,
                                 radius: 16,
                                 child: const Icon(Icons.person, size: 18),
                               ),
@@ -274,7 +402,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.primary,
+                                    color: AdminColors.primary,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: const Text(
@@ -310,19 +438,24 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: isResolved
-                                        ? AppColors.primary
-                                        : AppColors.textMain,
+                                        ? AdminColors.primary
+                                        : AdminColors.textMain,
                                   ),
                                 ),
                                 backgroundColor: isResolved
-                                    ? AppColors.peachSurface
+                                    ? AdminColors.peachSurface
                                     : const Color(0xFFFDECE9),
                               ),
                             ],
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      _buildRequesterDetailsBanner(
+                        userId: req.userId,
+                        fallbackName: req.userName,
+                        fallbackEmail: req.userEmail,
+                        patients: patients,
+                      ),
                       Text(
                         req.subject,
                         style: AppTypography.serifHeading(fontSize: 20),
@@ -340,7 +473,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.peachSurface,
+                            color: AdminColors.peachSurface,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -348,7 +481,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                             style: AppTypography.caption(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
+                              color: AdminColors.primary,
                             ),
                           ),
                         ),
@@ -431,9 +564,9 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color:
-                                AppColors.peachSurface.withValues(alpha: 0.5),
+                                AdminColors.peachSurface.withValues(alpha: 0.5),
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppColors.border),
+                            border: Border.all(color: AdminColors.border),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -442,7 +575,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                                 'Sent Clinical Response:',
                                 style: AppTypography.caption(
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
+                                  color: AdminColors.primary,
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -491,13 +624,14 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
   Widget _buildConsultationsSection(
     BuildContext context,
     AsyncValue<List<ConsultationBooking>> bookingsAsync,
+    List<UserModel> patients,
     UserModel? staff,
   ) {
     return bookingsAsync.when(
       loading: () => const Center(
         child: Padding(
           padding: EdgeInsets.all(40),
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: AdminColors.primary),
         ),
       ),
       error: (e, _) => Text('Error loading consultations: $e'),
@@ -508,7 +642,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
             child: Center(
               child: Text(
                 'No consultation requests booked yet.',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: AdminColors.textSecondary),
               ),
             ),
           );
@@ -516,8 +650,9 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
 
         return Column(
           children: bookings.map((b) {
-            final noteCtrl = TextEditingController(text: b.dietitianNotes ?? '');
-            final timeCtrl = TextEditingController(text: b.preferredTimeSlot);
+            final noteCtrl = _getBookingNoteController(b.id, b.dietitianNotes ?? '');
+            final timeCtrl = _getBookingTimeController(b.id, b.preferredTimeSlot);
+            final isBusy = _busyBookingIds.contains(b.id);
             String selectedDate = b.preferredDate;
 
             return StatefulBuilder(
@@ -546,16 +681,21 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                               fontWeight: FontWeight.bold,
                               color: b.status == 'Confirmed'
                                   ? const Color(0xFF15803D)
-                                  : AppColors.primary,
+                                  : AdminColors.primary,
                             ),
                           ),
                           backgroundColor: b.status == 'Confirmed'
                               ? const Color(0xFFDCFCE7)
-                              : AppColors.peachSurface,
+                              : AdminColors.peachSurface,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    _buildRequesterDetailsBanner(
+                      userId: b.userId,
+                      fallbackName: b.patientName,
+                      fallbackEmail: '',
+                      patients: patients,
+                    ),
                     Text(
                       'Requested Slot: ${b.preferredDate} • ${b.preferredTimeSlot} | Phone: ${b.phone}',
                       style: AppTypography.caption(fontSize: 13),
@@ -636,52 +776,103 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                         ),
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: AdminColors.primary,
                             foregroundColor: Colors.white,
                           ),
                           icon: const Icon(Icons.schedule_send_rounded, size: 16),
-                          label: const Text('Assign Timing & Confirm'),
-                          onPressed: () async {
-                            final assignedSlot = timeCtrl.text.trim().isNotEmpty
-                                ? timeCtrl.text.trim()
-                                : b.preferredTimeSlot;
-                            await ref
-                                .read(healthTrackerRepositoryProvider)
-                                .updateConsultationBooking(
-                                  bookingId: b.id,
-                                  userId: b.userId,
-                                  preferredDate: selectedDate,
-                                  preferredTimeSlot: assignedSlot,
-                                  status: 'Confirmed',
-                                  dietitianNotes: noteCtrl.text.trim(),
-                                  staffUid: staff?.uid,
-                                  staffName: staff?.displayName,
-                                );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Confirmed call for ${b.patientName} at $assignedSlot ($selectedDate).',
-                                  ),
-                                  backgroundColor: AppColors.primary,
-                                ),
-                              );
-                            }
-                          },
+                          label: Text(isBusy ? 'Saving...' : 'Assign Timing & Confirm'),
+                          onPressed: isBusy
+                              ? null
+                              : () async {
+                                  setState(() => _busyBookingIds.add(b.id));
+                                  try {
+                                    final assignedSlot =
+                                        timeCtrl.text.trim().isNotEmpty
+                                            ? timeCtrl.text.trim()
+                                            : b.preferredTimeSlot;
+                                    await ref
+                                        .read(healthTrackerRepositoryProvider)
+                                        .updateConsultationBooking(
+                                          bookingId: b.id,
+                                          userId: b.userId,
+                                          preferredDate: selectedDate,
+                                          preferredTimeSlot: assignedSlot,
+                                          status: 'Confirmed',
+                                          dietitianNotes: noteCtrl.text.trim(),
+                                          staffUid: staff?.uid,
+                                          staffName: staff?.displayName,
+                                        );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Confirmed call for ${b.patientName} at $assignedSlot ($selectedDate).',
+                                          ),
+                                          backgroundColor: AdminColors.primary,
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Failed to update consultation: $e',
+                                          ),
+                                          backgroundColor: AdminColors.error,
+                                        ),
+                                      );
+                                    }
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _busyBookingIds.remove(b.id));
+                                    }
+                                  }
+                                },
                         ),
                         OutlinedButton(
-                          onPressed: () async {
-                            await ref
-                                .read(healthTrackerRepositoryProvider)
-                                .updateConsultationBooking(
-                                  bookingId: b.id,
-                                  userId: b.userId,
-                                  status: 'Completed',
-                                  dietitianNotes: noteCtrl.text.trim(),
-                                  staffUid: staff?.uid,
-                                  staffName: staff?.displayName,
-                                );
-                          },
+                          onPressed: isBusy
+                              ? null
+                              : () async {
+                                  setState(() => _busyBookingIds.add(b.id));
+                                  try {
+                                    await ref
+                                        .read(healthTrackerRepositoryProvider)
+                                        .updateConsultationBooking(
+                                          bookingId: b.id,
+                                          userId: b.userId,
+                                          status: 'Completed',
+                                          dietitianNotes: noteCtrl.text.trim(),
+                                          staffUid: staff?.uid,
+                                          staffName: staff?.displayName,
+                                        );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Marked ${b.patientName} consultation completed.',
+                                          ),
+                                          backgroundColor: AdminColors.primary,
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Failed to complete consultation: $e',
+                                          ),
+                                          backgroundColor: AdminColors.error,
+                                        ),
+                                      );
+                                    }
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _busyBookingIds.remove(b.id));
+                                    }
+                                  }
+                                },
                           child: const Text('Complete'),
                         ),
                       ],
@@ -703,7 +894,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
     required UserModel? staff,
   }) {
     final pendingPatients = patients
-        .where((p) => !p.hasActivePlan && p.status == 'submitted')
+        .where((p) => p.hasPendingApproval || (!p.hasActivePlan && p.status == 'submitted'))
         .toList();
     final submissions = pendingSubsAsync.value ?? const <QuestionnaireSubmission>[];
 
@@ -713,7 +904,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
         child: Center(
           child: Text(
             'All clinical intakes and questionnaires are up to date.',
-            style: TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AdminColors.textSecondary),
           ),
         ),
       );
@@ -732,15 +923,14 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${p.displayName} (${p.email})',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
+                      _buildRequesterDetailsBanner(
+                        userId: p.uid,
+                        fallbackName: p.displayName,
+                        fallbackEmail: p.email,
+                        patients: patients,
                       ),
                       Text(
-                        'Status: ${p.status} • Age: ${p.age ?? 'Not set'}',
+                        'Status: ${p.status}',
                         style: AppTypography.caption(fontSize: 13),
                       ),
                     ],
@@ -773,6 +963,12 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _buildRequesterDetailsBanner(
+                  userId: sub.userId,
+                  fallbackName: sub.userName ?? sub.userId,
+                  fallbackEmail: '',
+                  patients: patients,
+                ),
                 Text(
                   'Questionnaire Submission • ${sub.userName ?? sub.userId}',
                   style: AppTypography.title(fontSize: 15),

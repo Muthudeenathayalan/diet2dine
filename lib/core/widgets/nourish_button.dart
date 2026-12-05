@@ -29,25 +29,21 @@ class NourishButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveLabel = semanticsLabel ?? text;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     Color bg;
     Color fg;
     BorderSide border = BorderSide.none;
 
-    final primaryColor = isDark
-        ? AppColors.primaryDark
-        : AppColors.primaryLight;
-    final onPrimaryColor = isDark
-        ? AppColors.onPrimaryDark
-        : AppColors.onPrimaryLight;
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
+    final primaryColor = theme.colorScheme.primary;
+    final onPrimaryColor = theme.colorScheme.onPrimary;
+    final surfaceColor = theme.cardTheme.color ??
+        (isDark ? AppColors.surfaceDark : AppColors.surfaceLight);
     final selectedSurface = isDark
         ? AppColors.selectedSurfaceDark
-        : AppColors.selectedSurfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
+        : theme.colorScheme.secondary.withValues(alpha: 0.25);
+    final borderColor = theme.dividerColor;
 
     switch (type) {
       case NourishButtonType.primary:

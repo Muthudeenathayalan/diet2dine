@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/firebase/firebase_config.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/nourish_card.dart';
 import '../../../../core/widgets/nourish_text_field.dart';
@@ -73,7 +73,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     messenger.showSnackBar(
       SnackBar(
         content: Text('Sent real-time care reminders to $sent patient(s).'),
-        backgroundColor: AppColors.primaryLight,
+        backgroundColor: AdminColors.primaryLight,
       ),
     );
   }
@@ -111,7 +111,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                 content: Text(
                   'Clinical file "${plan.fileName}" published for ${patient.displayName}.',
                 ),
-                backgroundColor: AppColors.success,
+                backgroundColor: AdminColors.success,
               ),
             );
           } catch (e) {
@@ -131,81 +131,65 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     final patientsAsync = ref.watch(allPatientsProvider);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
+      padding: const EdgeInsets.all(16),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: double.infinity,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Cockpit Header with Editorial Spot Artwork
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.card,
+                  color: AdminColors.card,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppColors.border),
-                  boxShadow: AppColors.cardShadow,
+                  border: Border.all(color: AdminColors.border),
+                  boxShadow: AdminColors.cardShadow,
                 ),
                 child: LayoutBuilder(
                   builder: (context, headerBounds) {
                     final showArt = headerBounds.maxWidth >= 620;
-                    return Row(
+                    final stacked = headerBounds.maxWidth < 560;
+                    final titleBlock = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (showArt) ...[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Image.asset(
-                              'assets/images/admin_clinical_care.jpg',
-                              width: 84,
-                              height: 84,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                            ),
-                          ),
-                          const SizedBox(width: 18),
-                        ],
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Clinical Patient Roster & Progress',
-                                style: AppTypography.serifHeading(fontSize: 26),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Spot adherence gaps, review intake readiness, and open visual health charts per patient.',
-                                style: AppTypography.caption(
-                                  fontSize: 14,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
+                        Text(
+                          'Clinical Patient Roster & Progress',
+                          style: AppTypography.serifHeading(fontSize: 26),
                         ),
-                        const SizedBox(width: 14),
-                        ElevatedButton.icon(
-                          onPressed: () => _openUploadDocumentSheet(null),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 13,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          icon: const Icon(Icons.upload_file_rounded, size: 18),
-                          label: const Text(
-                            'Ingest Clinical File',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Spot adherence gaps, review intake readiness, and open visual health charts per patient.',
+                          style: AppTypography.caption(
+                            fontSize: 14,
+                            color: AdminColors.textSecondary,
                           ),
                         ),
                       ],
                     );
+                        if (stacked) {
+                          return titleBlock;
+                        }
+                        return Row(
+                          children: [
+                            if (showArt) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: Image.asset(
+                                  'assets/images/admin_clinical_care.jpg',
+                                  width: 84,
+                                  height: 84,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                ),
+                              ),
+                              const SizedBox(width: 18),
+                            ],
+                            Expanded(child: titleBlock),
+                          ],
+                        );
                   },
                 ),
               ),
@@ -215,34 +199,40 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.card,
+                  color: AdminColors.card,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: AdminColors.border),
                 ),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Icon(Icons.people_outline_rounded, size: 18, color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Clinical Practice Roster:',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Builder(builder: (context) {
-                        final staff = ref.watch(currentUserModelProvider).value;
-                        return Text(
-                          staff?.isSuperAdmin == true
-                              ? 'Super Admin Directory • All Authorized Patients'
-                              : 'Assigned Care Roster • ${staff?.displayName ?? "Dietitian"}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.primaryLight,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        );
-                      }),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.people_outline_rounded,
+                            size: 18, color: AdminColors.primary),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Builder(builder: (context) {
+                            final staff =
+                                ref.watch(currentUserModelProvider).value;
+                            return Text(
+                              staff?.isSuperAdmin == true
+                                  ? 'Clinical Practice Roster: Super Admin Directory'
+                                  : 'Clinical Practice Roster: ${staff?.displayName ?? "Dietitian"}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AdminColors.primaryLight,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            );
+                          }),
+                        ),
+                      ],
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -293,9 +283,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   return Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: AppColors.card,
+                      color: AdminColors.card,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: AdminColors.border),
                     ),
                     child: Wrap(
                       spacing: 8,
@@ -306,7 +296,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                           title: 'All Directory',
                           count: patients.length,
                           icon: Icons.people_alt_rounded,
-                          activeColor: AppColors.primary,
+                          activeColor: AdminColors.primary,
                         ),
                         _buildTriageTab(
                           id: 'needs_attention',
@@ -342,23 +332,34 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
-                  color: AppColors.card,
+                  color: AdminColors.card,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: AdminColors.border),
                 ),
-                child: Row(
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Icon(Icons.flash_auto_rounded,
-                        size: 20, color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Batch Clinical Actions:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.flash_auto_rounded,
+                            size: 20, color: AdminColors.primary),
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Batch Clinical Actions:',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const Spacer(),
                     ElevatedButton.icon(
                       onPressed: () {
                         final patients = ref.read(allPatientsProvider).value ?? [];
@@ -399,12 +400,12 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                         _sendReminderToPatients(list);
                       },
                       icon: const Icon(Icons.notifications_active_rounded,
-                          size: 15, color: AppColors.error),
+                          size: 15, color: AdminColors.error),
                       label: const Text('Remind Pending Patients'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.error,
+                        foregroundColor: AdminColors.error,
                         side: BorderSide(
-                          color: AppColors.error.withValues(alpha: 0.4),
+                          color: AdminColors.error.withValues(alpha: 0.4),
                         ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -425,6 +426,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                           return DropdownButtonFormField<String>(
                             initialValue: _selectedDietitianFilter,
                             isDense: true,
+                            isExpanded: true,
                             decoration: const InputDecoration(
                               contentPadding: EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 8),
@@ -468,75 +470,27 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
 
               const SizedBox(height: 16),
 
-              // Search Bar & Filter Row
-              Row(
-                children: [
-                  Expanded(
-                    child: NourishTextField(
-                      label: '',
-                      hint: 'Search by patient name, email, or health goal...',
-                      controller: _searchController,
-                      prefixIcon: const Icon(
-                        Icons.search,
-                        color: AppColors.primary,
-                      ),
-                      onChanged: (val) => setState(() {}),
+              // Search Bar & Filter Row (Responsive across desktop/tablet/mobile)
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final isSuperAdmin =
+                      ref.watch(currentUserModelProvider).value?.isSuperAdmin ==
+                          true;
+                  final searchField = NourishTextField(
+                    label: '',
+                    hint: 'Search by patient name, email, or health goal...',
+                    controller: _searchController,
+                    prefixIcon: const Icon(
+                      Icons.search,
+                      color: AdminColors.primary,
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      final adminUser = ref.read(currentUserModelProvider).value;
-                      final newPatient = await AdminEnrollPatientDialog.show(
-                        context,
-                        adminId: adminUser?.uid ?? '',
-                        adminName: adminUser?.displayName ?? 'Clinical Dietitian',
-                      );
-                      if (newPatient != null && context.mounted) {
-                        ref.invalidate(allPatientsProvider);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Row(
-                              children: [
-                                const Icon(Icons.check_circle_rounded, color: Colors.white),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text('🎉 Enrolled ${newPatient.displayName} into clinical roster!'),
-                                ),
-                                TextButton(
-                                  onPressed: () => context.push('/admin/user/${newPatient.uid}'),
-                                  child: const Text('OPEN EHR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                                ),
-                              ],
-                            ),
-                            backgroundColor: const Color(0xFF16A34A),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                        setState(() {});
-                      }
-                    },
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                    label: const Text(
-                      'Enroll Patient',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 1,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
+                    onChanged: (val) => setState(() => _currentPage = 0),
+                  );
+                  final viewToggle = Container(
                     decoration: BoxDecoration(
-                      color: AppColors.peachSurface.withValues(alpha: 0.5),
+                      color: AdminColors.peachSurface.withValues(alpha: 0.5),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: AdminColors.border),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -545,7 +499,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                           icon: Icon(
                             Icons.grid_view_rounded,
                             size: 20,
-                            color: _isSquareGrid ? AppColors.primary : Colors.grey,
+                            color: _isSquareGrid ? AdminColors.primary : Colors.grey,
                           ),
                           tooltip: 'Square Cards Grid View (Easy Multi-User View)',
                           onPressed: () => setState(() => _isSquareGrid = true),
@@ -554,15 +508,110 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                           icon: Icon(
                             Icons.view_agenda_outlined,
                             size: 20,
-                            color: !_isSquareGrid ? AppColors.primary : Colors.grey,
+                            color: !_isSquareGrid ? AdminColors.primary : Colors.grey,
                           ),
                           tooltip: 'Wide List View',
                           onPressed: () => setState(() => _isSquareGrid = false),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                  );
+                  final enrollBtn = isSuperAdmin
+                      ? ElevatedButton.icon(
+                          onPressed: () async {
+                            final adminUser =
+                                ref.read(currentUserModelProvider).value;
+                            final newPatient =
+                                await AdminEnrollPatientDialog.show(
+                              context,
+                              adminId: adminUser?.uid ?? '',
+                              adminName:
+                                  adminUser?.displayName ?? 'Clinical Dietitian',
+                            );
+                            if (newPatient != null && context.mounted) {
+                              ref.invalidate(allPatientsProvider);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Row(
+                                    children: [
+                                      const Icon(Icons.check_circle_rounded,
+                                          color: Colors.white),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                            'Enrolled ${newPatient.displayName} into clinical roster.'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () => context
+                                            .push('/admin/user/${newPatient.uid}'),
+                                        child: const Text(
+                                          'OPEN EHR',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  backgroundColor: const Color(0xFF16A34A),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                              setState(() {});
+                            }
+                          },
+                          icon: const Icon(Icons.person_add_alt_1_rounded,
+                              size: 18),
+                          label: const Text(
+                            'Enroll Patient',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AdminColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 1,
+                          ),
+                        )
+                      : null;
+
+                  if (constraints.maxWidth < 600) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        searchField,
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            ?enrollBtn,
+                            viewToggle,
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      Expanded(child: searchField),
+                      if (enrollBtn != null) ...[
+                        const SizedBox(width: 12),
+                        enrollBtn,
+                      ],
+                      const SizedBox(width: 8),
+                      viewToggle,
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 16),
 
@@ -571,16 +620,21 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                 loading: () => const Center(
                   child: Padding(
                     padding: EdgeInsets.all(40),
-                    child: CircularProgressIndicator(color: AppColors.primary),
+                    child: CircularProgressIndicator(color: AdminColors.primary),
                   ),
                 ),
                 error: (err, _) => Text('Error loading patients: $err'),
                 data: (patients) {
                   final query = _searchController.text.trim().toLowerCase();
                   final filtered = patients.where((p) {
+                    final goalText =
+                        '${p.specialization ?? ''} ${p.status} ${p.assignedAdminName ?? ''}'
+                            .toLowerCase();
                     final matchQuery = query.isEmpty ||
                         p.displayName.toLowerCase().contains(query) ||
-                        p.email.toLowerCase().contains(query);
+                        p.email.toLowerCase().contains(query) ||
+                        (p.phone ?? '').toLowerCase().contains(query) ||
+                        goalText.contains(query);
                     if (!matchQuery) return false;
 
                     if (_selectedDietitianFilter == 'unassigned' &&
@@ -616,7 +670,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                             const Icon(
                               Icons.search_off_rounded,
                               size: 48,
-                              color: AppColors.textSecondary,
+                              color: AdminColors.textSecondary,
                             ),
                             const SizedBox(height: 12),
                             const Text(
@@ -630,7 +684,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                             const Text(
                               'Try adjusting your search query or resetting filters.',
                               style: TextStyle(
-                                color: AppColors.textSecondary,
+                                color: AdminColors.textSecondary,
                                 fontSize: 13,
                               ),
                             ),
@@ -776,15 +830,18 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
             Icon(
               icon,
               size: 16,
-              color: isSelected ? Colors.white : (isAlert ? activeColor : AppColors.textSecondary),
+              color: isSelected ? Colors.white : (isAlert ? activeColor : AdminColors.textSecondary),
             ),
             const SizedBox(width: 8),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                color: isSelected ? Colors.white : AppColors.textMain,
+            Flexible(
+              child: Text(
+                title,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  color: isSelected ? Colors.white : AdminColors.textMain,
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -812,8 +869,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   }
 
   Widget _buildCockpitPatientCard(UserModel p) {
-    final surfaceColor = AppColors.card;
-    final borderColor = AppColors.border;
+    final surfaceColor = AdminColors.card;
+    final borderColor = AdminColors.border;
 
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
@@ -849,13 +906,13 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     Color conditionColor;
     if (p.status == 'submitted' || p.hasPendingApproval) {
       conditionTag = 'Intake Awaiting Review';
-      conditionColor = AppColors.amber;
+      conditionColor = AdminColors.amber;
     } else if (p.hasActivePlan) {
       conditionTag = 'Active Diet Plan';
-      conditionColor = AppColors.success;
+      conditionColor = AdminColors.success;
     } else {
       conditionTag = 'Plan Pending';
-      conditionColor = AppColors.primaryLight;
+      conditionColor = AdminColors.primaryLight;
     }
 
     return Container(
@@ -885,14 +942,14 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   child: InkWell(
                     onTap: () => context.push('/admin/user/${p.uid}'),
                     borderRadius: BorderRadius.circular(12),
-                    hoverColor: AppColors.peachSurface.withValues(alpha: 0.35),
+                    hoverColor: AdminColors.peachSurface.withValues(alpha: 0.35),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
                       child: Row(
                         children: [
                           CircleAvatar(
-                            backgroundColor: AppColors.peachSurface,
-                            foregroundColor: AppColors.primary,
+                            backgroundColor: AdminColors.peachSurface,
+                            foregroundColor: AdminColors.primary,
                             radius: 26,
                             child: Text(
                               p.displayName.isNotEmpty
@@ -942,7 +999,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: AppColors.primary.withValues(alpha: 0.08),
+                                        color: AdminColors.primary.withValues(alpha: 0.08),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: const Row(
@@ -953,11 +1010,11 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                                             style: TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.bold,
-                                              color: AppColors.primary,
+                                              color: AdminColors.primary,
                                             ),
                                           ),
                                           SizedBox(width: 2),
-                                          Icon(Icons.arrow_forward_ios_rounded, size: 8, color: AppColors.primary),
+                                          Icon(Icons.arrow_forward_ios_rounded, size: 8, color: AdminColors.primary),
                                         ],
                                       ),
                                     ),
@@ -1018,7 +1075,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                 icon: const Icon(
                   Icons.manage_history_rounded,
                   size: 22,
-                  color: AppColors.primary,
+                  color: AdminColors.primary,
                 ),
                 tooltip: 'View Patient Activity Logs & Exact Timestamps',
                 onPressed: () =>
@@ -1051,7 +1108,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   );
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: AdminColors.primary,
                   foregroundColor: Colors.white,
                   elevation: 1,
                   padding: const EdgeInsets.symmetric(
@@ -1062,9 +1119,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                icon: const Icon(Icons.edit_note_rounded, size: 16),
+                icon: const Icon(Icons.restaurant_menu_rounded, size: 16),
                 label: const Text(
-                  'Plan',
+                  'Assign Diet',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -1080,8 +1137,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   );
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                  foregroundColor: AppColors.primary,
+                  backgroundColor: AdminColors.primary.withValues(alpha: 0.1),
+                  foregroundColor: AdminColors.primary,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -1090,7 +1147,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                     side: BorderSide(
-                      color: AppColors.primary.withValues(alpha: 0.3),
+                      color: AdminColors.primary.withValues(alpha: 0.3),
                     ),
                   ),
                 ),
@@ -1099,6 +1156,20 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   'Quick Control',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                 ),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                tooltip: 'Delete User & All Data',
+                style: IconButton.styleFrom(
+                  backgroundColor: AdminColors.errorLight,
+                  foregroundColor: const Color(0xFFB42318),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.all(8),
+                ),
+                onPressed: () => _confirmDeletePatient(p),
               ),
             ],
           ),
@@ -1145,8 +1216,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: !p.hasActivePlan
-                            ? AppColors.primary
-                            : AppColors.textSecondary,
+                            ? AdminColors.primary
+                            : AdminColors.textSecondary,
                       ),
                     ),
                     Text(
@@ -1154,7 +1225,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.textMain,
+                        color: AdminColors.textMain,
                       ),
                     ),
                   ],
@@ -1165,11 +1236,11 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   child: LinearProgressIndicator(
                     value: mealRatio,
                     minHeight: 7,
-                    backgroundColor: AppColors.peachSurface,
+                    backgroundColor: AdminColors.peachSurface,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       mealRatio >= 0.75
                           ? const Color(0xFF15803D)
-                          : AppColors.primary,
+                          : AdminColors.primary,
                     ),
                   ),
                 ),
@@ -1180,10 +1251,12 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
           const SizedBox(height: 14),
 
           // Bottom Action Toolbar on each patient card
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.end,
             children: [
-              if (p.status == 'pending_approval' || p.status == 'submitted' || !p.hasActivePlan) ...[
+              if (p.status == 'pending_approval' || p.status == 'submitted' || !p.hasActivePlan)
                 ElevatedButton.icon(
                   onPressed: () async {
                     final adminUser = ref.read(currentUserModelProvider).value;
@@ -1209,7 +1282,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                                   ),
                                 )
                               : null,
-                          backgroundColor: AppColors.success,
+                          backgroundColor: AdminColors.success,
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
@@ -1230,8 +1303,6 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-              ],
               OutlinedButton.icon(
                 onPressed: () {
                   final patients = ref.read(allPatientsProvider).value ?? [];
@@ -1255,13 +1326,12 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: () => _openUploadDocumentSheet(p),
                 icon: const Icon(Icons.upload_file_rounded, size: 15),
                 label: const Text('Upload Plan Document'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
+                  foregroundColor: AdminColors.primary,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 8,
@@ -1271,7 +1341,6 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: () => AdminPatientDatewiseLogsDialog.show(context, patient: p),
                 icon: const Icon(Icons.manage_history_rounded, size: 15),
@@ -1288,13 +1357,12 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
               ElevatedButton.icon(
                 onPressed: () => context.push('/admin/user/${p.uid}'),
                 icon: const Icon(Icons.assignment_ind_rounded, size: 16),
                 label: const Text('View Full Details & EHR'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: AdminColors.primary,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -1314,8 +1382,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   }
 
   Widget _buildSquarePatientCard(UserModel p) {
-    const surfaceColor = AppColors.card;
-    const borderColor = AppColors.border;
+    const surfaceColor = AdminColors.card;
+    const borderColor = AdminColors.border;
 
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
@@ -1347,15 +1415,15 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
     Color conditionColor;
     if (p.status == 'submitted' || p.hasPendingApproval) {
       conditionTag = 'Intake Awaiting Review';
-      conditionColor = AppColors.amber;
+      conditionColor = AdminColors.amber;
     } else if (p.hasActivePlan) {
       conditionTag = p.assignedAdminName != null && p.assignedAdminName!.isNotEmpty
           ? p.assignedAdminName!
           : 'Active Care Plan';
-      conditionColor = AppColors.success;
+      conditionColor = AdminColors.success;
     } else {
       conditionTag = 'Plan Pending';
-      conditionColor = AppColors.primaryLight;
+      conditionColor = AdminColors.primaryLight;
     }
 
     return Container(
@@ -1363,7 +1431,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
         color: surfaceColor,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: borderColor),
-        boxShadow: AppColors.cardShadow,
+        boxShadow: AdminColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -1371,7 +1439,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
         child: InkWell(
           onTap: () => context.push('/admin/user/${p.uid}'),
           borderRadius: BorderRadius.circular(18),
-          hoverColor: AppColors.peachSurface.withValues(alpha: 0.3),
+          hoverColor: AdminColors.peachSurface.withValues(alpha: 0.3),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1384,8 +1452,8 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   children: [
                     CircleAvatar(
                       radius: 22,
-                      backgroundColor: AppColors.peachSurface,
-                      foregroundColor: AppColors.primary,
+                      backgroundColor: AdminColors.peachSurface,
+                      foregroundColor: AdminColors.primary,
                       child: Text(
                         p.displayName.isNotEmpty
                             ? p.displayName[0].toUpperCase()
@@ -1489,17 +1557,17 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(
-                    color: AppColors.backgroundLight,
+                    color: AdminColors.backgroundLight,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.borderLight),
+                    border: Border.all(color: AdminColors.borderLight),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       _buildMiniVital('Age', bmiStr),
-                      Container(width: 1, height: 22, color: AppColors.borderLight),
+                      Container(width: 1, height: 22, color: AdminColors.borderLight),
                       _buildMiniVital('Weight', weightStr),
-                      Container(width: 1, height: 22, color: AppColors.borderLight),
+                      Container(width: 1, height: 22, color: AdminColors.borderLight),
                       _buildMiniVital('Streak', '${streak}d'),
                     ],
                   ),
@@ -1560,7 +1628,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                           style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                          backgroundColor: AdminColors.primary,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 9),
                           shape: RoundedRectangleBorder(
@@ -1595,14 +1663,32 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                       icon: const Icon(Icons.remove_red_eye_rounded, size: 16),
                       tooltip: 'Patient Quick Drawer',
                       style: IconButton.styleFrom(
-                        backgroundColor: AppColors.peachSurface,
-                        foregroundColor: AppColors.primary,
+                        backgroundColor: AdminColors.peachSurface,
+                        foregroundColor: AdminColors.primary,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
                         padding: const EdgeInsets.all(7),
                       ),
                       onPressed: () => AdminPatientQuickDrawer.show(context, patient: p),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                      tooltip: 'Delete User & All Data',
+                      constraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 30,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: AdminColors.errorLight,
+                        foregroundColor: const Color(0xFFB42318),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        padding: const EdgeInsets.all(6),
+                      ),
+                      onPressed: () => _confirmDeletePatient(p),
                     ),
                   ],
                 ),
@@ -1612,6 +1698,58 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDeletePatient(UserModel p) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Patient Account?'),
+        content: Text(
+          'Permanently delete ${p.displayName} (${p.email}) and all associated diet plans, clinical intake forms, meal logs, health logs, and help requests?\n\nThis action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFB42318),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete User'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final adminUid =
+        ref.read(currentUserModelProvider).value?.uid ?? 'admin';
+    try {
+      await ref.read(adminPortalRepositoryProvider).deletePatientAndAllData(
+            patientId: p.uid,
+            performedByUid: adminUid,
+          );
+      ref.invalidate(allPatientsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Deleted ${p.displayName} and all associated records.'),
+          backgroundColor: AdminColors.primary,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to delete user: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
   }
 
   Widget _buildMiniVital(String label, String value) {

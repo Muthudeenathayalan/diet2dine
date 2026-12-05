@@ -52,6 +52,25 @@ class Diet2DineApp extends ConsumerWidget {
       routerConfig: router,
       themeMode: ThemeMode.light,
       theme: AppTheme.lightTheme(fontScale: a11y.fontScaleMultiplier),
+      builder: (context, child) {
+        return ListenableBuilder(
+          listenable: router.routeInformationProvider,
+          builder: (context, _) {
+            final path = router.routeInformationProvider.value.uri.path;
+            final isAdminRoute = path.startsWith('/care') ||
+                path.startsWith('/admin') ||
+                path == '/diet-plan-builder' ||
+                path == '/clinical-recipes';
+            final activeTheme = isAdminRoute
+                ? AppTheme.adminPortalTheme(fontScale: a11y.fontScaleMultiplier)
+                : AppTheme.lightTheme(fontScale: a11y.fontScaleMultiplier);
+            return Theme(
+              data: activeTheme,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
+        );
+      },
     );
   }
 }

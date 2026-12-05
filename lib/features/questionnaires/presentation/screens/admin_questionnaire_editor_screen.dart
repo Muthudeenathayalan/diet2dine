@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:nourish/core/theme/app_colors.dart';
+import 'package:nourish/core/theme/admin_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
 import 'package:nourish/core/widgets/nourish_button.dart';
 import 'package:nourish/core/widgets/nourish_card.dart';
@@ -152,7 +152,7 @@ class _AdminQuestionnaireEditorScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Questionnaire template published successfully!'),
-          backgroundColor: AppColors.primary,
+          backgroundColor: AdminColors.primary,
         ),
       );
       context.pop();
@@ -162,7 +162,7 @@ class _AdminQuestionnaireEditorScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AdminColors.background,
       appBar: AppBar(
         title: const Text('Questionnaire Editor'),
         actions: [
@@ -170,7 +170,7 @@ class _AdminQuestionnaireEditorScreenState
             icon: const Icon(Icons.publish, size: 18),
             label: const Text('Publish Template'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: AdminColors.primary,
               foregroundColor: Colors.white,
             ),
             onPressed: _publish,
@@ -225,7 +225,7 @@ class _AdminQuestionnaireEditorScreenState
                         style: AppTypography.serifHeading(fontSize: 22),
                       ),
                       OutlinedButton.icon(
-                        icon: const Icon(Icons.add, color: AppColors.primary),
+                        icon: const Icon(Icons.add, color: AdminColors.primary),
                         label: const Text('Add Question'),
                         onPressed: _addQuestion,
                       ),
@@ -247,7 +247,7 @@ class _AdminQuestionnaireEditorScreenState
                             children: [
                               CircleAvatar(
                                 radius: 14,
-                                backgroundColor: AppColors.peachSurface,
+                                backgroundColor: AdminColors.peachSurface,
                                 child: Text(
                                   '${idx + 1}',
                                   style: const TextStyle(
@@ -283,7 +283,7 @@ class _AdminQuestionnaireEditorScreenState
                               IconButton(
                                 icon: const Icon(
                                   Icons.delete_outline,
-                                  color: AppColors.error,
+                                  color: AdminColors.error,
                                 ),
                                 tooltip: 'Remove question',
                                 onPressed: () {
@@ -330,7 +330,7 @@ class _AdminQuestionnaireEditorScreenState
                               const SizedBox(width: 14),
                               Checkbox(
                                 value: q.required,
-                                activeColor: AppColors.primary,
+                                activeColor: AdminColors.primary,
                                 onChanged: (val) {
                                   setState(() {
                                     _questions[idx] = QuestionItem(

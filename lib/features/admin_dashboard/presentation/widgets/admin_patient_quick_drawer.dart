@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/firebase/firebase_config.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../auth/models/user_model.dart';
@@ -133,7 +133,7 @@ class _AdminPatientQuickDrawerState
               ),
             ],
           ),
-          backgroundColor: AppColors.primary,
+          backgroundColor: AdminColors.primary,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -148,7 +148,7 @@ class _AdminPatientQuickDrawerState
         content: Text(
           '⏰ Adjusted all meal slots by $sign mins for ${widget.patient.displayName}!',
         ),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AdminColors.primary,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
       ),
@@ -199,7 +199,7 @@ class _AdminPatientQuickDrawerState
               content: Text(
                 '🎉 Clinical file "${plan.fileName}" parsed & active for ${widget.patient.displayName}! Meals now live in patient portal.',
               ),
-              backgroundColor: AppColors.primary,
+              backgroundColor: AdminColors.primary,
             ),
           );
         }
@@ -236,7 +236,7 @@ class _AdminPatientQuickDrawerState
             content: Text(
               'Swapped $mealType to "$newMealName" for ${widget.patient.displayName}! Updated in real time.',
             ),
-            backgroundColor: AppColors.primary,
+            backgroundColor: AdminColors.primary,
             duration: const Duration(seconds: 2),
           ),
         );
@@ -271,8 +271,8 @@ class _AdminPatientQuickDrawerState
               child: Row(
                 children: [
                   CircleAvatar(
-                    backgroundColor: AppColors.peachSurface,
-                    foregroundColor: AppColors.primary,
+                    backgroundColor: AdminColors.peachSurface,
+                    foregroundColor: AdminColors.primary,
                     radius: 22,
                     child: Text(
                       widget.patient.displayName.isNotEmpty
@@ -340,7 +340,7 @@ class _AdminPatientQuickDrawerState
                                 ? '${widget.patient.age} yrs'
                                 : '37 yrs',
                             subtext: 'Female',
-                            color: AppColors.primary,
+                            color: AdminColors.primary,
                           ),
                           Container(width: 1, height: 32, color: borderColor),
                           _buildMetricItem(
@@ -410,7 +410,7 @@ class _AdminPatientQuickDrawerState
                         label: const Text('-30 Mins'),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          foregroundColor: AppColors.primary,
+                          foregroundColor: AdminColors.primary,
                         ),
                       ),
                     ),
@@ -422,7 +422,7 @@ class _AdminPatientQuickDrawerState
                         label: const Text('+30 Mins'),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          foregroundColor: AppColors.primary,
+                          foregroundColor: AdminColors.primary,
                         ),
                       ),
                     ),
@@ -435,7 +435,7 @@ class _AdminPatientQuickDrawerState
                               .loadDrKayalPreset();
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Loaded Dr. Kayal 11 AM Preset!'),
+                              content: Text('Loaded Rumetha 11 AM Preset!'),
                               duration: Duration(seconds: 1),
                             ),
                           );
@@ -464,7 +464,7 @@ class _AdminPatientQuickDrawerState
                     ),
                     child: Row(
                       children: [
-                        Icon(slot.icon, size: 20, color: AppColors.primary),
+                        Icon(slot.icon, size: 20, color: AdminColors.primary),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
@@ -496,10 +496,10 @@ class _AdminPatientQuickDrawerState
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.1),
+                              color: AdminColors.primary.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: AppColors.primary.withValues(alpha: 0.25),
+                                color: AdminColors.primary.withValues(alpha: 0.25),
                               ),
                             ),
                             child: Row(
@@ -509,14 +509,14 @@ class _AdminPatientQuickDrawerState
                                   style: const TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
-                                    color: AppColors.primary,
+                                    color: AdminColors.primary,
                                   ),
                                 ),
                                 const SizedBox(width: 4),
                                 const Icon(
                                   Icons.edit_rounded,
                                   size: 14,
-                                  color: AppColors.primary,
+                                  color: AdminColors.primary,
                                 ),
                               ],
                             ),
@@ -659,7 +659,7 @@ class _AdminPatientQuickDrawerState
                           ? null
                           : () => _sendNudge(_nudgeTextController.text),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: AdminColors.primary,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -695,7 +695,7 @@ class _AdminPatientQuickDrawerState
                         label: const Text('Upload Document'),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          foregroundColor: AppColors.primary,
+                          foregroundColor: AdminColors.primary,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -712,7 +712,7 @@ class _AdminPatientQuickDrawerState
                         icon: const Icon(Icons.open_in_new_rounded, size: 18),
                         label: const Text('Full Medical Record'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                          backgroundColor: AdminColors.primary,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
@@ -745,7 +745,7 @@ class _AdminPatientQuickDrawerState
           style: const TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.bold,
-            color: AppColors.textSecondary,
+            color: AdminColors.textSecondary,
             letterSpacing: 0.8,
           ),
         ),
@@ -763,7 +763,7 @@ class _AdminPatientQuickDrawerState
           subtext,
           style: const TextStyle(
             fontSize: 10,
-            color: AppColors.textSecondary,
+            color: AdminColors.textSecondary,
           ),
         ),
       ],
@@ -797,11 +797,11 @@ class _AdminPatientQuickDrawerState
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
+                  color: AdminColors.primary,
                 ),
               ),
               PopupMenuButton<String>(
-                icon: const Icon(Icons.swap_horiz_rounded, size: 18, color: AppColors.primary),
+                icon: const Icon(Icons.swap_horiz_rounded, size: 18, color: AdminColors.primary),
                 tooltip: 'Swap Meal',
                 onSelected: onSelected,
                 itemBuilder: (context) {
@@ -836,15 +836,15 @@ class _AdminPatientQuickDrawerState
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.08),
+          color: AdminColors.primary.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+          border: Border.all(color: AdminColors.primary.withValues(alpha: 0.2)),
         ),
         child: Text(
           text,
           style: const TextStyle(
             fontSize: 11,
-            color: AppColors.primary,
+            color: AdminColors.primary,
             fontWeight: FontWeight.w500,
           ),
         ),

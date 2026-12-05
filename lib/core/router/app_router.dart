@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nourish/core/accessibility/accessibility_providers.dart';
+import 'package:nourish/core/theme/app_theme.dart';
 import 'package:nourish/features/admin_dashboard/presentation/screens/admin_main_scaffold.dart';
+import 'package:nourish/features/admin_dashboard/presentation/screens/admin_patient_audit_logs_screen.dart';
 import 'package:nourish/features/admin_dashboard/presentation/screens/admin_user_details_screen.dart';
 import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/auth/presentation/screens/forgot_password_screen.dart';
 import 'package:nourish/features/auth/presentation/screens/login_screen.dart';
 import 'package:nourish/features/auth/presentation/screens/register_screen.dart';
-import 'package:nourish/features/diet_plans/presentation/screens/admin_diet_plan_editor_screen.dart';
 import 'package:nourish/features/diet_plans/presentation/screens/user_diet_plan_screen.dart';
 import 'package:nourish/features/meals/presentation/screens/user_progress_screen.dart';
 import 'package:nourish/features/meals/presentation/screens/meal_details_screen.dart';
@@ -36,17 +38,76 @@ import 'package:nourish/features/splash/presentation/screens/splash_screen.dart'
 import 'package:nourish/features/kitchen_stories/presentation/screens/kitchen_stories_screen.dart';
 import 'package:nourish/features/meals/presentation/screens/track_my_food_screen.dart';
 
+class _RouteAuthSnapshot {
+  final bool isAuthLoading;
+  final String? uid;
+  final bool isAdmin;
+  final bool isSuperAdmin;
+  final bool intakeCompleted;
+
+  const _RouteAuthSnapshot({
+    required this.isAuthLoading,
+    required this.uid,
+    required this.isAdmin,
+    required this.isSuperAdmin,
+    required this.intakeCompleted,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _RouteAuthSnapshot &&
+          isAuthLoading == other.isAuthLoading &&
+          uid == other.uid &&
+          isAdmin == other.isAdmin &&
+          isSuperAdmin == other.isSuperAdmin &&
+          intakeCompleted == other.intakeCompleted;
+
+  @override
+  int get hashCode =>
+      Object.hash(isAuthLoading, uid, isAdmin, isSuperAdmin, intakeCompleted);
+}
+
 class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
+  late _RouteAuthSnapshot _lastSnapshot;
 
   RouterNotifier(this._ref) {
-    _ref.listen(
-      currentUserModelProvider,
-      (previous, next) => notifyListeners(),
+    _lastSnapshot = _computeSnapshot();
+    void checkChanged([Object? previous, Object? next]) {
+      final updated = _computeSnapshot();
+      if (updated != _lastSnapshot) {
+        _lastSnapshot = updated;
+        notifyListeners();
+      }
+    }
+
+    _ref.listen(currentUserModelProvider, checkChanged);
+    _ref.listen(authStateProvider, checkChanged);
+    _ref.listen(authTokenRoleProvider, checkChanged);
+    _ref.listen(clinicalIntakeProvider, checkChanged);
+  }
+
+  _RouteAuthSnapshot _computeSnapshot() {
+    final authAsync = _ref.read(authStateProvider);
+    final userModelAsync = _ref.read(currentUserModelProvider);
+    final uid = authAsync.value?.uid;
+    final claimRoleAsync = uid != null
+        ? _ref.read(authTokenRoleForUidProvider(uid))
+        : _ref.read(authTokenRoleProvider);
+    final isAuthLoading =
+        (!authAsync.hasValue && authAsync.isLoading) ||
+        (!claimRoleAsync.hasValue && claimRoleAsync.isLoading) ||
+        (uid != null && !userModelAsync.hasValue && userModelAsync.isLoading);
+    final userModel = userModelAsync.value;
+    final intake = _ref.read(clinicalIntakeProvider);
+    return _RouteAuthSnapshot(
+      isAuthLoading: isAuthLoading,
+      uid: uid,
+      isAdmin: userModel?.isAdmin ?? false,
+      isSuperAdmin: userModel?.isSuperAdmin ?? false,
+      intakeCompleted: intake.isCompleted,
     );
-    _ref.listen(authStateProvider, (previous, next) => notifyListeners());
-    _ref.listen(authTokenRoleProvider, (previous, next) => notifyListeners());
-    _ref.listen(clinicalIntakeProvider, (previous, next) => notifyListeners());
   }
 }
 
@@ -63,12 +124,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final authAsync = ref.read(authStateProvider);
       final userModelAsync = ref.read(currentUserModelProvider);
-      final claimRoleAsync = ref.read(authTokenRoleProvider);
-
-      final isAuthLoading = authAsync.isLoading ||
-          claimRoleAsync.isLoading ||
-          (authAsync.value != null && userModelAsync.isLoading);
       final firebaseUser = authAsync.value;
+      final claimRoleAsync = firebaseUser != null
+          ? ref.read(authTokenRoleForUidProvider(firebaseUser.uid))
+          : ref.read(authTokenRoleProvider);
+
+      final isAuthLoading = (!authAsync.hasValue && authAsync.isLoading) ||
+          (!claimRoleAsync.hasValue && claimRoleAsync.isLoading) ||
+          (firebaseUser != null && !userModelAsync.hasValue && userModelAsync.isLoading);
       final userModel = userModelAsync.value;
 
       final loc = state.matchedLocation;
@@ -229,96 +292,108 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const UserProfileSettingsScreen(),
       ),
 
-      // Standard Focus Plate Dietitian / Care Routes
+      // Standard Focus Plate Dietitian / Care Routes (Lavender Serenity Theme)
       GoRoute(
         path: '/care/overview',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 0),
+        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 0)),
       ),
       GoRoute(
         path: '/care/users',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 1),
+        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 1)),
       ),
       GoRoute(
         path: '/care/users/:uid/records',
         builder: (context, state) {
           final uid = state.pathParameters['uid']!;
-          return AdminUserDetailsScreen(userId: uid);
+          return _wrapAdminPortal(ref, AdminUserDetailsScreen(userId: uid));
         },
       ),
       GoRoute(
         path: '/care/questions',
-        builder: (context, state) => const AdminQuestionnaireEditorScreen(),
+        builder: (context, state) => _wrapAdminPortal(ref, const AdminQuestionnaireEditorScreen()),
       ),
       GoRoute(
         path: '/care/logs',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 1),
+        builder: (context, state) => _wrapAdminPortal(
+          ref,
+          AdminPatientAuditLogsScreen(
+            initialUserId: state.uri.queryParameters['userId'],
+          ),
+        ),
       ),
       GoRoute(
         path: '/admin/logs',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 1),
+        builder: (context, state) => _wrapAdminPortal(
+          ref,
+          AdminPatientAuditLogsScreen(
+            initialUserId: state.uri.queryParameters['userId'],
+          ),
+        ),
       ),
       GoRoute(
         path: '/care/foods',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'foods'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'foods')),
       ),
       GoRoute(
         path: '/admin/food-library',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'foods'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'foods')),
       ),
       GoRoute(
         path: '/clinical-recipes',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'foods'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'foods')),
       ),
       GoRoute(
         path: '/care/plan-builder',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'plan-builder'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'plan-builder')),
       ),
       GoRoute(
         path: '/admin/plan-builder',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'plan-builder'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'plan-builder')),
       ),
       GoRoute(
         path: '/diet-plan-builder',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'plan-builder'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'plan-builder')),
       ),
       GoRoute(
         path: '/admin/plan-editor',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'plan-builder'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'plan-builder')),
       ),
       GoRoute(
         path: '/care/users/:uid/plan',
         builder: (context, state) {
           final uid = state.pathParameters['uid']!;
           final userName = state.uri.queryParameters['name'] ?? 'Patient';
-          final existingPlanId = state.uri.queryParameters['planId'];
-          return AdminDietPlanEditorScreen(
-            targetUserId: uid,
-            targetUserName: userName,
-            existingPlanId: existingPlanId,
+          return _wrapAdminPortal(
+            ref,
+            AdminMainScaffold(
+              initialSection: 'plan-builder',
+              initialPatientId: uid,
+              initialPatientName: userName,
+            ),
           );
         },
       ),
       GoRoute(
         path: '/care/dietitians',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'dietitians'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'dietitians')),
       ),
       GoRoute(
         path: '/care/requests',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'requests'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'requests')),
       ),
       GoRoute(
         path: '/care/reports-billing',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'reports-billing'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'reports-billing')),
       ),
 
       // Legacy & Aliased Routes for Backwards Compatibility
@@ -385,31 +460,31 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/admin',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 0),
+        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 0)),
       ),
       GoRoute(
         path: '/admin/users',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 1),
+        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 1)),
       ),
       GoRoute(
         path: '/admin/user/:userId',
         builder: (context, state) {
           final userId = state.pathParameters['userId']!;
-          return AdminUserDetailsScreen(userId: userId);
+          return _wrapAdminPortal(ref, AdminUserDetailsScreen(userId: userId));
         },
       ),
       GoRoute(
         path: '/admin/questionnaires',
-        builder: (context, state) => const AdminMainScaffold(initialIndex: 2),
+        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 2)),
       ),
       GoRoute(
         path: '/admin/questionnaire-editor',
-        builder: (context, state) => const AdminQuestionnaireEditorScreen(),
+        builder: (context, state) => _wrapAdminPortal(ref, const AdminQuestionnaireEditorScreen()),
       ),
       GoRoute(
         path: '/admin/requests',
         builder: (context, state) =>
-            const AdminMainScaffold(initialSection: 'requests'),
+            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'requests')),
       ),
       GoRoute(
         path: '/consult-nutritionist',
@@ -469,14 +544,24 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final userId = state.pathParameters['userId']!;
           final userName = state.uri.queryParameters['name'] ?? 'Patient';
-          final existingPlanId = state.uri.queryParameters['planId'];
-          return AdminDietPlanEditorScreen(
-            targetUserId: userId,
-            targetUserName: userName,
-            existingPlanId: existingPlanId,
+          return _wrapAdminPortal(
+            ref,
+            AdminMainScaffold(
+              initialSection: 'plan-builder',
+              initialPatientId: userId,
+              initialPatientName: userName,
+            ),
           );
         },
       ),
     ],
   );
 });
+
+Widget _wrapAdminPortal(Ref ref, Widget child) {
+  final fontScale = ref.watch(accessibilityProvider).fontScaleMultiplier;
+  return Theme(
+    data: AppTheme.adminPortalTheme(fontScale: fontScale),
+    child: child,
+  );
+}

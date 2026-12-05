@@ -131,6 +131,7 @@ class MealPlanEditor extends StatefulWidget {
 class _MealPlanEditorState extends State<MealPlanEditor> {
   late List<PlanSlotDraft> _slots;
   int _activeSlotIndex = 0;
+  int _fieldSyncVersion = 0;
 
   @override
   void initState() {
@@ -141,12 +142,15 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   @override
   void didUpdateWidget(covariant MealPlanEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.slots != widget.slots ||
-        oldWidget.patientName != widget.patientName ||
-        oldWidget.dateString != widget.dateString) {
+    final patientOrDateChanged = oldWidget.patientName != widget.patientName ||
+        oldWidget.dateString != widget.dateString;
+    if (patientOrDateChanged || !identical(oldWidget.slots, widget.slots)) {
       _slots = widget.slots;
       if (_activeSlotIndex >= _slots.length) {
         _activeSlotIndex = 0;
+      }
+      if (patientOrDateChanged || oldWidget.slots.length != widget.slots.length) {
+        _fieldSyncVersion++;
       }
     }
   }
@@ -159,23 +163,22 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
       _slots[slotIndex].portion = food.defaultPortion;
       _slots[slotIndex].dietitianNote = food.note;
       _slots[slotIndex].imageUrl = food.imageUrl;
+      _fieldSyncVersion++;
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
-    final primaryColor = isDark
-        ? AppColors.primaryDark
-        : AppColors.primaryLight;
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
-    final secondaryTextColor = isDark
-        ? AppColors.secondaryTextDark
-        : AppColors.secondaryTextLight;
+    final cs = Theme.of(context).colorScheme;
+    final surfaceColor = cs.surface;
+    final borderColor = cs.outline;
+    final primaryColor = cs.primary;
+    final textColor = cs.onSurface;
+    final secondaryTextColor = cs.onSurface.withValues(alpha: 0.7);
+    final selectedSurface = primaryColor == AppColors.primaryLight
+        ? AppColors.selectedSurfaceLight
+        : cs.secondary.withValues(alpha: 0.35);
 
     final activeSlot = _slots[_activeSlotIndex];
 
@@ -188,9 +191,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.selectedSurfaceDark
-                  : AppColors.selectedSurfaceLight,
+              color: selectedSurface,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: borderColor, width: 1.2),
             ),
@@ -253,11 +254,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                         horizontal: 14,
                       ),
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? primaryColor
-                            : (isDark
-                                  ? AppColors.surfaceDark
-                                  : AppColors.surfaceLight),
+                        color: isSelected ? primaryColor : surfaceColor,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: isSelected ? primaryColor : borderColor,
@@ -444,7 +441,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
-                  key: ValueKey('name_${activeSlot.slotId}'),
+                  key: ValueKey('name_${activeSlot.slotId}_$_fieldSyncVersion'),
                   initialValue: activeSlot.name,
                   enabled: !activeSlot.isCompletedAndProtected,
                   onChanged: (val) => activeSlot.name = val.trim(),
@@ -461,7 +458,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
-                  key: ValueKey('portion_${activeSlot.slotId}'),
+                  key: ValueKey('portion_${activeSlot.slotId}_$_fieldSyncVersion'),
                   initialValue: activeSlot.portion,
                   enabled: !activeSlot.isCompletedAndProtected,
                   onChanged: (val) => activeSlot.portion = val.trim(),
@@ -478,7 +475,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
-                  key: ValueKey('time_${activeSlot.slotId}'),
+                  key: ValueKey('time_${activeSlot.slotId}_$_fieldSyncVersion'),
                   initialValue: activeSlot.time,
                   enabled: !activeSlot.isCompletedAndProtected,
                   onChanged: (val) => activeSlot.time = val.trim(),
@@ -493,7 +490,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
-                  key: ValueKey('note_${activeSlot.slotId}'),
+                  key: ValueKey('note_${activeSlot.slotId}_$_fieldSyncVersion'),
                   initialValue: activeSlot.dietitianNote,
                   enabled: !activeSlot.isCompletedAndProtected,
                   maxLines: 3,
@@ -512,7 +509,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
-                  key: ValueKey('img_${activeSlot.slotId}'),
+                  key: ValueKey('img_${activeSlot.slotId}_$_fieldSyncVersion'),
                   initialValue: activeSlot.imageUrl ?? '',
                   enabled: !activeSlot.isCompletedAndProtected,
                   onChanged: (val) =>
@@ -533,7 +530,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                   children: [
                     Expanded(
                       child: TextFormField(
-                        key: ValueKey('cal_${activeSlot.slotId}'),
+                        key: ValueKey('cal_${activeSlot.slotId}_$_fieldSyncVersion'),
                         initialValue: activeSlot.calories?.toString() ?? '',
                         enabled: !activeSlot.isCompletedAndProtected,
                         keyboardType: TextInputType.number,
@@ -545,7 +542,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextFormField(
-                        key: ValueKey('pro_${activeSlot.slotId}'),
+                        key: ValueKey('pro_${activeSlot.slotId}_$_fieldSyncVersion'),
                         initialValue: activeSlot.proteinGrams?.toString() ?? '',
                         enabled: !activeSlot.isCompletedAndProtected,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -557,7 +554,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextFormField(
-                        key: ValueKey('carb_${activeSlot.slotId}'),
+                        key: ValueKey('carb_${activeSlot.slotId}_$_fieldSyncVersion'),
                         initialValue: activeSlot.carbsGrams?.toString() ?? '',
                         enabled: !activeSlot.isCompletedAndProtected,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -569,7 +566,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextFormField(
-                        key: ValueKey('fat_${activeSlot.slotId}'),
+                        key: ValueKey('fat_${activeSlot.slotId}_$_fieldSyncVersion'),
                         initialValue: activeSlot.fatsGrams?.toString() ?? '',
                         enabled: !activeSlot.isCompletedAndProtected,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),

@@ -1,7 +1,7 @@
-import 'dart:math' as math;
+﻿import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/models/user_model.dart';
 import '../../../diet_plans/models/diet_plan_model.dart';
@@ -109,10 +109,10 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AdminColors.card,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppColors.cardShadow,
+        border: Border.all(color: AdminColors.border),
+        boxShadow: AdminColors.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -131,12 +131,12 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                     width: 56,
                     height: 56,
                     decoration: BoxDecoration(
-                      color: AppColors.peachSurface,
+                      color: AdminColors.peachSurface,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
                       Icons.insights_rounded,
-                      color: AppColors.primary,
+                      color: AdminColors.primary,
                       size: 28,
                     ),
                   ),
@@ -156,7 +156,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                       'At-a-glance adherence gauges, 7-day compliance trend, and prioritized next steps for ${patient.displayName}.',
                       style: AppTypography.caption(
                         fontSize: 13.5,
-                        color: AppColors.textSecondary,
+                        color: AdminColors.textSecondary,
                       ),
                     ),
                   ],
@@ -167,7 +167,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: overallScore >= 70
                       ? const Color(0xFFDCFCE7)
-                      : AppColors.peachSurface,
+                      : AdminColors.peachSurface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
@@ -179,7 +179,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                         color: overallScore >= 70
                             ? const Color(0xFF15803D)
-                            : AppColors.primary,
+                            : AdminColors.primary,
                       ),
                     ),
                     const Text(
@@ -187,7 +187,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
+                        color: AdminColors.textSecondary,
                       ),
                     ),
                   ],
@@ -216,7 +216,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                       label: 'Meal Adherence',
                       valueText: '$completedToday/$totalPrescribedMeals meals',
                       percent: mealPct,
-                      color: AppColors.primary,
+                      color: AdminColors.primary,
                       subtitle: mealPct >= 0.75 ? 'On schedule' : 'Needs logging',
                     ),
                   ),
@@ -296,9 +296,9 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppColors.background,
+              color: AdminColors.background,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: AdminColors.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,7 +307,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                   children: [
                     const Icon(
                       Icons.lightbulb_outline_rounded,
-                      color: AppColors.primary,
+                      color: AdminColors.primary,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -326,7 +326,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.card,
+                      color: AdminColors.card,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: item.severityColor.withValues(alpha: 0.25),
@@ -365,7 +365,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                                       style: const TextStyle(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.bold,
-                                        color: AppColors.textMain,
+                                        color: AdminColors.textMain,
                                       ),
                                     ),
                                     const SizedBox(height: 2),
@@ -373,7 +373,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                                       'Next step: ${item.nextStep}',
                                       style: AppTypography.caption(
                                         fontSize: 12.5,
-                                        color: AppColors.textSecondary,
+                                        color: AdminColors.textSecondary,
                                       ),
                                     ),
                                   ],
@@ -460,9 +460,9 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AdminColors.background,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AdminColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -507,14 +507,14 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textMain,
+                          color: AdminColors.textMain,
                         ),
                       ),
                       Text(
                         '${(pt.ratio * 100).round()}%',
                         style: const TextStyle(
                           fontSize: 11,
-                          color: AppColors.textSecondary,
+                          color: AdminColors.textSecondary,
                         ),
                       ),
                     ],
@@ -535,9 +535,9 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AdminColors.background,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AdminColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -557,7 +557,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                 style: AppTypography.caption(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
+                  color: AdminColors.primary,
                 ),
               ),
             ],
@@ -587,7 +587,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+                    color: AdminColors.primary,
                   ),
                 ),
               ],
@@ -602,7 +602,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                     const Icon(
                       Icons.show_chart_rounded,
                       size: 36,
-                      color: AppColors.textSecondary,
+                      color: AdminColors.textSecondary,
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -648,7 +648,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
           area: 'Diet Plan',
           observation: 'No published diet plan is active yet.',
           nextStep: 'Upload a clinical chart or build & publish meals for this patient.',
-          severityColor: AppColors.error,
+          severityColor: AdminColors.error,
           icon: Icons.restaurant_menu_rounded,
           actionLabel: 'Create Diet Plan',
           onAction: onOpenDietEditor,
@@ -705,7 +705,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
           area: 'Biometric Check-In',
           observation: 'No recent weight or BGL entries logged.',
           nextStep: 'Record baseline weight and blood glucose to track progress over time.',
-          severityColor: AppColors.primary,
+          severityColor: AdminColors.primary,
           icon: Icons.monitor_weight_outlined,
           actionLabel: 'Log Vitals / Data',
           onAction: onLogVitalsOrData,
@@ -764,9 +764,9 @@ class _GaugeMetricCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: AdminColors.background,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AdminColors.border),
       ),
       child: Row(
         children: [
@@ -797,7 +797,7 @@ class _GaugeMetricCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
+                    color: AdminColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -808,7 +808,7 @@ class _GaugeMetricCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.textMain,
+                    color: AdminColors.textMain,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -818,7 +818,7 @@ class _GaugeMetricCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 11.5,
-                    color: AppColors.textSecondary,
+                    color: AdminColors.textSecondary,
                   ),
                 ),
               ],
@@ -842,7 +842,7 @@ class _RingGaugePainter extends CustomPainter {
     final radius = (math.min(size.width, size.height) - 6) / 2;
 
     final trackPaint = Paint()
-      ..color = AppColors.border
+      ..color = AdminColors.border
       ..style = PaintingStyle.stroke
       ..strokeWidth = 6;
     canvas.drawCircle(center, radius, trackPaint);
@@ -885,7 +885,7 @@ class _AdherenceBarChartPainter extends CustomPainter {
 
     // Subtle horizontal guide lines + 80% target line
     final guidePaint = Paint()
-      ..color = AppColors.border.withValues(alpha: 0.7)
+      ..color = AdminColors.border.withValues(alpha: 0.7)
       ..strokeWidth = 1;
     canvas.drawLine(
       Offset(0, size.height),
@@ -925,7 +925,7 @@ class _AdherenceBarChartPainter extends CustomPainter {
       );
       canvas.drawRRect(
         trackRect,
-        Paint()..color = AppColors.peachSurface.withValues(alpha: 0.5),
+        Paint()..color = AdminColors.peachSurface.withValues(alpha: 0.5),
       );
 
       final barHeight = math.max(
@@ -937,7 +937,7 @@ class _AdherenceBarChartPainter extends CustomPainter {
             ? const Color(0xFF15803D)
             : (pt.ratio >= 0.4
                 ? const Color(0xFFD97706)
-                : AppColors.primary);
+                : AdminColors.primary);
         final rect = RRect.fromRectAndRadius(
           Rect.fromLTWH(left, size.height - barHeight, barWidth, barHeight),
           const Radius.circular(6),
@@ -979,7 +979,7 @@ class _WeightSparklinePainter extends CustomPainter {
     // Target line
     final tY = yFor(targetWeight);
     final tPaint = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.4)
+      ..color = AdminColors.primary.withValues(alpha: 0.4)
       ..strokeWidth = 1.4;
     for (double x = 0; x < size.width; x += 10) {
       canvas.drawLine(
@@ -1003,16 +1003,16 @@ class _WeightSparklinePainter extends CustomPainter {
     }
 
     final linePaint = Paint()
-      ..color = AppColors.primary
+      ..color = AdminColors.primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(path, linePaint);
 
-    final dotFill = Paint()..color = AppColors.card;
+    final dotFill = Paint()..color = AdminColors.card;
     final dotStroke = Paint()
-      ..color = AppColors.primary
+      ..color = AdminColors.primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
     for (final pt in points) {

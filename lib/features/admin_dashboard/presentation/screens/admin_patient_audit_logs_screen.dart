@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/firebase/firebase_config.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/nourish_card.dart';
 import '../../../auth/controllers/auth_controller.dart';
@@ -50,6 +50,7 @@ class AdminPatientAuditLogsScreen extends ConsumerStatefulWidget {
 class _AdminPatientAuditLogsScreenState
     extends ConsumerState<AdminPatientAuditLogsScreen> {
   String? _selectedUserId;
+  bool _hasAutoLoadedFirstPatient = false;
   String _searchQuery = '';
   String _activeCategoryFilter = 'all'; // 'all', 'meals', 'water', 'vitals', 'intake'
   bool _isLoadingLogs = false;
@@ -474,7 +475,7 @@ class _AdminPatientAuditLogsScreenState
                 'User ${patient.displayName} registered account.${patient.assignedAdminName != null ? ' Assigned to ${patient.assignedAdminName}.' : ''}',
             timestamp: DateTime.now().subtract(const Duration(hours: 1)),
             icon: Icons.verified_user_rounded,
-            accentColor: AppColors.primary,
+            accentColor: AdminColors.primary,
             rawData: patient.toMap(),
           ),
         );
@@ -535,7 +536,7 @@ class _AdminPatientAuditLogsScreenState
               const SizedBox(height: 8),
               Text(
                 'Logged on: ${DateFormat("EEEE, MMM d, yyyy • h:mm:ss a").format(entry.timestamp)}',
-                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                style: const TextStyle(fontSize: 13, color: AdminColors.textSecondary),
               ),
               const SizedBox(height: 16),
               const Divider(height: 1),
@@ -586,52 +587,31 @@ class _AdminPatientAuditLogsScreenState
 
     final surfaceColor = isDark ? const Color(0xFF1E2533) : Colors.white;
     final borderColor = isDark ? const Color(0xFF2C3549) : const Color(0xFFEAE2F3);
-    final textColor = isDark ? AppColors.textDark : AppColors.textLight;
+    final textColor = isDark ? AdminColors.textDark : AdminColors.textLight;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1150),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.manage_history_rounded,
-                      color: Colors.white,
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Patient Clinical Activity & Audit Logs',
-                          style: AppTypography.serifHeading(fontSize: 26),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Exact chronological records entered by patients (Date, Exact Time, Meals, Swaps, Hydration & Vitals).',
-                          style: AppTypography.caption(fontSize: 14),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+    return Scaffold(
+      backgroundColor: isDark ? AdminColors.backgroundDark : AdminColors.background,
+      appBar: AppBar(
+        title: Text(
+          'Patient Clinical Activity & Audit Logs',
+          style: AppTypography.serifHeading(fontSize: 20, color: textColor),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Exact chronological records entered by patients (Date, Exact Time, Meals, Swaps, Hydration & Vitals).',
+                  style: AppTypography.caption(fontSize: 14),
+                ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
               // Patient Selection & Search Row
               patientsAsync.when(
@@ -649,17 +629,22 @@ class _AdminPatientAuditLogsScreenState
                       child: Center(
                         child: Text(
                           'No registered patients found in Firestore practice directory.',
-                          style: TextStyle(color: AppColors.textSecondary),
+                          style: TextStyle(color: AdminColors.textSecondary),
                         ),
                       ),
                     );
                   }
 
-                  // Default pick first patient if none selected
-                  if (_selectedUserId == null && patients.isNotEmpty) {
+                  // Default pick first patient if none selected (once)
+                  if (!_hasAutoLoadedFirstPatient &&
+                      _selectedUserId == null &&
+                      patients.isNotEmpty) {
+                    _hasAutoLoadedFirstPatient = true;
                     _selectedUserId = patients.first.uid;
                     WidgetsBinding.instance.addPostFrameCallback((_) {
-                      _fetchPatientLogs(patients.first.uid, patients.first);
+                      if (mounted) {
+                        _fetchPatientLogs(patients.first.uid, patients.first);
+                      }
                     });
                   }
 
@@ -694,7 +679,7 @@ class _AdminPatientAuditLogsScreenState
                                 const Icon(
                                   Icons.people_alt_rounded,
                                   size: 18,
-                                  color: AppColors.primary,
+                                  color: AdminColors.primary,
                                 ),
                                 const SizedBox(width: 8),
                                 const Text(
@@ -770,7 +755,7 @@ class _AdminPatientAuditLogsScreenState
                                             radius: 10,
                                             backgroundColor: isSelected
                                                 ? Colors.white
-                                                : AppColors.primary,
+                                                : AdminColors.primary,
                                             child: Text(
                                               p.displayName.isNotEmpty
                                                   ? p.displayName[0].toUpperCase()
@@ -779,7 +764,7 @@ class _AdminPatientAuditLogsScreenState
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.bold,
                                                 color: isSelected
-                                                    ? AppColors.primary
+                                                    ? AdminColors.primary
                                                     : Colors.white,
                                               ),
                                             ),
@@ -789,7 +774,7 @@ class _AdminPatientAuditLogsScreenState
                                         ],
                                       ),
                                       selected: isSelected,
-                                      selectedColor: AppColors.primary,
+                                      selectedColor: AdminColors.primary,
                                       labelStyle: TextStyle(
                                         color: isSelected ? Colors.white : textColor,
                                         fontWeight: isSelected
@@ -804,7 +789,7 @@ class _AdminPatientAuditLogsScreenState
                                         borderRadius: BorderRadius.circular(10),
                                         side: BorderSide(
                                           color: isSelected
-                                              ? AppColors.primary
+                                              ? AdminColors.primary
                                               : borderColor,
                                         ),
                                       ),
@@ -832,14 +817,14 @@ class _AdminPatientAuditLogsScreenState
                           color: isDark ? const Color(0xFF141923) : const Color(0xFFFBF9FD),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.3),
+                            color: AdminColors.primary.withValues(alpha: 0.3),
                           ),
                         ),
                         child: Row(
                           children: [
                             CircleAvatar(
                               radius: 24,
-                              backgroundColor: AppColors.peachSurface,
+                              backgroundColor: AdminColors.peachSurface,
                               child: Text(
                                 selectedPatient.displayName.isNotEmpty
                                     ? selectedPatient.displayName[0].toUpperCase()
@@ -847,7 +832,7 @@ class _AdminPatientAuditLogsScreenState
                                 style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
+                                  color: AdminColors.primary,
                                 ),
                               ),
                             ),
@@ -891,7 +876,7 @@ class _AdminPatientAuditLogsScreenState
                                     style: const TextStyle(
                                       fontSize: 12,
                                       fontFamily: 'monospace',
-                                      color: AppColors.textSecondary,
+                                      color: AdminColors.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -953,7 +938,7 @@ class _AdminPatientAuditLogsScreenState
                                       const Icon(
                                         Icons.event_busy_rounded,
                                         size: 40,
-                                        color: AppColors.textSecondary,
+                                        color: AdminColors.textSecondary,
                                       ),
                                       const SizedBox(height: 12),
                                       Text(
@@ -967,7 +952,7 @@ class _AdminPatientAuditLogsScreenState
                                         'When the patient logs meals, swaps plates, or drinks water, logs will appear here instantly.',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: AppColors.textSecondary,
+                                          color: AdminColors.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -1070,7 +1055,7 @@ class _AdminPatientAuditLogsScreenState
                                               style: TextStyle(
                                                 fontSize: 13,
                                                 color: isDark
-                                                    ? AppColors.textDark
+                                                    ? AdminColors.textDark
                                                     : const Color(0xFF374151),
                                                 height: 1.35,
                                               ),
@@ -1083,7 +1068,7 @@ class _AdminPatientAuditLogsScreenState
                                                 const Icon(
                                                   Icons.calendar_today_rounded,
                                                   size: 13,
-                                                  color: AppColors.primary,
+                                                  color: AdminColors.primary,
                                                 ),
                                                 const SizedBox(width: 4),
                                                 Text(
@@ -1091,7 +1076,7 @@ class _AdminPatientAuditLogsScreenState
                                                   style: const TextStyle(
                                                     fontSize: 11.5,
                                                     fontWeight: FontWeight.w600,
-                                                    color: AppColors.primary,
+                                                    color: AdminColors.primary,
                                                   ),
                                                 ),
                                                 const SizedBox(width: 14),
@@ -1126,7 +1111,7 @@ class _AdminPatientAuditLogsScreenState
                                                           fontWeight:
                                                               FontWeight.bold,
                                                           color:
-                                                              AppColors.primary,
+                                                              AdminColors.primary,
                                                         ),
                                                       ),
                                                       Icon(
@@ -1134,7 +1119,7 @@ class _AdminPatientAuditLogsScreenState
                                                             .arrow_outward_rounded,
                                                         size: 13,
                                                         color:
-                                                            AppColors.primary,
+                                                            AdminColors.primary,
                                                       ),
                                                     ],
                                                   ),
@@ -1160,6 +1145,7 @@ class _AdminPatientAuditLogsScreenState
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -1170,17 +1156,17 @@ class _AdminPatientAuditLogsScreenState
     return ChoiceChip(
       label: Text(label),
       selected: isSelected,
-      selectedColor: AppColors.primary,
+      selectedColor: AdminColors.primary,
       labelStyle: TextStyle(
         fontSize: 12,
         fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-        color: isSelected ? Colors.white : AppColors.textMain,
+        color: isSelected ? Colors.white : AdminColors.textMain,
       ),
       backgroundColor: isDark ? const Color(0xFF1E2533) : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(
-          color: isSelected ? AppColors.primary : AppColors.border,
+          color: isSelected ? AdminColors.primary : AdminColors.border,
         ),
       ),
       onSelected: (_) => setState(() => _activeCategoryFilter = id),

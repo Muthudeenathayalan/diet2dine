@@ -13,7 +13,7 @@ const demoPatientsList = [
   UserModel(
     uid: '7SeXe3jk5Qhrys5HzwyoviiBtzT2',
     email: 'kayal.vilizhi@diet2dine.app',
-    displayName: 'Dr. Kayal Vilizhi',
+    displayName: 'Rumetha',
     role: 'user',
     age: 37,
     status: 'active',
