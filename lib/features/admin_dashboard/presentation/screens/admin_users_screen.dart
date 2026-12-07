@@ -22,6 +22,7 @@ import '../widgets/admin_log_patient_data_dialog.dart';
 import '../widgets/admin_enroll_patient_dialog.dart';
 import '../widgets/admin_patient_datewise_logs_dialog.dart';
 import '../../../questionnaires/controllers/clinical_intake_controller.dart';
+import '../../../questionnaires/models/clinical_intake_profile.dart';
 
 /// Clinical Patient Triage Cockpit & Live Control Hub.
 /// Provides dietitians with an urgency-based command center to monitor
@@ -61,7 +62,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
             .add({
           'title': 'Daily Care Reminder',
           'body':
-              'Friendly reminder from ${staff?.displayName ?? "your Dietitian"}: please log your scheduled meal and hydration.',
+              'Friendly reminder from ${staff?.displayName ?? "your Nutritionist"}: please log your scheduled meal and hydration.',
           'type': 'clinical_nudge',
           'read': false,
           'createdAt': FieldValue.serverTimestamp(),
@@ -222,7 +223,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                             return Text(
                               staff?.isSuperAdmin == true
                                   ? 'Clinical Practice Roster: Super Admin Directory'
-                                  : 'Clinical Practice Roster: ${staff?.displayName ?? "Dietitian"}',
+                                  : 'Clinical Practice Roster: ${staff?.displayName ?? "Nutritionist"}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -430,12 +431,12 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                             decoration: const InputDecoration(
                               contentPadding: EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 8),
-                              labelText: 'Dietitian Filter',
+                              labelText: 'Nutritionist Filter',
                             ),
                             items: [
                               const DropdownMenuItem(
                                 value: 'all',
-                                child: Text('All Dietitians',
+                                child: Text('All Nutritionists',
                                     style: TextStyle(fontSize: 12.5)),
                               ),
                               const DropdownMenuItem(
@@ -1039,7 +1040,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                                       child: Text(
                                         p.assignedAdminName != null &&
                                                 p.assignedAdminName!.isNotEmpty
-                                            ? 'Dietitian: ${p.assignedAdminName}'
+                                            ? 'Nutritionist: ${p.assignedAdminName}'
                                             : 'Unassigned Patient',
                                         style: const TextStyle(
                                           fontSize: 10,
@@ -1264,7 +1265,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                         .read(clinicalIntakeProvider.notifier)
                         .approvePatientIntake(
                           p.uid,
-                          adminName: adminUser?.displayName ?? 'Dietitian',
+                          adminName: adminUser?.displayName ?? 'Nutritionist',
                         );
                     ref.invalidate(allPatientsProvider);
                     if (mounted) {
@@ -1553,24 +1554,46 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   ),
                 ),
 
-                // 3 Mini Vitals: Age, Weight, Streak
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AdminColors.backgroundLight,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AdminColors.borderLight),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildMiniVital('Age', bmiStr),
-                      Container(width: 1, height: 22, color: AdminColors.borderLight),
-                      _buildMiniVital('Weight', weightStr),
-                      Container(width: 1, height: 22, color: AdminColors.borderLight),
-                      _buildMiniVital('Streak', '${streak}d'),
-                    ],
-                  ),
+                // 3 Mini Vitals: Age, Weight, Streak / Days Left
+                Builder(
+                  builder: (context) {
+                    final daysLeft = ClinicalIntakeProfile.computeDaysLeft(
+                      p.clinicalIntake?['programEndDate']?.toString(),
+                    );
+                    final thirdLabel = daysLeft != null ? 'Days Left' : 'Streak';
+                    final thirdVal = daysLeft != null
+                        ? (daysLeft < 0 ? 'Ended' : '${daysLeft}d')
+                        : '${streak}d';
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AdminColors.backgroundLight,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AdminColors.borderLight),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _buildMiniVital('Age', bmiStr),
+                          Container(
+                            width: 1,
+                            height: 22,
+                            color: AdminColors.borderLight,
+                          ),
+                          _buildMiniVital('Weight', weightStr),
+                          Container(
+                            width: 1,
+                            height: 22,
+                            color: AdminColors.borderLight,
+                          ),
+                          _buildMiniVital(thirdLabel, thirdVal),
+                        ],
+                      ),
+                    );
+                  },
                 ),
 
                 // Real-time Meal & Hydration Tracker Row

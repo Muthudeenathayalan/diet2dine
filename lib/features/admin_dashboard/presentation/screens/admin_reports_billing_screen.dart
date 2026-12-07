@@ -270,7 +270,7 @@ class _AdminReportsBillingScreenState
           controller: feedbackCtrl,
           maxLines: 3,
           decoration: const InputDecoration(
-            labelText: 'Dietitian Feedback for Patient',
+            labelText: 'Nutritionist Feedback for Patient',
             hintText: 'e.g. Good protein balance! Try reducing cooking oil slightly.',
             border: OutlineInputBorder(),
           ),
@@ -608,6 +608,60 @@ class _AdminReportsBillingScreenState
                                 child: const Text('Mark Paid'),
                               ),
                             ],
+                            if (isSuperAdmin) ...[
+                              const SizedBox(width: 4),
+                              IconButton(
+                                tooltip: 'Delete Invoice',
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: AdminColors.error,
+                                  size: 20,
+                                ),
+                                onPressed: () async {
+                                  final messenger =
+                                      ScaffoldMessenger.of(context);
+                                  final confirm = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Delete Invoice'),
+                                      content: Text(
+                                        'Delete ${inv.invoiceNo} for ${inv.patientName} (₹${inv.amount.toStringAsFixed(0)})? This action cannot be undone.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: AdminColors.error,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(true),
+                                          child: const Text('Delete'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirm == true) {
+                                    await ref
+                                        .read(healthTrackerRepositoryProvider)
+                                        .deleteInvoice(inv.id);
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Deleted invoice ${inv.invoiceNo}.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
+                            ],
                           ],
                         ),
                       );
@@ -780,7 +834,7 @@ class _AdminReportsBillingScreenState
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
                                   child: Text(
-                                    'Dietitian Feedback: ${log.dietitianFeedback!}',
+                                    'Nutritionist Feedback: ${log.dietitianFeedback!}',
                                     style: const TextStyle(
                                       fontSize: 13,
                                       color: Color(0xFF15803D),

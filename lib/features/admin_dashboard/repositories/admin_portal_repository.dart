@@ -146,8 +146,8 @@ class AdminPortalRepository {
 
   AdminPortalRepository(this._firestore, this._functions);
 
-  Stream<List<DietitianModel>> streamDietitians() {
-    return _firestore.collection('dietitians').snapshots().map((snap) {
+  Stream<List<DietitianModel>> streamDietitians({int limit = 100}) {
+    return _firestore.collection('dietitians').limit(limit).snapshots().map((snap) {
       final list = snap.docs
           .map((d) => DietitianModel.fromMap(d.data(), d.id))
           .toList();
@@ -159,6 +159,7 @@ class AdminPortalRepository {
   Stream<List<DietPlanModel>> streamPublishedPlans({
     required bool isSuperAdmin,
     required Set<String> assignedPatientIds,
+    int limit = 250,
   }) {
     if (!isSuperAdmin && assignedPatientIds.isEmpty) {
       return Stream.value(const []);
@@ -166,6 +167,7 @@ class AdminPortalRepository {
     return _firestore
         .collection('diet_plans')
         .where('status', isEqualTo: 'published')
+        .limit(limit)
         .snapshots()
         .map((snap) {
           final byPatient = <String, DietPlanModel>{};
@@ -186,6 +188,7 @@ class AdminPortalRepository {
   Stream<List<DailyLogSummary>> streamRecentDailyLogs({
     required bool isSuperAdmin,
     required Set<String> assignedPatientIds,
+    int limit = 300,
   }) {
     if (!isSuperAdmin && assignedPatientIds.isEmpty) {
       return Stream.value(const []);
@@ -197,6 +200,7 @@ class AdminPortalRepository {
     return _firestore
         .collection('daily_logs')
         .where('date', isGreaterThanOrEqualTo: cutoffStr)
+        .limit(limit)
         .snapshots()
         .map((snap) {
           final list = <DailyLogSummary>[];

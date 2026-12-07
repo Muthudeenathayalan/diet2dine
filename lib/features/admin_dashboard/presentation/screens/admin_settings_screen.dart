@@ -227,9 +227,9 @@ class AdminSettingsScreen extends ConsumerWidget {
                         ),
                         const SizedBox(width: 10),
                         TextButton.icon(
-                          onPressed: () {
-                            ref.read(authControllerProvider.notifier).signOut();
-                            context.go('/login');
+                          onPressed: () async {
+                            await ref.read(authControllerProvider.notifier).signOut();
+                            if (context.mounted) context.go('/login');
                           },
                           icon: const Icon(Icons.logout_rounded,
                               size: 16, color: AdminColors.error),

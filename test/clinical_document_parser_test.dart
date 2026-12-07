@@ -4,7 +4,7 @@ import 'package:nourish/features/diet_plans/services/clinical_document_parser_se
 void main() {
   group('ClinicalDocumentParserService Tests', () {
     test('Correctly extracts Rumetha clinical sample', () {
-      final plan = ClinicalDocumentParserService.getDrKayalClinicalSample();
+      final plan = ClinicalDocumentParserService.getRumethaClinicalSample();
 
       expect(plan.patientName, 'Rumetha');
       expect(plan.age, 37);

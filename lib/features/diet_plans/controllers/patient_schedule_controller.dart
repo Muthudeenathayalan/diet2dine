@@ -53,9 +53,9 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
 
   @override
   PatientScheduleState build() {
-    _loadFromPreferences();
     final defaultSlots = MealScheduleSlot.standardSchedule;
     final activeId = _computeActiveSlotId(defaultSlots, DateTime.now());
+    Future.microtask(() => _loadFromPreferences(defaultSlots));
     return PatientScheduleState(
       slots: defaultSlots,
       activeSlotId: activeId,
@@ -91,24 +91,50 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
     return slots.first.slotId;
   }
 
-  Future<void> _loadFromPreferences() async {
+  Future<void> _loadFromPreferences(List<MealScheduleSlot> baseSlots) async {
+    final updatedSlots = List<MealScheduleSlot>.from(baseSlots);
     try {
       final prefs = await SharedPreferences.getInstance();
       final user = ref.read(currentUserModelProvider).value;
       final userPrefix = user != null ? '${user.uid}_' : '';
-      final updatedSlots = <MealScheduleSlot>[];
 
-      for (final slot in state.slots) {
-        final savedTime = prefs.getString('$_prefKeyPrefix$userPrefix${slot.slotId}') ??
-            prefs.getString('$_prefKeyPrefix${slot.slotId}');
-        if (savedTime != null && savedTime.isNotEmpty) {
-          updatedSlots.add(slot.copyWith(targetTime: savedTime));
-        } else {
-          updatedSlots.add(slot);
+      // 1. Seed from submitted clinicalIntake timings first (before overrides)
+      final intake = user?.clinicalIntake;
+      if (intake != null) {
+        final intakeMap = <String, String>{
+          if ((intake['breakfastTime']?.toString() ?? '').isNotEmpty)
+            'breakfast': intake['breakfastTime'].toString(),
+          if ((intake['lunchTime']?.toString() ?? '').isNotEmpty)
+            'lunch': intake['lunchTime'].toString(),
+          if ((intake['dinnerTime']?.toString() ?? '').isNotEmpty)
+            'dinner': intake['dinnerTime'].toString(),
+          if ((intake['bedTime']?.toString() ?? '').isNotEmpty)
+            'bed_time': intake['bedTime'].toString(),
+        };
+        for (int i = 0; i < updatedSlots.length; i++) {
+          final norm = updatedSlots[i]
+              .slotId
+              .toLowerCase()
+              .replaceAll('-', '_')
+              .replaceAll(' ', '_');
+          final t = intakeMap[norm];
+          if (t != null && t.isNotEmpty) {
+            updatedSlots[i] = updatedSlots[i].copyWith(targetTime: t);
+          }
         }
       }
 
-      // Check if dietitian assigned circadian slots in Firestore
+      // 2. Apply local user adjustments
+      for (int i = 0; i < updatedSlots.length; i++) {
+        final slot = updatedSlots[i];
+        final savedTime = prefs.getString('$_prefKeyPrefix$userPrefix${slot.slotId}') ??
+            prefs.getString('$_prefKeyPrefix${slot.slotId}');
+        if (savedTime != null && savedTime.isNotEmpty) {
+          updatedSlots[i] = slot.copyWith(targetTime: savedTime);
+        }
+      }
+
+      // 3. Apply authoritative Firestore circadianSchedule & active plan times
       if (user != null) {
         try {
           final patientDoc = await FirebaseConfig.firestore
@@ -135,6 +161,7 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
         } catch (_) {}
       }
 
+      if (state.isCustomized) return;
       final activeId = _computeActiveSlotId(updatedSlots, DateTime.now());
       state = state.copyWith(
         slots: updatedSlots,
@@ -208,9 +235,9 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
     } catch (_) {}
   }
 
-  /// Load Dr. Kayal Vilizhi's preset (11:00 AM Breakfast, 3:00 PM Lunch, 7:45 PM Dinner)
-  Future<void> loadDrKayalPreset() async {
-    final slots = MealScheduleSlot.drKayalSchedule;
+  /// Load Rumetha's preset (11:00 AM Breakfast, 3:00 PM Lunch, 7:45 PM Dinner)
+  Future<void> loadRumethaPreset() async {
+    final slots = MealScheduleSlot.rumethaSchedule;
     final activeId = _computeActiveSlotId(slots, DateTime.now());
     state = state.copyWith(
       slots: slots,

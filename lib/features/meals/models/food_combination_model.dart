@@ -9,6 +9,8 @@ class ComboFoodItem {
   final bool isChecked;
   final int calories;
   final double proteinGrams;
+  final double carbsGrams;
+  final double fatsGrams;
   final String? foodId;
   final String? imageUrl;
 
@@ -23,6 +25,8 @@ class ComboFoodItem {
     this.isChecked = true,
     this.calories = 0,
     this.proteinGrams = 0.0,
+    this.carbsGrams = 0.0,
+    this.fatsGrams = 0.0,
     this.foodId,
     this.imageUrl,
   });
@@ -52,6 +56,8 @@ class ComboFoodItem {
     bool? isChecked,
     int? calories,
     double? proteinGrams,
+    double? carbsGrams,
+    double? fatsGrams,
     String? foodId,
     String? imageUrl,
   }) {
@@ -66,6 +72,8 @@ class ComboFoodItem {
       isChecked: isChecked ?? this.isChecked,
       calories: calories ?? this.calories,
       proteinGrams: proteinGrams ?? this.proteinGrams,
+      carbsGrams: carbsGrams ?? this.carbsGrams,
+      fatsGrams: fatsGrams ?? this.fatsGrams,
       foodId: foodId ?? this.foodId,
       imageUrl: imageUrl ?? this.imageUrl,
     );
@@ -83,6 +91,8 @@ class ComboFoodItem {
       'isChecked': isChecked,
       'calories': calories,
       'proteinGrams': proteinGrams,
+      if (carbsGrams > 0) 'carbsGrams': carbsGrams,
+      if (fatsGrams > 0) 'fatsGrams': fatsGrams,
       if (foodId != null && foodId!.isNotEmpty) 'foodId': foodId,
       if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
     };
@@ -100,6 +110,8 @@ class ComboFoodItem {
       isChecked: map['isChecked'] as bool? ?? true,
       calories: (map['calories'] as num?)?.toInt() ?? 0,
       proteinGrams: (map['proteinGrams'] as num?)?.toDouble() ?? 0.0,
+      carbsGrams: (map['carbsGrams'] as num?)?.toDouble() ?? 0.0,
+      fatsGrams: (map['fatsGrams'] as num?)?.toDouble() ?? 0.0,
       foodId: map['foodId'] as String?,
       imageUrl: map['imageUrl'] as String?,
     );
@@ -109,12 +121,16 @@ class ComboFoodItem {
 class ComboNutrientTotal {
   final int totalCalories;
   final double totalProtein;
+  final double totalCarbs;
+  final double totalFats;
   final int selectedCount;
   final int totalCount;
 
   const ComboNutrientTotal({
     required this.totalCalories,
     required this.totalProtein,
+    this.totalCarbs = 0.0,
+    this.totalFats = 0.0,
     required this.selectedCount,
     required this.totalCount,
   });
@@ -160,7 +176,8 @@ class FoodCombinationModel {
   // Backwards compatibility accessor returning strings
   List<String> get items => itemDetails.map((i) => i.displayText).toList();
 
-  /// Calculate real-time dynamic nutrients for checked items
+  /// Calculate real-time dynamic nutrients for checked items without inflating
+  /// totals when an item has verified 0 kcal (e.g., water/herbal infusion).
   ComboNutrientTotal calculateNutrients({
     required Set<String> unselectedItemIds,
     List<ComboFoodItem> customItems = const [],
@@ -168,17 +185,41 @@ class FoodCombinationModel {
     final allItems = [...itemDetails, ...customItems];
     int cal = 0;
     double pro = 0.0;
+    double carbs = 0.0;
+    double fats = 0.0;
     int selected = 0;
 
-    final defaultItemCal =
-        allItems.isNotEmpty ? (calories / allItems.length).round() : 0;
-    final defaultItemPro =
-        allItems.isNotEmpty ? (proteinGrams / allItems.length) : 0.0;
+    final anyExplicitCal = itemDetails.any((i) => i.calories > 0);
+    final anyExplicitPro = itemDetails.any((i) => i.proteinGrams > 0);
+    final anyExplicitCarbs = itemDetails.any((i) => i.carbsGrams > 0);
+    final anyExplicitFats = itemDetails.any((i) => i.fatsGrams > 0);
+    final defaultItemCal = !anyExplicitCal && itemDetails.isNotEmpty
+        ? (calories / itemDetails.length).round()
+        : 0;
+    final defaultItemPro = !anyExplicitPro && itemDetails.isNotEmpty
+        ? (proteinGrams / itemDetails.length)
+        : 0.0;
+    final defaultItemCarbs = !anyExplicitCarbs && itemDetails.isNotEmpty
+        ? (carbsGrams / itemDetails.length)
+        : 0.0;
+    final defaultItemFats = !anyExplicitFats && itemDetails.isNotEmpty
+        ? (fatsGrams / itemDetails.length)
+        : 0.0;
 
     for (final item in allItems) {
       if (!unselectedItemIds.contains(item.id)) {
-        cal += item.calories > 0 ? item.calories : defaultItemCal;
-        pro += item.proteinGrams > 0 ? item.proteinGrams : defaultItemPro;
+        cal += (item.calories > 0 || anyExplicitCal)
+            ? item.calories
+            : defaultItemCal;
+        pro += (item.proteinGrams > 0 || anyExplicitPro)
+            ? item.proteinGrams
+            : defaultItemPro;
+        carbs += (item.carbsGrams > 0 || anyExplicitCarbs)
+            ? item.carbsGrams
+            : defaultItemCarbs;
+        fats += (item.fatsGrams > 0 || anyExplicitFats)
+            ? item.fatsGrams
+            : defaultItemFats;
         selected++;
       }
     }
@@ -186,6 +227,8 @@ class FoodCombinationModel {
     return ComboNutrientTotal(
       totalCalories: cal,
       totalProtein: pro,
+      totalCarbs: carbs,
+      totalFats: fats,
       selectedCount: selected,
       totalCount: allItems.length,
     );

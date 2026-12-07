@@ -276,7 +276,7 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.text('Dr. Priya Nair'), findsOneWidget);
-        expect(find.text('Add Dietitian'), findsOneWidget);
+        expect(find.text('Add Nutritionist'), findsOneWidget);
       },
     );
   });

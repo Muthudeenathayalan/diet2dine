@@ -442,22 +442,31 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: DropdownButtonHideUnderline(
-                          child: DropdownButton<UserModel>(
-                            value: _selectedPatient,
+                          child: DropdownButton<String>(
+                            value: widget.allPatients!
+                                    .any((p) => p.uid == _selectedPatient.uid)
+                                ? _selectedPatient.uid
+                                : widget.allPatients!.first.uid,
                             isExpanded: true,
                             items: widget.allPatients!.map((p) {
-                              return DropdownMenuItem<UserModel>(
-                                value: p,
+                              return DropdownMenuItem<String>(
+                                value: p.uid,
                                 child: Text(
                                   '${p.displayName} (${p.email})',
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 14, color: textColor),
                                 ),
                               );
                             }).toList(),
-                            onChanged: (p) {
-                              if (p != null) {
-                                setState(() => _selectedPatient = p);
-                                _loadExistingLogsForDate(_selectedDate);
+                            onChanged: (uid) {
+                              if (uid != null) {
+                                final match = widget.allPatients!
+                                    .where((p) => p.uid == uid)
+                                    .firstOrNull;
+                                if (match != null) {
+                                  setState(() => _selectedPatient = match);
+                                  _loadExistingLogsForDate(_selectedDate);
+                                }
                               }
                             },
                           ),

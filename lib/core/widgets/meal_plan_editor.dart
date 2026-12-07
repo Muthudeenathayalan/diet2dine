@@ -180,6 +180,12 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
         ? AppColors.selectedSurfaceLight
         : cs.secondary.withValues(alpha: 0.35);
 
+    if (_slots.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (_activeSlotIndex < 0 || _activeSlotIndex >= _slots.length) {
+      _activeSlotIndex = 0;
+    }
     final activeSlot = _slots[_activeSlotIndex];
 
     return SingleChildScrollView(

@@ -131,12 +131,16 @@ class _SwapMyPlateSheetState extends ConsumerState<SwapMyPlateSheet> {
                       children: [
                         Row(
                           children: [
-                            Text(
-                              'Swap My Plate',
-                              style: AppTypography.serifHeading(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: textColor,
+                            Flexible(
+                              child: Text(
+                                'Swap My Plate',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.serifHeading(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                  color: textColor,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),

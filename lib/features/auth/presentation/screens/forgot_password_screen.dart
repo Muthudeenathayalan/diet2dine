@@ -29,11 +29,24 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    await ref
+    final ok = await ref
         .read(authControllerProvider.notifier)
         .sendPasswordReset(_emailController.text);
-    if (mounted) {
+    if (!mounted) return;
+    if (ok) {
       setState(() => _sent = true);
+    } else {
+      final err = ref.read(authControllerProvider).error;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            err != null
+                ? 'Could not send reset email: $err'
+                : 'Unable to send reset email. Please check the address and try again.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
@@ -49,7 +62,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: 'Back to Sign In',
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/login');
+            }
+          },
         ),
       ),
       body: SafeArea(
@@ -84,7 +103,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           const SizedBox(height: 28),
                           NourishButton(
                             text: 'Back to Sign In',
-                            onPressed: () => context.pop(),
+                            onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/login');
+            }
+          },
                           ),
                         ],
                       )

@@ -64,8 +64,8 @@ void main() {
       expect(slot.getStatusBadge(passedTime), 'PASSED');
     });
 
-    test('Dr. Kayal Vilizhi preset contains late morning breakfast at 11:00 AM', () {
-      final presets = MealScheduleSlot.drKayalSchedule;
+    test('Rumetha preset contains late morning breakfast at 11:00 AM', () {
+      final presets = MealScheduleSlot.rumethaSchedule;
       expect(presets.length, greaterThanOrEqualTo(5));
 
       final breakfast = presets.firstWhere((s) => s.slotId == 'breakfast');
@@ -112,7 +112,7 @@ void main() {
 
     test('shiftAllSlots offsets all slots by given minutes', () async {
       final controller = container.read(patientScheduleProvider.notifier);
-      await controller.loadDrKayalPreset();
+      await controller.loadRumethaPreset();
 
       // Shift by +30 minutes
       await controller.shiftAllSlots(30);

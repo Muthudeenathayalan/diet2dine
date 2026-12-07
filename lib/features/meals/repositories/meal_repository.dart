@@ -220,7 +220,7 @@ class MealRepository {
           .doc(userId)
           .collection('notifications')
           .add({
-            'title': 'Meal Feedback from Your Dietitian',
+            'title': 'Meal Feedback from Your Nutritionist',
             'body': feedback.trim(),
             'type': 'meal_feedback',
             'read': false,
@@ -259,43 +259,20 @@ class MealRepository {
         .doc('current');
 
     final isPartialOrSkipped = status == 'partial' || status == 'skipped';
-    if (completed || isPartialOrSkipped) {
-      await mealLogRef.set({
-        'id': mealDocId,
-        'userId': userId,
-        'planId': planId,
-        'planVersion': planVersion,
-        'mealId': mealId,
-        'slotId': mealId,
-        'mealName': mealName,
-        'localDate': localDate,
-        'logTimestamp': Timestamp.fromDate(parsedLogDate),
-        'completed': status == 'completed' && completed,
-        'status': status,
-        if (actualQuantity != null && actualQuantity.isNotEmpty)
-          'actualQuantity': actualQuantity,
-        if (skipReason != null && skipReason.isNotEmpty)
-          'skipReason': skipReason,
-        'reviewed': false,
-        'photoUrl': ?photoUrl,
-        'patientNote': ?patientNote,
-        'completedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } else {
-      await mealLogRef.delete();
-    }
-
+    final existingStreakDoc = await streakRef.get();
     final logsSnapshot = await _firestore
         .collection('users')
         .doc(userId)
         .collection('meal_logs')
         .where('completed', isEqualTo: true)
+        .limit(365)
         .get();
 
     final activeDatesSet = <String>{};
-    final todayCompletedMeals = <String>[];
+    final todayCompletedMeals = <String>{};
 
     for (final doc in logsSnapshot.docs) {
+      if (doc.id == mealDocId) continue; // Compute current doc outcome deterministically
       final d = doc.data()['localDate'] as String?;
       if (d != null) {
         activeDatesSet.add(d);
@@ -303,6 +280,11 @@ class MealRepository {
           todayCompletedMeals.add(doc.data()['mealId'] as String? ?? '');
         }
       }
+    }
+
+    if (status == 'completed' && completed) {
+      activeDatesSet.add(localDate);
+      todayCompletedMeals.add(mealId);
     }
 
     final sortedDates = activeDatesSet.toList()..sort();
@@ -330,14 +312,40 @@ class MealRepository {
     }
 
     int longestStreak = currentStreak;
-    final existingStreakDoc = await streakRef.get();
     if (existingStreakDoc.exists) {
       final prevLongest =
           (existingStreakDoc.data()?['longestStreak'] as num?)?.toInt() ?? 0;
       if (prevLongest > longestStreak) longestStreak = prevLongest;
     }
 
-    await streakRef.set({
+    final batch = _firestore.batch();
+    if (completed || isPartialOrSkipped) {
+      batch.set(mealLogRef, {
+        'id': mealDocId,
+        'userId': userId,
+        'planId': planId,
+        'planVersion': planVersion,
+        'mealId': mealId,
+        'slotId': mealId,
+        'mealName': mealName,
+        'localDate': localDate,
+        'logTimestamp': Timestamp.fromDate(parsedLogDate),
+        'completed': status == 'completed' && completed,
+        'status': status,
+        if (actualQuantity != null && actualQuantity.isNotEmpty)
+          'actualQuantity': actualQuantity,
+        if (skipReason != null && skipReason.isNotEmpty)
+          'skipReason': skipReason,
+        'reviewed': false,
+        'photoUrl': ?photoUrl,
+        'patientNote': ?patientNote,
+        'completedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } else {
+      batch.delete(mealLogRef);
+    }
+
+    batch.set(streakRef, {
       'userId': userId,
       'currentStreak': currentStreak,
       'longestStreak': longestStreak,
@@ -348,11 +356,11 @@ class MealRepository {
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 
-    // Canonical daily_logs write (consistent fields for mobile & admin portal)
+    // Canonical daily_logs write (atomic with meal_logs & streak_stats)
     final dailyLogRef =
         _firestore.collection('daily_logs').doc('${userId}_$localDate');
     if (completed || isPartialOrSkipped) {
-      await dailyLogRef.set({
+      batch.set(dailyLogRef, {
         'userId': userId,
         'date': localDate,
         'completedMealCount': todayCompletedMeals.length,
@@ -375,7 +383,7 @@ class MealRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } else {
-      await dailyLogRef.set({
+      batch.set(dailyLogRef, {
         'userId': userId,
         'date': localDate,
         'completedMealCount': todayCompletedMeals.length,
@@ -383,6 +391,8 @@ class MealRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     }
+
+    await batch.commit();
 
     String celebrationType = 'none';
     String supportiveTitle = '';

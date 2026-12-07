@@ -8,16 +8,25 @@ class ClinicalIntakeProfile {
   final int age;
   final double heightCm;
   final double weightKg;
-  final String primaryGoal; // 'Weight Loss & Caloric Deficit', 'PCOS / PCOD', 'Thyroid Care', 'Type 2 Diabetes', 'Muscle Tone'
+  final String primaryGoal; // Predefined goal or exact patient-entered Custom goal
+  final String? customGoal; // Set when patient selected the Custom primary goal option
   final String dietPreference; // 'Vegetarian', 'Non-Vegetarian', 'Eggetarian', 'Vegan'
   final List<String> allergies; // 'None', 'Lactose', 'Gluten', 'Peanuts', etc.
   final List<String> dislikes; // 'Plain milk', 'Cheese', 'Paneer', 'Butter', etc.
   final List<String> medicalConditions; // 'None', 'Hypothyroidism', 'Diabetes', 'PCOS', etc.
+  final String? phone;
+  final String customGoalNote;
+  final String customSafetyNote;
+  final String customScheduleNote;
   final String wakeUpTime;
   final String bedTime;
   final String breakfastTime;
   final String lunchTime;
   final String dinnerTime;
+  final String? customScheduleSlotName;
+  final String? customScheduleSlotTime;
+  final String? programStartDate; // YYYY-MM-DD
+  final String? programEndDate; // YYYY-MM-DD
   final bool isCompleted;
   final DateTime? completedAt;
   final String status; // 'incomplete', 'pending_approval', 'approved'
@@ -34,15 +43,24 @@ class ClinicalIntakeProfile {
     this.heightCm = 160.0,
     this.weightKg = 65.0,
     this.primaryGoal = 'Weight Loss & Caloric Deficit',
+    this.customGoal,
     this.dietPreference = 'Non-Vegetarian',
     this.allergies = const ['None'],
     this.dislikes = const [],
     this.medicalConditions = const ['None'],
+    this.phone,
+    this.customGoalNote = '',
+    this.customSafetyNote = '',
+    this.customScheduleNote = '',
     this.wakeUpTime = '07:00 AM',
     this.bedTime = '10:30 PM',
     this.breakfastTime = '11:00 AM',
     this.lunchTime = '03:00 PM',
     this.dinnerTime = '08:30 PM',
+    this.customScheduleSlotName,
+    this.customScheduleSlotTime,
+    this.programStartDate,
+    this.programEndDate,
     this.isCompleted = false,
     this.completedAt,
     this.status = 'approved',
@@ -99,15 +117,24 @@ class ClinicalIntakeProfile {
     double? heightCm,
     double? weightKg,
     String? primaryGoal,
+    String? customGoal,
     String? dietPreference,
     List<String>? allergies,
     List<String>? dislikes,
     List<String>? medicalConditions,
+    String? phone,
+    String? customGoalNote,
+    String? customSafetyNote,
+    String? customScheduleNote,
     String? wakeUpTime,
     String? bedTime,
     String? breakfastTime,
     String? lunchTime,
     String? dinnerTime,
+    String? customScheduleSlotName,
+    String? customScheduleSlotTime,
+    String? programStartDate,
+    String? programEndDate,
     bool? isCompleted,
     DateTime? completedAt,
     String? status,
@@ -124,15 +151,26 @@ class ClinicalIntakeProfile {
       heightCm: heightCm ?? this.heightCm,
       weightKg: weightKg ?? this.weightKg,
       primaryGoal: primaryGoal ?? this.primaryGoal,
+      customGoal: customGoal ?? this.customGoal,
       dietPreference: dietPreference ?? this.dietPreference,
       allergies: allergies ?? this.allergies,
       dislikes: dislikes ?? this.dislikes,
       medicalConditions: medicalConditions ?? this.medicalConditions,
+      phone: phone ?? this.phone,
+      customGoalNote: customGoalNote ?? this.customGoalNote,
+      customSafetyNote: customSafetyNote ?? this.customSafetyNote,
+      customScheduleNote: customScheduleNote ?? this.customScheduleNote,
       wakeUpTime: wakeUpTime ?? this.wakeUpTime,
       bedTime: bedTime ?? this.bedTime,
       breakfastTime: breakfastTime ?? this.breakfastTime,
       lunchTime: lunchTime ?? this.lunchTime,
       dinnerTime: dinnerTime ?? this.dinnerTime,
+      customScheduleSlotName:
+          customScheduleSlotName ?? this.customScheduleSlotName,
+      customScheduleSlotTime:
+          customScheduleSlotTime ?? this.customScheduleSlotTime,
+      programStartDate: programStartDate ?? this.programStartDate,
+      programEndDate: programEndDate ?? this.programEndDate,
       isCompleted: isCompleted ?? this.isCompleted,
       completedAt: completedAt ?? this.completedAt,
       status: status ?? this.status,
@@ -153,15 +191,34 @@ class ClinicalIntakeProfile {
       'weightKg': weightKg,
       'bmi': bmi,
       'primaryGoal': primaryGoal,
+      if (customGoal != null && customGoal!.trim().isNotEmpty)
+        'customGoal': customGoal!.trim(),
       'dietPreference': dietPreference,
       'allergies': allergies,
       'dislikes': dislikes,
       'medicalConditions': medicalConditions,
+      if (phone != null && phone!.trim().isNotEmpty) 'phone': phone!.trim(),
+      if (customGoalNote.trim().isNotEmpty)
+        'customGoalNote': customGoalNote.trim(),
+      if (customSafetyNote.trim().isNotEmpty)
+        'customSafetyNote': customSafetyNote.trim(),
+      if (customScheduleNote.trim().isNotEmpty)
+        'customScheduleNote': customScheduleNote.trim(),
       'wakeUpTime': wakeUpTime,
       'bedTime': bedTime,
       'breakfastTime': breakfastTime,
       'lunchTime': lunchTime,
       'dinnerTime': dinnerTime,
+      if (customScheduleSlotName != null &&
+          customScheduleSlotName!.trim().isNotEmpty)
+        'customScheduleSlotName': customScheduleSlotName!.trim(),
+      if (customScheduleSlotTime != null &&
+          customScheduleSlotTime!.trim().isNotEmpty)
+        'customScheduleSlotTime': customScheduleSlotTime!.trim(),
+      if (programStartDate != null && programStartDate!.trim().isNotEmpty)
+        'programStartDate': programStartDate!.trim(),
+      if (programEndDate != null && programEndDate!.trim().isNotEmpty)
+        'programEndDate': programEndDate!.trim(),
       'isCompleted': isCompleted,
       'completedAt': completedAt?.toIso8601String(),
       'status': status,
@@ -172,6 +229,43 @@ class ClinicalIntakeProfile {
       'rejectionNote': rejectionNote,
     };
   }
+
+  static DateTime? parseYmdDate(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final parsed = DateTime.tryParse(raw.trim());
+    if (parsed == null) return null;
+    return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  static String formatYmd(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  static int? computeDaysLeft(String? endDateStr, {DateTime? nowOverride}) {
+    final end = parseYmdDate(endDateStr);
+    if (end == null) return null;
+    final refNow = nowOverride ?? DateTime.now();
+    final today = DateTime(refNow.year, refNow.month, refNow.day);
+    return end.difference(today).inDays;
+  }
+
+  static String formatDaysLeftLabel(
+    String? endDateStr, {
+    DateTime? nowOverride,
+  }) {
+    final days = computeDaysLeft(endDateStr, nowOverride: nowOverride);
+    if (days == null) return 'Not provided';
+    if (days == 0) return 'Ends today (0 days left)';
+    if (days == 1) return '1 day left';
+    if (days > 1) return '$days days left';
+    final past = days.abs();
+    return 'Ended $past ${past == 1 ? 'day' : 'days'} ago';
+  }
+
+  int? get programDaysLeft => computeDaysLeft(programEndDate);
 
   static DateTime? _parseDate(dynamic val) {
     if (val == null) return null;
@@ -192,15 +286,24 @@ class ClinicalIntakeProfile {
       heightCm: (map['heightCm'] as num?)?.toDouble() ?? 160.0,
       weightKg: (map['weightKg'] as num?)?.toDouble() ?? 65.0,
       primaryGoal: map['primaryGoal'] as String? ?? 'Weight Loss & Caloric Deficit',
+      customGoal: map['customGoal'] as String?,
       dietPreference: map['dietPreference'] as String? ?? 'Non-Vegetarian',
       allergies: List<String>.from(map['allergies'] as List? ?? ['None']),
       dislikes: List<String>.from(map['dislikes'] as List? ?? []),
       medicalConditions: List<String>.from(map['medicalConditions'] as List? ?? ['None']),
+      phone: map['phone'] as String?,
+      customGoalNote: map['customGoalNote'] as String? ?? '',
+      customSafetyNote: map['customSafetyNote'] as String? ?? '',
+      customScheduleNote: map['customScheduleNote'] as String? ?? '',
       wakeUpTime: map['wakeUpTime'] as String? ?? '07:00 AM',
       bedTime: map['bedTime'] as String? ?? '10:30 PM',
       breakfastTime: map['breakfastTime'] as String? ?? '11:00 AM',
       lunchTime: map['lunchTime'] as String? ?? '03:00 PM',
       dinnerTime: map['dinnerTime'] as String? ?? '08:30 PM',
+      customScheduleSlotName: map['customScheduleSlotName'] as String?,
+      customScheduleSlotTime: map['customScheduleSlotTime'] as String?,
+      programStartDate: map['programStartDate'] as String?,
+      programEndDate: map['programEndDate'] as String?,
       isCompleted: map['isCompleted'] as bool? ?? false,
       completedAt: _parseDate(map['completedAt']),
       status: map['status'] as String? ?? (map['isCompleted'] == true ? 'approved' : 'incomplete'),

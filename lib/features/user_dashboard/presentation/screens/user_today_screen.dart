@@ -5,13 +5,13 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/diet2dine_states.dart';
-import '../../../../core/widgets/dietitian_care_card.dart';
+import '../../../../core/widgets/motion_helpers.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
 import '../../../diet_plans/models/meal_model.dart';
 import '../../../diet_plans/models/meal_schedule_slot.dart';
 import '../../../diet_plans/controllers/patient_schedule_controller.dart';
-import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
+import '../../../diet_plans/presentation/widgets/smart_grocery_list_modal.dart';
 import '../../../meals/controllers/meal_controller.dart';
 import '../../../meals/controllers/meal_swap_controller.dart';
 import '../../../meals/models/meal_log_model.dart';
@@ -19,12 +19,11 @@ import '../../../meals/presentation/screens/track_my_food_screen.dart';
 import '../../../meals/presentation/widgets/swap_my_plate_sheet.dart';
 import '../../../questionnaires/controllers/clinical_intake_controller.dart';
 import '../../../questionnaires/models/clinical_intake_profile.dart';
-import '../../../diet_plans/presentation/widgets/smart_grocery_list_modal.dart';
-import '../../../health_trackers/presentation/widgets/bedtime_reminder_card.dart';
 import '../../../health_trackers/controllers/health_tracker_controllers.dart';
+import '../../../health_trackers/presentation/widgets/bedtime_reminder_card.dart';
 import '../../../health_trackers/repositories/health_tracker_repository.dart';
-import '../../../meals/presentation/widgets/monthly_celebration_modal.dart';
-import '../../../auth/models/user_model.dart';
+import '../widgets/botanical_daily_summary_card.dart';
+import '../widgets/self_food_diary_board.dart';
 import '../widgets/sks_habit_card.dart';
 
 class UserTodayScreen extends ConsumerStatefulWidget {
@@ -54,21 +53,6 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => TrackMyFoodScreen(initialCategory: category),
-      ),
-    );
-  }
-
-  void _openGetHelp() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => const FractionallySizedBox(
-        heightFactor: 0.88,
-        child: ClipRRect(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          child: UserGetHelpScreen(),
-        ),
       ),
     );
   }
@@ -115,47 +99,18 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
         ? '${weightLogs.first.weightKg.toStringAsFixed(1)} kg'
         : 'Log weight';
     final stepsVal = ref.watch(todayStepsProvider).value?.steps ?? 0;
-    final stepsMetricStr = '${NumberFormat('#,###').format(stepsVal)} steps';
     final sleepLog = ref.watch(todaySleepProvider).value;
     final sleepMetricStr =
         sleepLog != null ? '${sleepLog.hours.toStringAsFixed(1)} hrs' : 'Log sleep';
-    final bglLogs = ref.watch(bglLogsProvider).value ?? const [];
-    final bglMetricStr = bglLogs.isNotEmpty
-        ? '${bglLogs.first.levelMgDl.toStringAsFixed(0)} mg/dL'
-        : 'Log BGL';
-    final meds = ref.watch(medicationsProvider).value ?? const [];
-    final medsMetricStr = meds.isNotEmpty ? '${meds.length} scheduled' : 'None active';
-    final bookings = ref.watch(userConsultationsProvider).value ?? const [];
-    final bookCallMetric = bookings.isNotEmpty
-        ? (bookings.first.status == 'Confirmed'
-            ? '${bookings.first.preferredDate} • ${bookings.first.preferredTimeSlot}'
-            : 'Call ${bookings.first.status}')
-        : 'Schedule slot';
-    final sksStart = (user.sksPrescription?['start'] as String?)?.trim();
-    final sksKeep = (user.sksPrescription?['keep'] as String?)?.trim();
-    final sksStop = (user.sksPrescription?['stop'] as String?)?.trim();
-    final String sksMetric =
-        (sksStart != null && sksStart.isNotEmpty) ? 'Start•Keep•Stop' : 'Habit Plan';
 
     return Scaffold(
       backgroundColor: isDark
           ? AppColors.backgroundDark
           : AppColors.backgroundLight,
       body: SafeArea(
-        child: (!activePlanAsync.hasValue && activePlanAsync.isLoading)
-            ? const Diet2DineLoadingState(
-                message: 'Loading your personalized care dashboard...',
-              )
-            : (activePlanAsync.hasError && !activePlanAsync.hasValue)
-                ? Center(
-                    child: Text(
-                      'Could not load dashboard: ${activePlanAsync.error}',
-                      style: TextStyle(color: textColor),
-                    ),
-                  )
-                : Builder(
-                    builder: (context) {
-                      final plan = activePlanAsync.value;
+        child: Builder(
+          builder: (context) {
+            final plan = activePlanAsync.value;
             final meals = plan?.meals ?? [];
             final totalMealsCount = meals.isNotEmpty ? meals.length : 3;
             final completedCount = completedMap.values
@@ -206,80 +161,198 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                  user.hasPendingApproval);
 
             final bool hasUploadedDietPlan =
-                isDietitianApproved &&
                 plan != null &&
                 meals.isNotEmpty;
-
-            final bool isApprovedAwaitingDiet =
-                !isPendingDietitianReview &&
-                isDietitianApproved &&
-                !hasUploadedDietPlan;
 
             return LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth >= 960;
                 final isTablet = constraints.maxWidth >= 600 && !isWide;
+                final isDesktopNav = MediaQuery.sizeOf(context).width >= 1024;
 
-                return SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isWide ? 24 : (isTablet ? 20 : 16),
-                    vertical: 20,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: isWide ? 1240 : (isTablet ? 840 : 560),
+                final homeFollowUpStack = _buildHomeHabitAndGrocerySection(
+                  context: context,
+                  sksPrescription: user.sksPrescription,
+                  targetBedtime: clinicalIntake.bedTime.isNotEmpty
+                      ? clinicalIntake.bedTime
+                      : '10:30 PM',
+                  hasAssignedPlan: hasUploadedDietPlan,
+                  assignedMeals: meals,
+                  surfaceColor: surfaceColor,
+                  borderColor: borderColor,
+                  textColor: textColor,
+                  secondaryTextColor: secondaryTextColor,
+                );
+
+                return Stack(
+                  children: [
+                    SingleChildScrollView(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isWide ? 24 : (isTablet ? 20 : 16),
+                        vertical: 20,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // 1. Top Bar & Logo Badge: "Welcome to Diet 2 Dine"
-                          _buildWelcomeHeader(
-                            context: context,
-                            displayName: user.displayName,
-                            primaryColor: primaryColor,
-                            textColor: textColor,
-                            secondaryTextColor: secondaryTextColor,
-                            borderColor: borderColor,
-                            isDark: isDark,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isWide ? 1240 : (isTablet ? 840 : 560),
                           ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // 1. Top Bar & Logo Badge: "Welcome to Diet 2 Dine"
+                              _buildWelcomeHeader(
+                                context: context,
+                                displayName: user.displayName,
+                                primaryColor: primaryColor,
+                                textColor: textColor,
+                                secondaryTextColor: secondaryTextColor,
+                                borderColor: borderColor,
+                                isDark: isDark,
+                              ),
 
-                          const SizedBox(height: 20),
+                              const SizedBox(height: 16),
 
-                          if (isWide) ...[
-                            // WIDESCREEN 2-COLUMN BALANCED CLINICAL DASHBOARD (Absorbs Side White Space)
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // LEFT PRIMARY COLUMN (Flex 7): Food Tracking, 12 Care Features Grid, Recipes Hub, Quick Tools
-                                Expanded(
-                                  flex: 7,
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      // 3. BIG RECTANGLE: Dietitian Status Card or Focus Plate Food Tracking
-                                      if (isPendingDietitianReview) ...[
-                                        _buildDietitianWorkingHeroCard(
-                                          context: context,
-                                          primaryColor: primaryColor,
-                                          surfaceColor: surfaceColor,
-                                          borderColor: borderColor,
-                                          textColor: textColor,
-                                          secondaryTextColor: secondaryTextColor,
-                                          isDark: isDark,
-                                        ),
-                                      ] else if (isApprovedAwaitingDiet) ...[
-                                        _buildApprovedSoonDietHeroCard(
-                                          context: context,
-                                          primaryColor: primaryColor,
-                                          surfaceColor: surfaceColor,
-                                          borderColor: borderColor,
-                                          textColor: textColor,
-                                          secondaryTextColor: secondaryTextColor,
-                                          isDark: isDark,
-                                        ),
-                                      ] else ...[
-                                        _buildTrackFoodHeroRectangle(
+                              // Book a Call ("Consult a Nutritionist / Book Now") at TOP of Dashboard
+                              _buildConsultNutritionistBanner(
+                                context: context,
+                                primaryColor: primaryColor,
+                                textColor: textColor,
+                                secondaryTextColor: secondaryTextColor,
+                                isDark: isDark,
+                              ),
+
+                              const SizedBox(height: 18),
+
+                              if (isWide) ...[
+                                // WIDESCREEN 2-COLUMN BALANCED CLINICAL DASHBOARD
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // LEFT PRIMARY COLUMN (Flex 7): Notice + Self Food Log / Admin Track My Food -> 2x2 Vitals Grid
+                                    Expanded(
+                                      flex: 7,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          GentleReveal(
+                                            child: hasUploadedDietPlan
+                                                ? _buildTrackFoodHeroRectangle(
+                                                    context: context,
+                                                    activeMeal: effectiveActiveMeal,
+                                                    originalMeal: activeMeal,
+                                                    isSwapped: isPlateSwapped,
+                                                    activeSlot: activeSlot,
+                                                    activeSlotId: activeSlotId,
+                                                    completedCount: completedCount,
+                                                    totalCount: totalMealsCount,
+                                                    isCompleted: isMealDone,
+                                                    primaryColor: primaryColor,
+                                                    surfaceColor: surfaceColor,
+                                                    borderColor: borderColor,
+                                                    textColor: textColor,
+                                                    secondaryTextColor:
+                                                        secondaryTextColor,
+                                                    isDark: isDark,
+                                                  )
+                                                : _buildDashboardSelfFoodSection(
+                                                    context: context,
+                                                    userId: user.uid,
+                                                    selectedDate: selectedDate,
+                                                    todayStr: todayStr,
+                                                    planId: plan?.planId,
+                                                    planVersion: plan?.version,
+                                                    intake: clinicalIntake,
+                                                    isPendingReview:
+                                                        isPendingDietitianReview,
+                                                    primaryColor: primaryColor,
+                                                    surfaceColor: surfaceColor,
+                                                    borderColor: borderColor,
+                                                    textColor: textColor,
+                                                    secondaryTextColor:
+                                                        secondaryTextColor,
+                                                    isDark: isDark,
+                                                  ),
+                                          ),
+
+                                          const SizedBox(height: 18),
+
+                                          // 2x2 Quick Pastel Vitals Grid (Steps, Water, Current Weight, Sleep Rest) UNDER Track Meals
+                                          GentleReveal(
+                                            delayMs: 50,
+                                            child: BotanicalDailySummaryCard(
+                                              currentWaterGlasses: currentGlasses,
+                                              targetWaterGlasses: targetGlasses,
+                                              stepsCount: stepsVal,
+                                              weightLabel: latestWeightStr,
+                                              sleepLabel: sleepMetricStr,
+                                              onQuickLogFood: () =>
+                                                  _openTrackMyFood(),
+                                              onTapWater: () =>
+                                                  context.push('/water'),
+                                              onTapSteps: () =>
+                                                  context.push('/steps'),
+                                              onTapWeight: () =>
+                                                  context.push('/weight'),
+                                              onTapSleep: () =>
+                                                  context.push('/sleep'),
+                                            ),
+                                          ),
+
+                                          const SizedBox(height: 18),
+                                          homeFollowUpStack,
+                                        ],
+                                      ),
+                                    ),
+
+                                    const SizedBox(width: 24),
+
+                                    // RIGHT CLINICAL CARE & SUMMARY COLUMN (Flex 5)
+                                    Expanded(
+                                      flex: 5,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          _buildClinicalIntakeBanner(
+                                            context: context,
+                                            profile: clinicalIntake,
+                                            primaryColor: primaryColor,
+                                            textColor: textColor,
+                                            secondaryTextColor: secondaryTextColor,
+                                            isDark: isDark,
+                                            isDietitianApproved: isDietitianApproved,
+                                          ),
+                                          const SizedBox(height: 14),
+                                          _buildCareHubShortcutCard(
+                                            context: context,
+                                            primaryColor: primaryColor,
+                                            surfaceColor: surfaceColor,
+                                            borderColor: borderColor,
+                                            textColor: textColor,
+                                            secondaryTextColor: secondaryTextColor,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ] else ...[
+                                // MOBILE & TABLET SINGLE-COLUMN FLOW (< 960px)
+                                _buildClinicalIntakeBanner(
+                                  context: context,
+                                  profile: clinicalIntake,
+                                  primaryColor: primaryColor,
+                                  textColor: textColor,
+                                  secondaryTextColor: secondaryTextColor,
+                                  isDark: isDark,
+                                  isDietitianApproved: isDietitianApproved,
+                                ),
+
+                                const SizedBox(height: 18),
+
+                                // FOOD TRACKING SECTION: Admin-assigned Track My Food OR Assigned-Soon Notice + Self Food Log
+                                GentleReveal(
+                                  child: hasUploadedDietPlan
+                                      ? _buildTrackFoodHeroRectangle(
                                           context: context,
                                           activeMeal: effectiveActiveMeal,
                                           originalMeal: activeMeal,
@@ -295,346 +368,68 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                                           textColor: textColor,
                                           secondaryTextColor: secondaryTextColor,
                                           isDark: isDark,
+                                        )
+                                      : _buildDashboardSelfFoodSection(
+                                          context: context,
+                                          userId: user.uid,
+                                          selectedDate: selectedDate,
+                                          todayStr: todayStr,
+                                          planId: plan?.planId,
+                                          planVersion: plan?.version,
+                                          intake: clinicalIntake,
+                                          isPendingReview: isPendingDietitianReview,
+                                          primaryColor: primaryColor,
+                                          surfaceColor: surfaceColor,
+                                          borderColor: borderColor,
+                                          textColor: textColor,
+                                          secondaryTextColor: secondaryTextColor,
+                                          isDark: isDark,
                                         ),
-                                      ],
+                                ),
 
-                                      const SizedBox(height: 24),
+                                const SizedBox(height: 18),
 
-                                      // 4. Section Heading for Grid of Features
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text(
-                                            'Health Trackers & Care',
-                                            style: AppTypography.serifHeading(
-                                              fontSize: 22,
-                                              color: textColor,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                          Text(
-                                            '11 Clinical Features',
-                                            style: AppTypography.caption(
-                                              fontSize: 13,
-                                              color: primaryColor,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 14),
-
-                                      // 5. Square Buttons Grid (12 features in 4 columns on widescreen)
-                                      _buildSquareFeaturesGrid(
-                                        context: context,
-                                        constraints: constraints,
-                                        isWide: true,
-                                        surfaceColor: surfaceColor,
-                                        borderColor: borderColor,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                        isDark: isDark,
-                                        currentGlasses: currentGlasses,
-                                        targetGlasses: targetGlasses,
-                                        weightMetric: latestWeightStr,
-                                        stepsMetric: stepsMetricStr,
-                                        sleepMetric: sleepMetricStr,
-                                        bglMetric: bglMetricStr,
-                                        medsMetric: medsMetricStr,
-                                        bookCallMetric: bookCallMetric,
-                                        followUpMetric: sksMetric,
-                                      ),
-
-                                      // Quick Tools: Smart Weekly Grocery List, Fridge Diet Sheet, 30-Day Milestone Analysis
-                                      _buildClinicalToolsBanner(
-                                        context: context,
-                                        userDisplayName: user.displayName,
-                                        primaryColor: primaryColor,
-                                        surfaceColor: surfaceColor,
-                                        borderColor: borderColor,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                        isDark: isDark,
-                                      ),
-                                    ],
+                                // 2x2 Quick Pastel Vitals Grid (Steps, Water, Current Weight, Sleep Rest) UNDER Track Meals
+                                GentleReveal(
+                                  delayMs: 50,
+                                  child: BotanicalDailySummaryCard(
+                                    currentWaterGlasses: currentGlasses,
+                                    targetWaterGlasses: targetGlasses,
+                                    stepsCount: stepsVal,
+                                    weightLabel: latestWeightStr,
+                                    sleepLabel: sleepMetricStr,
+                                    onQuickLogFood: () => _openTrackMyFood(),
+                                    onTapWater: () => context.push('/water'),
+                                    onTapSteps: () => context.push('/steps'),
+                                    onTapWeight: () => context.push('/weight'),
+                                    onTapSleep: () => context.push('/sleep'),
                                   ),
                                 ),
 
-                                const SizedBox(width: 24),
-
-                                // RIGHT CLINICAL CARE & SUMMARY COLUMN (Flex 5)
-                                Expanded(
-                                  flex: 5,
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      // Mandatory Clinical Health Intake Status Banner
-                                      _buildClinicalIntakeBanner(
-                                        context: context,
-                                        profile: clinicalIntake,
-                                        primaryColor: primaryColor,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                        isDark: isDark,
-                                        isDietitianApproved: isDietitianApproved,
-                                      ),
-
-                                      const SizedBox(height: 16),
-
-                                      // SKS Habit Prescription (Start • Keep • Stop)
-                                      SksHabitCard(
-                                        startHabit: (sksStart != null &&
-                                                sksStart.isNotEmpty)
-                                            ? sksStart
-                                            : 'Warm water in morning (300 ml)',
-                                        keepHabit: (sksKeep != null &&
-                                                sksKeep.isNotEmpty)
-                                            ? sksKeep
-                                            : 'Keep walking for 40 min daily',
-                                        stopHabit: (sksStop != null &&
-                                                sksStop.isNotEmpty)
-                                            ? sksStop
-                                            : 'Taking coffee or tea on empty stomach',
-                                      ),
-
-                                      const SizedBox(height: 16),
-
-                                      // Quick Hydration (1-Tap Water Logging)
-                                      _buildQuickHydrationCard(
-                                        context: context,
-                                        user: user,
-                                        todayStr: todayStr,
-                                        currentGlasses: currentGlasses,
-                                        targetGlasses: targetGlasses,
-                                        primaryColor: primaryColor,
-                                        surfaceColor: surfaceColor,
-                                        borderColor: borderColor,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                        isDark: isDark,
-                                      ),
-
-                                      const SizedBox(height: 16),
-
-                                      // Bedtime Reminder Card (Circadian Bedtime & Wind-down Protocol)
-                                      BedtimeReminderCard(
-                                        targetBedtime: '09:30 PM',
-                                        onLogBedtimeMeal: () =>
-                                            _openTrackMyFood('Dinner'),
-                                      ),
-
-                                      const SizedBox(height: 16),
-
-                                      // 7. Clinical Dietitian Care Card
-                                      DietitianCareCard(
-                                        dietitianName: 'Dr. Ananya Sharma',
-                                        dietitianTitle:
-                                            'Your Assigned Clinical Dietitian',
-                                        dietitianNote: plan?.notes,
-                                        onAskDietitian: _openGetHelp,
-                                      ),
-
-                                      const SizedBox(height: 16),
-
-                                      // 2. "Consult a Nutritionist" Banner from PDF (Moved to LAST)
-                                      _buildConsultNutritionistBanner(
-                                        context: context,
-                                        primaryColor: primaryColor,
-                                        textColor: textColor,
-                                        secondaryTextColor: secondaryTextColor,
-                                        isDark: isDark,
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                const SizedBox(height: 18),
+                                homeFollowUpStack,
                               ],
-                            ),
-                          ] else ...[
-                            // MOBILE & TABLET SINGLE-COLUMN FLOW (< 960px)
-                            // Mandatory Clinical Health Intake Status Banner
-                            _buildClinicalIntakeBanner(
-                              context: context,
-                              profile: clinicalIntake,
-                              primaryColor: primaryColor,
-                              textColor: textColor,
-                              secondaryTextColor: secondaryTextColor,
-                              isDark: isDark,
-                              isDietitianApproved: isDietitianApproved,
-                            ),
 
-                            const SizedBox(height: 18),
-
-                            // 3. BIG RECTANGLE: Dietitian Status Card or Focus Plate Food Tracking
-                            if (isPendingDietitianReview) ...[
-                              _buildDietitianWorkingHeroCard(
-                                context: context,
-                                primaryColor: primaryColor,
-                                surfaceColor: surfaceColor,
-                                borderColor: borderColor,
-                                textColor: textColor,
-                                secondaryTextColor: secondaryTextColor,
-                                isDark: isDark,
-                              ),
-                            ] else if (isApprovedAwaitingDiet) ...[
-                              _buildApprovedSoonDietHeroCard(
-                                context: context,
-                                primaryColor: primaryColor,
-                                surfaceColor: surfaceColor,
-                                borderColor: borderColor,
-                                textColor: textColor,
-                                secondaryTextColor: secondaryTextColor,
-                                isDark: isDark,
-                              ),
-                            ] else ...[
-                              _buildTrackFoodHeroRectangle(
-                                context: context,
-                                activeMeal: effectiveActiveMeal,
-                                originalMeal: activeMeal,
-                                isSwapped: isPlateSwapped,
-                                activeSlot: activeSlot,
-                                activeSlotId: activeSlotId,
-                                completedCount: completedCount,
-                                totalCount: totalMealsCount,
-                                isCompleted: isMealDone,
-                                primaryColor: primaryColor,
-                                surfaceColor: surfaceColor,
-                                borderColor: borderColor,
-                                textColor: textColor,
-                                secondaryTextColor: secondaryTextColor,
-                                isDark: isDark,
-                              ),
+                              const SizedBox(height: 148),
                             ],
-
-                            const SizedBox(height: 18),
-
-                            // Quick Hydration (1-Tap Water Logging)
-                            _buildQuickHydrationCard(
-                              context: context,
-                              user: user,
-                              todayStr: todayStr,
-                              currentGlasses: currentGlasses,
-                              targetGlasses: targetGlasses,
-                              primaryColor: primaryColor,
-                              surfaceColor: surfaceColor,
-                              borderColor: borderColor,
-                              textColor: textColor,
-                              secondaryTextColor: secondaryTextColor,
-                              isDark: isDark,
-                            ),
-
-                            const SizedBox(height: 26),
-
-                            // 4. Section Heading for Grid of Features
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Health Trackers & Care',
-                                  style: AppTypography.serifHeading(
-                                    fontSize: 22,
-                                    color: textColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Text(
-                                  '11 Clinical Features',
-                                  style: AppTypography.caption(
-                                    fontSize: 13,
-                                    color: primaryColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-
-                            // 5. Square Buttons Grid (12 features from PDF side-by-side)
-                            _buildSquareFeaturesGrid(
-                              context: context,
-                              constraints: constraints,
-                              isWide: false,
-                              surfaceColor: surfaceColor,
-                              borderColor: borderColor,
-                              textColor: textColor,
-                              secondaryTextColor: secondaryTextColor,
-                              isDark: isDark,
-                              currentGlasses: currentGlasses,
-                              targetGlasses: targetGlasses,
-                              weightMetric: latestWeightStr,
-                              stepsMetric: stepsMetricStr,
-                              sleepMetric: sleepMetricStr,
-                              bglMetric: bglMetricStr,
-                              medsMetric: medsMetricStr,
-                              bookCallMetric: bookCallMetric,
-                              followUpMetric: sksMetric,
-                            ),
-
-                            const SizedBox(height: 22),
-
-                            // SKS Habit Prescription (Start • Keep • Stop)
-                            SksHabitCard(
-                              startHabit:
-                                  (sksStart != null && sksStart.isNotEmpty)
-                                      ? sksStart
-                                      : 'Warm water in morning (300 ml)',
-                              keepHabit: (sksKeep != null && sksKeep.isNotEmpty)
-                                  ? sksKeep
-                                  : 'Keep walking for 40 min daily',
-                              stopHabit: (sksStop != null && sksStop.isNotEmpty)
-                                  ? sksStop
-                                  : 'Taking coffee or tea on empty stomach',
-                            ),
-
-                            const SizedBox(height: 22),
-
-                            // Bedtime Reminder Card (Circadian Bedtime & Wind-down Protocol)
-                            BedtimeReminderCard(
-                              targetBedtime: '09:30 PM',
-                              onLogBedtimeMeal: () => _openTrackMyFood('Dinner'),
-                            ),
-
-                            const SizedBox(height: 18),
-
-                            // Quick Tools: Smart Weekly Grocery List & 30-Day Milestone Analysis
-                            _buildClinicalToolsBanner(
-                              context: context,
-                              userDisplayName: user.displayName,
-                              primaryColor: primaryColor,
-                              surfaceColor: surfaceColor,
-                              borderColor: borderColor,
-                              textColor: textColor,
-                              secondaryTextColor: secondaryTextColor,
-                              isDark: isDark,
-                            ),
-
-                            const SizedBox(height: 18),
-
-                            // 7. Clinical Dietitian Care Card
-                            DietitianCareCard(
-                              dietitianName: 'Dr. Ananya Sharma',
-                              dietitianTitle: 'Your Assigned Clinical Dietitian',
-                              dietitianNote: plan?.notes,
-                              onAskDietitian: _openGetHelp,
-                            ),
-
-                            const SizedBox(height: 18),
-
-                            // 2. "Consult a Nutritionist / Consult Doctor" (Moved to LAST)
-                            _buildConsultNutritionistBanner(
-                              context: context,
-                              primaryColor: primaryColor,
-                              textColor: textColor,
-                              secondaryTextColor: secondaryTextColor,
-                              isDark: isDark,
-                            ),
-                          ],
-
-                          const SizedBox(height: 36),
-                        ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+
+                    // Single-button Quick Hydration dock at bottom-right of Home page
+                    Positioned(
+                      right: isDesktopNav ? 24 : 16,
+                      bottom: isDesktopNav ? 24 : 92,
+                      child: _buildQuickHydrationFloatingButton(
+                        context: context,
+                        userId: user.uid,
+                        todayStr: todayStr,
+                        currentGlasses: currentGlasses,
+                        targetGlasses: targetGlasses,
+                      ),
+                    ),
+                  ],
                 );
               },
             );
@@ -654,7 +449,9 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     bool isDietitianApproved = false,
   }) {
     final bool isApproved = isDietitianApproved || profile.status == 'approved';
-    final bool isPending = !isApproved && (profile.hasPendingApproval || profile.status == 'pending_approval');
+    if (isApproved) return const SizedBox.shrink();
+    final bool isPending =
+        profile.hasPendingApproval || profile.status == 'pending_approval';
 
     final Color bannerColor = isPending
         ? const Color(0xFFD97706)
@@ -697,9 +494,9 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
               children: [
                 Text(
                   isPending
-                      ? 'Clinical Intake Submitted • Awaiting Dietitian Approval'
+                      ? 'Clinical Intake Submitted • Awaiting Nutritionist Approval'
                       : (isApproved
-                          ? 'Clinical Intake Approved by Dietitian'
+                          ? 'Clinical Intake Approved by Nutritionist'
                           : (profile.isCompleted
                               ? 'Clinical Profile Active (BMI: ${profile.bmi})'
                               : 'Mandatory Clinical Intake Required')),
@@ -712,9 +509,9 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                 const SizedBox(height: 2),
                 Text(
                   isPending
-                      ? 'Dietitian is still working for your diet goal.'
+                      ? 'Nutritionist is still working for your diet goal.'
                       : (isApproved
-                          ? 'Approved by Dr. Ananya Sharma. Soon the diet will be displayed.'
+                          ? 'Approved by your Nutritionist. Soon the diet will be displayed.'
                           : (profile.isCompleted
                               ? '${profile.gender} • ${profile.age} yrs • Goal: ${profile.primaryGoal}'
                               : 'Required to calculate your BMR and calibrate circadian meal times.')),
@@ -798,10 +595,17 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     );
   }
 
-  /// State 1: When dietitian hasn't approved the request
-  /// "Dietitian is still working for your diet goal once approved then your meal items will be displayed"
-  Widget _buildDietitianWorkingHeroCard({
+  /// Self Food Log card rendered directly on Today Dashboard for random / unassigned
+  /// users until the user contacts Admin/Nutritionist and receives an assigned plan.
+  Widget _buildDashboardSelfFoodSection({
     required BuildContext context,
+    required String userId,
+    required DateTime selectedDate,
+    required String todayStr,
+    String? planId,
+    int? planVersion,
+    required ClinicalIntakeProfile intake,
+    required bool isPendingReview,
     required Color primaryColor,
     required Color surfaceColor,
     required Color borderColor,
@@ -809,397 +613,554 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     required Color secondaryTextColor,
     required bool isDark,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: const Color(0xFFD97706).withValues(alpha: 0.6),
-          width: 2.0,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x18D97706),
-            blurRadius: 18,
-            offset: Offset(0, 6),
+    final now = DateTime.now();
+    final todayNormalized = DateTime(now.year, now.month, now.day);
+    final selectedNormalized =
+        DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+    final isSelectedToday = selectedNormalized == todayNormalized;
+    final dateDisplay = isSelectedToday
+        ? 'Today, ${DateFormat('d MMM').format(selectedDate)}'
+        : DateFormat('EEE, d MMM').format(selectedDate);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Prominent calm notice directly ABOVE Self Food Log
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: isDark
+                ? AppColors.selectedSurfaceDark
+                : const Color(0xFFEAF5EF),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: primaryColor.withValues(alpha: 0.25),
+              width: 1.1,
+            ),
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD97706),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.hourglass_top_rounded, size: 14, color: Colors.white),
-                      SizedBox(width: 6),
-                      Text(
-                        'AWAITING DIETITIAN APPROVAL',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ],
-                  ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: primaryColor.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD97706).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: const Color(0xFFD97706).withValues(alpha: 0.3),
-                      width: 1,
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.lock_clock_rounded, size: 13, color: Color(0xFFD97706)),
-                      SizedBox(width: 4),
-                      Text(
-                        'Meals Locked',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFD97706),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD97706).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: const Color(0xFFD97706).withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.pending_actions_rounded,
-                      size: 40,
-                      color: Color(0xFFD97706),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Dietitian is still working for your diet goal',
-                        style: AppTypography.serifHeading(
-                          fontSize: 20,
-                          color: textColor,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Once approved then your meal items will be displayed.',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFFD97706),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.black.withValues(alpha: 0.2)
-                    : const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFFD97706).withValues(alpha: 0.2),
+                child: Icon(
+                  isPendingReview
+                      ? Icons.hourglass_top_rounded
+                      : Icons.schedule_rounded,
+                  size: 16,
+                  color: primaryColor,
                 ),
               ),
-              child: Row(
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Your meals will be assigned soon. Until then, you can track your own food log.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: borderColor, width: 1.2),
+            boxShadow: AppColors.cardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  const Icon(Icons.info_outline_rounded, size: 20, color: Color(0xFFD97706)),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: primaryColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.restaurant_menu_rounded,
+                      color: primaryColor,
+                      size: 18,
+                    ),
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      'Dr. Ananya Sharma is reviewing your medical profile and caloric targets. Once approved, your daily meal plans and Focus Plate will appear immediately.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: secondaryTextColor,
-                        height: 1.4,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Self Food Log',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.serifHeading(
+                            fontSize: 20,
+                            color: textColor,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Auto-calculated targets from your Height & Weight',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption(
+                            fontSize: 12,
+                            color: secondaryTextColor,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => context.push('/mandatory-intake?mode=edit'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFD97706),
-                    side: const BorderSide(color: Color(0xFFD97706)),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: const Text('Review Intake Submission', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              // Daily Calendar Switcher inside Self Food Log
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
                 ),
-                ElevatedButton.icon(
-                  onPressed: _openGetHelp,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFD97706),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.selectedSurfaceDark
+                      : const Color(0xFFF3F7F4),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: borderColor.withValues(alpha: 0.8),
                   ),
-                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                  label: const Text('Message Dietitian', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      tooltip: 'Previous day',
+                      icon: Icon(
+                        Icons.chevron_left_rounded,
+                        size: 20,
+                        color: textColor,
+                      ),
+                      onPressed: () {
+                        ref
+                            .read(selectedTrackingDateProvider.notifier)
+                            .setDate(
+                              selectedNormalized.subtract(
+                                const Duration(days: 1),
+                              ),
+                            );
+                      },
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: selectedNormalized.isAfter(todayNormalized)
+                                ? todayNormalized
+                                : selectedNormalized,
+                            firstDate: DateTime(2024, 1, 1),
+                            lastDate: todayNormalized,
+                            helpText: 'Monitor Daily Self Food Log',
+                          );
+                          if (picked != null && context.mounted) {
+                            ref
+                                .read(selectedTrackingDateProvider.notifier)
+                                .setDate(picked);
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.calendar_month_rounded,
+                                size: 16,
+                                color: primaryColor,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  dateDisplay,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: textColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (!isSelectedToday) ...[
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => ref
+                            .read(selectedTrackingDateProvider.notifier)
+                            .setDate(todayNormalized),
+                        child: Container(
+                          margin: const EdgeInsets.only(right: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: primaryColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Today',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: primaryColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      tooltip: 'Next day',
+                      icon: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: isSelectedToday
+                            ? secondaryTextColor.withValues(alpha: 0.35)
+                            : textColor,
+                      ),
+                      onPressed: isSelectedToday
+                          ? null
+                          : () {
+                              final next = selectedNormalized.add(
+                                const Duration(days: 1),
+                              );
+                              ref
+                                  .read(selectedTrackingDateProvider.notifier)
+                                  .setDate(
+                                    next.isAfter(todayNormalized)
+                                        ? todayNormalized
+                                        : next,
+                                  );
+                            },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              SelfFoodDiaryBoard(
+                userId: userId,
+                selectedDateStr: todayStr,
+                planId: planId,
+                planVersion: planVersion,
+                intake: intake,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHomeHabitAndGrocerySection({
+    required BuildContext context,
+    required Map<String, dynamic>? sksPrescription,
+    required String targetBedtime,
+    required bool hasAssignedPlan,
+    required List<MealModel> assignedMeals,
+    required Color surfaceColor,
+    required Color borderColor,
+    required Color textColor,
+    required Color secondaryTextColor,
+  }) {
+    final sksStart = (sksPrescription?['start'] as String?)?.trim();
+    final sksKeep = (sksPrescription?['keep'] as String?)?.trim();
+    final sksStop = (sksPrescription?['stop'] as String?)?.trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GentleReveal(
+          delayMs: 80,
+          child: SksHabitCard(
+            startHabit: (sksStart != null && sksStart.isNotEmpty)
+                ? sksStart
+                : 'Warm water in morning (300 ml)',
+            keepHabit: (sksKeep != null && sksKeep.isNotEmpty)
+                ? sksKeep
+                : 'Keep walking for 40 min daily',
+            stopHabit: (sksStop != null && sksStop.isNotEmpty)
+                ? sksStop
+                : 'Taking coffee or tea on empty stomach',
+          ),
+        ),
+        const SizedBox(height: 16),
+        GentleReveal(
+          delayMs: 110,
+          child: BedtimeReminderCard(
+            targetBedtime: targetBedtime,
+            onLogBedtimeMeal: () => _openTrackMyFood('Dinner'),
+          ),
+        ),
+        if (hasAssignedPlan) ...[
+          const SizedBox(height: 16),
+          GentleReveal(
+            delayMs: 140,
+            child: InkWell(
+              onTap: () => SmartGroceryListModal.show(
+                context,
+                assignedMeals: assignedMeals,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: surfaceColor,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.45),
+                    width: 1.4,
+                  ),
+                  boxShadow: AppColors.cardShadow,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.shopping_cart_rounded,
+                        color: Color(0xFF10B981),
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Weekly Grocery & Supplies',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.bold,
+                              color: textColor,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Items to buy based on your assigned diet plan',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: secondaryTextColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'Open List',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildQuickHydrationFloatingButton({
+    required BuildContext context,
+    required String userId,
+    required String todayStr,
+    required int currentGlasses,
+    required int targetGlasses,
+  }) {
+    return TactileScaleTap(
+      onTap: () {
+        final next = currentGlasses + 1;
+        ref.read(healthTrackerRepositoryProvider).setWater(
+              userId,
+              todayStr,
+              next,
+              targetGlasses: targetGlasses,
+            );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Hydration logged: $next of $targetGlasses glasses today',
+              ),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+              action: SnackBarAction(
+                label: 'Undo',
+                onPressed: () {
+                  ref.read(healthTrackerRepositoryProvider).setWater(
+                        userId,
+                        todayStr,
+                        currentGlasses,
+                        targetGlasses: targetGlasses,
+                      );
+                },
+              ),
+            ),
+          );
+      },
+      child: Tooltip(
+        message: 'Quick Hydration (+1 Glass)',
+        child: Material(
+          color: const Color(0xFF0284C7),
+          elevation: 6,
+          shadowColor: const Color(0xFF0284C7).withValues(alpha: 0.42),
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF0EA5E9), Color(0xFF0369A1)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.28),
+                width: 1.2,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.local_drink_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '+1 Glass ($currentGlasses/$targetGlasses)',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.1,
+                  ),
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  /// State 2: After dietitian approved the request
-  /// "Dietitian approved your request soon the diet will be displayed"
-  Widget _buildApprovedSoonDietHeroCard({
+  Widget _buildCareHubShortcutCard({
     required BuildContext context,
     required Color primaryColor,
     required Color surfaceColor,
     required Color borderColor,
     required Color textColor,
     required Color secondaryTextColor,
-    required bool isDark,
   }) {
     return Container(
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: surfaceColor,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: const Color(0xFF10B981).withValues(alpha: 0.6),
-          width: 2.0,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1810B981),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor, width: 1.2),
+        boxShadow: AppColors.cardShadow,
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.check_circle_rounded, size: 14, color: Colors.white),
-                      SizedBox(width: 6),
-                      Text(
-                        'INTAKE APPROVED BY DIETITIAN',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.3),
-                      width: 1,
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.upload_file_rounded, size: 13, color: Color(0xFF10B981)),
-                      SizedBox(width: 4),
-                      Text(
-                        'Diet Files Being Prepared',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF10B981),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Row(
+      child: Row(
+        children: [
+          Icon(Icons.health_and_safety_rounded, color: primaryColor, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.verified_user_rounded,
-                      size: 40,
-                      color: Color(0xFF10B981),
-                    ),
+                Text(
+                  'Health Trackers & Care',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Dietitian approved your request!',
-                        style: AppTypography.serifHeading(
-                          fontSize: 20,
-                          color: textColor,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Soon the diet will be displayed.',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF10B981),
-                        ),
-                      ),
-                    ],
+                Text(
+                  'BGL, Workouts, Meds, SKS Habits, Bedtime & Groceries',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: secondaryTextColor,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.black.withValues(alpha: 0.2)
-                    : const Color(0xFFECFDF5),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.check_circle_outline_rounded, size: 20, color: Color(0xFF10B981)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Dr. Ananya Sharma has approved your clinical requirements. Your clinical diet plan document is currently being uploaded. Your meal items and Focus Plate will appear here automatically.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: secondaryTextColor,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => context.push('/mandatory-intake?mode=edit'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF10B981),
-                    side: const BorderSide(color: Color(0xFF10B981)),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: const Icon(Icons.assignment_turned_in_rounded, size: 18),
-                  label: const Text('View Approved Profile', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-                ElevatedButton.icon(
-                  onPressed: _openGetHelp,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
-                  ),
-                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                  label: const Text('Contact Dietitian', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+          TextButton(
+            onPressed: () => context.go('/app/care'),
+            child: const Text('Open'),
+          ),
+        ],
       ),
     );
   }
@@ -1333,7 +1294,7 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     required bool isDark,
   }) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: isDark
@@ -1342,24 +1303,18 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                   AppColors.surfaceDark,
                 ]
               : [
-                  const Color(0xFFFBECE4),
-                  const Color(0xFFFFF7F0),
+                  const Color(0xFFEAF5EF),
+                  const Color(0xFFFFFFFF),
                 ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: primaryColor.withValues(alpha: 0.35),
-          width: 1.2,
+          color: primaryColor.withValues(alpha: 0.25),
+          width: 1.1,
         ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0C3C2E27),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
+        boxShadow: AppColors.cardShadow,
       ),
       child: Row(
         children: [
@@ -1626,12 +1581,16 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                             Icon(Icons.schedule_rounded,
                                 size: 13, color: primaryColor),
                             const SizedBox(width: 4),
-                            Text(
-                              '${activeMeal.mealType.toUpperCase()} • $targetTimeDisplay',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: primaryColor,
+                            Flexible(
+                              child: Text(
+                                '${activeMeal.mealType.toUpperCase()} • $targetTimeDisplay',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: primaryColor,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 3),
@@ -1749,35 +1708,38 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
 
                 // Bottom Status Strip
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    Icon(
+                      isCompleted
+                          ? Icons.check_circle_rounded
+                          : Icons.schedule_rounded,
+                      size: 16,
+                      color: isCompleted ? AppColors.success : primaryColor,
+                    ),
+                    const SizedBox(width: 6),
                     Expanded(
-                      child: Row(
-                        children: [
-                          Icon(
-                            isCompleted ? Icons.check_circle_rounded : Icons.schedule_rounded,
-                            size: 16,
-                            color: isCompleted ? AppColors.success : primaryColor,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              isCompleted
-                                  ? "${activeMeal.name} checked in!"
-                                  : "$completedCount of $totalCount meals completed today",
-                              style: AppTypography.caption(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: isCompleted ? AppColors.success : textColor,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        isCompleted
+                            ? "${activeMeal.name} checked in!"
+                            : "$completedCount of $totalCount meals completed today",
+                        style: AppTypography.caption(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isCompleted ? AppColors.success : textColor,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
                     // Swap My Plate Action Button
                     InkWell(
                       onTap: () => SwapMyPlateSheet.show(
@@ -1826,7 +1788,6 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1838,636 +1799,11 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                             color: primaryColor,
                           ),
                         ),
-                        Icon(Icons.chevron_right_rounded, size: 16, color: primaryColor),
+                        Icon(Icons.chevron_right_rounded,
+                            size: 16, color: primaryColor),
                       ],
                     ),
                   ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// One-Tap Quick Hydration Logging Card
-  Widget _buildQuickHydrationCard({
-    required BuildContext context,
-    required UserModel user,
-    required String todayStr,
-    required int currentGlasses,
-    required int targetGlasses,
-    required Color primaryColor,
-    required Color surfaceColor,
-    required Color borderColor,
-    required Color textColor,
-    required Color secondaryTextColor,
-    required bool isDark,
-  }) {
-    final double fraction = (currentGlasses / targetGlasses).clamp(0.0, 1.0);
-    final String liters = (currentGlasses * 0.25).toStringAsFixed(2);
-    final String targetLiters = (targetGlasses * 0.25).toStringAsFixed(1);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFF0284C7).withValues(alpha: 0.28),
-          width: 1.2,
-        ),
-        boxShadow: AppColors.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0284C7).withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.water_drop_rounded,
-                  color: Color(0xFF0284C7),
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'Quick Hydration',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: textColor,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0284C7)
-                                .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            '$currentGlasses / $targetGlasses Glasses',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0284C7),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$liters L logged of $targetLiters L goal (250ml / glass)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: secondaryTextColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                iconSize: 20,
-                color: secondaryTextColor,
-                onPressed: currentGlasses > 0
-                    ? () {
-                        ref
-                            .read(healthTrackerRepositoryProvider)
-                            .setWater(
-                              user.uid,
-                              todayStr,
-                              currentGlasses - 1,
-                              targetGlasses: targetGlasses,
-                            );
-                      }
-                    : null,
-                icon: const Icon(Icons.remove_circle_outline_rounded),
-                tooltip: 'Remove 1 glass',
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0284C7),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  elevation: 0,
-                ),
-                onPressed: () {
-                  ref
-                      .read(healthTrackerRepositoryProvider)
-                      .setWater(
-                        user.uid,
-                        todayStr,
-                        currentGlasses + 1,
-                        targetGlasses: targetGlasses,
-                      );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.water_drop, color: Colors.white, size: 18),
-                          const SizedBox(width: 8),
-                          Text('Logged 1 glass of water! (${currentGlasses + 1}/$targetGlasses)'),
-                        ],
-                      ),
-                      duration: const Duration(seconds: 1),
-                      behavior: SnackBarBehavior.floating,
-                      backgroundColor: const Color(0xFF0284C7),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text(
-                  '+1 Glass',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: fraction,
-              minHeight: 6,
-              backgroundColor: const Color(0xFF0284C7).withValues(alpha: 0.12),
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0284C7)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 4. Side-by-side Square Buttons Grid for 12 features from PDF
-  Widget _buildSquareFeaturesGrid({
-    required BuildContext context,
-    required BoxConstraints constraints,
-    bool isWide = false,
-    required Color surfaceColor,
-    required Color borderColor,
-    required Color textColor,
-    required Color secondaryTextColor,
-    required bool isDark,
-    int currentGlasses = 0,
-    int targetGlasses = 8,
-    String weightMetric = 'Log weight',
-    String stepsMetric = '0 steps',
-    String sleepMetric = 'Log sleep',
-    String bglMetric = 'Log BGL',
-    String medsMetric = 'None active',
-    String bookCallMetric = 'Schedule slot',
-    String followUpMetric = 'Admin SKS',
-  }) {
-    // In wide desktop mode, left column has ~680px -> 4 columns gives balanced 3 rows of 4 cards!
-    // In tablet mode -> 4 columns.
-    // In mobile mode -> 3 columns.
-    final int crossAxisCount = isWide
-        ? 4
-        : (constraints.maxWidth >= 600 ? 4 : 3);
-
-    final items = [
-      _FeatureItem(
-        title: 'Weight',
-        metric: weightMetric,
-        icon: Icons.monitor_weight_outlined,
-        color: const Color(0xFF2E7D73), // teal
-        route: '/weight',
-      ),
-      _FeatureItem(
-        title: 'Diet plan',
-        metric: 'Schedule',
-        icon: Icons.assignment_outlined,
-        color: const Color(0xFFA63E27), // terracotta
-        route: '/app/plan',
-      ),
-      _FeatureItem(
-        title: 'Water',
-        metric: '$currentGlasses/$targetGlasses glasses',
-        icon: Icons.water_drop_outlined,
-        color: const Color(0xFF1E88E5), // water blue
-        route: '/water',
-      ),
-      _FeatureItem(
-        title: 'Step tracker',
-        metric: stepsMetric,
-        icon: Icons.directions_walk_rounded,
-        color: const Color(0xFFD81B60), // lively pink
-        route: '/steps',
-      ),
-      _FeatureItem(
-        title: 'Workouts',
-        metric: 'Chair safe',
-        icon: Icons.fitness_center_rounded,
-        color: const Color(0xFFE65100), // warm orange
-        route: '/workouts',
-      ),
-      _FeatureItem(
-        title: 'Sleep',
-        metric: sleepMetric,
-        icon: Icons.bedtime_outlined,
-        color: const Color(0xFF5E35B1), // deep purple
-        route: '/sleep',
-      ),
-      _FeatureItem(
-        title: 'BGL',
-        metric: bglMetric,
-        icon: Icons.bloodtype_outlined,
-        color: const Color(0xFFC62828), // crimson
-        route: '/bgl',
-      ),
-      _FeatureItem(
-        title: 'Medications & Supplements',
-        metric: medsMetric,
-        icon: Icons.medication_outlined,
-        color: const Color(0xFF00897B), // emerald
-        route: '/medications',
-      ),
-      _FeatureItem(
-        title: 'Reports',
-        metric: 'Diagnostics',
-        icon: Icons.description_outlined,
-        color: const Color(0xFF3949AB), // indigo
-        route: '/reports',
-      ),
-      _FeatureItem(
-        title: 'Book a Call',
-        metric: bookCallMetric,
-        icon: Icons.phone_in_talk_rounded,
-        color: AppColors.primary,
-        route: '/consult-nutritionist',
-      ),
-      _FeatureItem(
-        title: 'SKS Habits',
-        metric: followUpMetric,
-        icon: Icons.fact_check_outlined,
-        color: const Color(0xFFB45309),
-        route: '/follow-up-sks',
-      ),
-      _FeatureItem(
-        title: 'Terms & conditions',
-        metric: 'Clinical',
-        icon: Icons.verified_user_outlined,
-        color: const Color(0xFF546E7A), // slate
-        route: '/terms',
-      ),
-      _FeatureItem(
-        title: 'Bill',
-        metric: 'Invoices',
-        icon: Icons.receipt_long_outlined,
-        color: const Color(0xFF43A047), // green
-        route: '/bill',
-      ),
-    ];
-
-    return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 14,
-        childAspectRatio: constraints.maxWidth < 550
-            ? 0.80
-            : (isWide ? 0.95 : 0.92),
-      ),
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return _SquareFeatureCard(
-          item: item,
-          surfaceColor: surfaceColor,
-          borderColor: borderColor,
-          textColor: textColor,
-          secondaryTextColor: secondaryTextColor,
-          isDark: isDark,
-        );
-      },
-    );
-  }
-
-  Widget _buildClinicalToolsBanner({
-    required BuildContext context,
-    required String? userDisplayName,
-    required Color primaryColor,
-    required Color surfaceColor,
-    required Color borderColor,
-    required Color textColor,
-    required Color secondaryTextColor,
-    required bool isDark,
-  }) {
-    final patientName = userDisplayName ?? 'Valued Patient';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: borderColor, width: 1.2),
-        boxShadow: AppColors.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.auto_awesome_rounded, color: primaryColor, size: 20),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Clinical Care & Shopping Suite',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
-                      ),
-                    ),
-                    Text(
-                      'Prescription groceries, printable sheet & 1-month analysis',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: secondaryTextColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          // Large Prominent Weekly Grocery Shopping Card (Accessible Size & High-Contrast)
-          InkWell(
-            onTap: () => SmartGroceryListModal.show(context),
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF0FDF4),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.5),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.16),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.shopping_cart_rounded,
-                      color: Color(0xFF10B981),
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Weekly Grocery & Supplies',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: textColor,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Ingredients for your doctor-prescribed meal combinations',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: secondaryTextColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Text(
-                      'Open List',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // 30-Day Milestone Doctor Analysis
-          InkWell(
-            onTap: () => MonthlyCelebrationModal.show(
-              context,
-              patientName: patientName,
-            ),
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.workspace_premium_rounded, color: Color(0xFFD97706), size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '30-Day Milestone Analysis & Doctor Letter',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: textColor,
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.arrow_forward_ios_rounded, size: 13, color: Color(0xFFD97706)),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FeatureItem {
-  final String title;
-  final String metric;
-  final IconData icon;
-  final Color color;
-  final String route;
-
-  const _FeatureItem({
-    required this.title,
-    required this.metric,
-    required this.icon,
-    required this.color,
-    required this.route,
-  });
-}
-
-class _SquareFeatureCard extends StatefulWidget {
-  final _FeatureItem item;
-  final Color surfaceColor;
-  final Color borderColor;
-  final Color textColor;
-  final Color secondaryTextColor;
-  final bool isDark;
-
-  const _SquareFeatureCard({
-    required this.item,
-    required this.surfaceColor,
-    required this.borderColor,
-    required this.textColor,
-    required this.secondaryTextColor,
-    required this.isDark,
-  });
-
-  @override
-  State<_SquareFeatureCard> createState() => _SquareFeatureCardState();
-}
-
-class _SquareFeatureCardState extends State<_SquareFeatureCard> {
-  bool _isHovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      decoration: BoxDecoration(
-        color: widget.surfaceColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: _isHovered
-              ? widget.item.color
-              : widget.borderColor,
-          width: _isHovered ? 1.8 : 1.2,
-        ),
-        boxShadow: _isHovered
-            ? [
-                BoxShadow(
-                  color: widget.item.color.withValues(alpha: 0.2),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                )
-              ]
-            : AppColors.cardShadow,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onHover: (hover) => setState(() => _isHovered = hover),
-          onTap: () => context.push(widget.item.route),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Icon Circle with Pastel Tint
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: widget.item.color.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    widget.item.icon,
-                    size: 24,
-                    color: widget.item.color,
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // Feature Title
-                Text(
-                  widget.item.title,
-                  style: AppTypography.title(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: widget.textColor,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-
-                const SizedBox(height: 2),
-
-                // Micro Metric
-                Text(
-                  widget.item.metric,
-                  style: AppTypography.caption(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: widget.item.color,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),

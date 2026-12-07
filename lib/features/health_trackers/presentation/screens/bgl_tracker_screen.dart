@@ -15,8 +15,19 @@ class BglTrackerScreen extends ConsumerWidget {
   const BglTrackerScreen({super.key});
 
   void _showLogDialog(BuildContext context, WidgetRef ref) {
-    final controller = TextEditingController();
+    final readingController = TextEditingController();
+    final customContextController = TextEditingController();
+    const contexts = [
+      'Fasting',
+      'Before meal',
+      'After meal',
+      'Bedtime',
+      'Random',
+      'Custom',
+    ];
     String contextType = 'Fasting';
+    DateTime selectedDateTime = DateTime.now();
+    String? errorText;
 
     showDialog(
       context: context,
@@ -30,32 +41,139 @@ class BglTrackerScreen extends ConsumerWidget {
             'Log Blood Glucose Level',
             style: AppTypography.serifHeading(fontSize: 20),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              NourishTextField(
-                label: 'Reading (mg/dL)',
-                hintText: 'e.g. 98',
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                NourishTextField(
+                  label: 'Reading (mg/dL)',
+                  hintText: 'e.g. 98',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  controller: readingController,
                 ),
-                controller: controller,
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: contextType,
-                decoration: const InputDecoration(
-                  labelText: 'Measurement Context',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: contextType,
+                  decoration: const InputDecoration(
+                    labelText: 'Measurement Context',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: contexts
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() {
+                        contextType = val;
+                        errorText = null;
+                      });
+                    }
+                  },
                 ),
-                items: ['Fasting', 'Post-Meal (2 hrs)', 'Random']
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => contextType = val);
-                },
-              ),
-            ],
+                if (contextType == 'Custom') ...[
+                  const SizedBox(height: 12),
+                  NourishTextField(
+                    label: 'Custom Measurement Context',
+                    hintText: 'e.g., 2 hrs post-dinner walk, Stress spike',
+                    controller: customContextController,
+                  ),
+                ],
+                const SizedBox(height: 14),
+                InkWell(
+                  onTap: () async {
+                    final pickedDate = await showDatePicker(
+                      context: ctx,
+                      initialDate: selectedDateTime,
+                      firstDate: DateTime.now().subtract(
+                        const Duration(days: 365),
+                      ),
+                      lastDate: DateTime.now().add(const Duration(days: 1)),
+                    );
+                    if (pickedDate == null || !ctx.mounted) return;
+                    final pickedTime = await showTimePicker(
+                      context: ctx,
+                      initialTime: TimeOfDay.fromDateTime(selectedDateTime),
+                    );
+                    if (pickedTime == null || !ctx.mounted) return;
+                    setState(() {
+                      selectedDateTime = DateTime(
+                        pickedDate.year,
+                        pickedDate.month,
+                        pickedDate.day,
+                        pickedTime.hour,
+                        pickedTime.minute,
+                      );
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border),
+                      color: AppColors.background,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.schedule_rounded,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Measurement Date & Time',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                DateFormat(
+                                  'MMM d, yyyy • h:mm a',
+                                ).format(selectedDateTime),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textMain,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.edit_calendar_outlined,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorText!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -70,24 +188,38 @@ class BglTrackerScreen extends ConsumerWidget {
                 backgroundColor: AppColors.primary,
               ),
               onPressed: () async {
-                final reading = double.tryParse(controller.text.trim());
-                if (reading != null) {
-                  final user = ref.read(currentUserModelProvider).value;
-                  if (user != null) {
-                    final todayStr = DateFormat(
-                      'yyyy-MM-dd',
-                    ).format(DateTime.now());
-                    final log = BglLog(
-                      id: '',
-                      userId: user.uid,
-                      date: todayStr,
-                      levelMgDl: reading,
-                      context: contextType,
-                      timestamp: DateTime.now(),
-                    );
-                    await ref.read(healthTrackerRepositoryProvider).logBgl(log);
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                  }
+                final reading = double.tryParse(readingController.text.trim());
+                if (reading == null || reading <= 0 || reading > 1000) {
+                  setState(() {
+                    errorText = 'Enter a valid reading between 1 and 1000 mg/dL.';
+                  });
+                  return;
+                }
+                final customCtx = customContextController.text.trim();
+                if (contextType == 'Custom' && customCtx.isEmpty) {
+                  setState(() {
+                    errorText = 'Please specify your custom measurement context.';
+                  });
+                  return;
+                }
+
+                final user = ref.read(currentUserModelProvider).value;
+                if (user != null) {
+                  final dateStr = DateFormat(
+                    'yyyy-MM-dd',
+                  ).format(selectedDateTime);
+                  final log = BglLog(
+                    id: '',
+                    userId: user.uid,
+                    date: dateStr,
+                    levelMgDl: reading,
+                    unit: 'mg/dL',
+                    context: contextType,
+                    customContext: contextType == 'Custom' ? customCtx : null,
+                    timestamp: selectedDateTime,
+                  );
+                  await ref.read(healthTrackerRepositoryProvider).logBgl(log);
+                  if (ctx.mounted) Navigator.of(ctx).pop();
                 }
               },
               child: const Text(
@@ -131,7 +263,7 @@ class BglTrackerScreen extends ConsumerWidget {
               data: (logs) {
                 final latest = logs.isNotEmpty ? logs.first : null;
                 final level = latest?.levelMgDl ?? 95.0;
-                final ctxType = latest?.context ?? 'Fasting';
+                final ctxType = latest?.displayContext ?? 'Fasting';
 
                 Color statusColor;
                 String statusLabel;
@@ -266,14 +398,14 @@ class BglTrackerScreen extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '${log.levelMgDl} mg/dL',
+                                    '${log.levelMgDl} ${log.unit}',
                                     style: AppTypography.title(
                                       fontSize: 17,
                                       color: AppColors.primary,
                                     ),
                                   ),
                                   Text(
-                                    '${log.context} • ${DateFormat('MMM d, h:mm a').format(log.timestamp)}',
+                                    '${log.displayContext} • ${DateFormat('MMM d, yyyy • h:mm a').format(log.timestamp)}',
                                     style: AppTypography.caption(fontSize: 13),
                                   ),
                                 ],
@@ -289,7 +421,7 @@ class BglTrackerScreen extends ConsumerWidget {
                                   border: Border.all(color: AppColors.border),
                                 ),
                                 child: Text(
-                                  log.context,
+                                  log.displayContext,
                                   style: AppTypography.caption(fontSize: 12),
                                 ),
                               ),

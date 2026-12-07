@@ -18,15 +18,15 @@ void main() {
   });
 
   group('diet2dine Brand Palette Tokens', () {
-    test('Light tokens conform strictly to Diet2Dine Warm Cream & Terracotta specs', () {
-      expect(AppColors.backgroundLight, const Color(0xFFFFF8F1)); // Warm cream
-      expect(AppColors.surfaceLight, const Color(0xFFFFFDFA)); // Card surface
-      expect(AppColors.selectedSurfaceLight, const Color(0xFFFAE8DC)); // Peach
-      expect(AppColors.primaryLight, const Color(0xFFA63E27)); // Terracotta
-      expect(AppColors.textLight, const Color(0xFF3C2E27)); // Main text
-      expect(AppColors.secondaryTextLight, const Color(0xFF6E5B50)); // Secondary text
-      expect(AppColors.borderLight, const Color(0xFFE8D9CD)); // Border
-      expect(AppColors.onPrimaryLight, const Color(0xFFFFFDFA));
+    test('Light tokens conform strictly to Diet2Dine Mineral Ivory & Emerald Pine specs', () {
+      expect(AppColors.backgroundLight, const Color(0xFFF6F8F7));
+      expect(AppColors.surfaceLight, const Color(0xFFFFFFFF));
+      expect(AppColors.selectedSurfaceLight, const Color(0xFFEAF5EF));
+      expect(AppColors.primaryLight, const Color(0xFF1F5E43));
+      expect(AppColors.textLight, const Color(0xFF141D18));
+      expect(AppColors.secondaryTextLight, const Color(0xFF5F6D65));
+      expect(AppColors.borderLight, const Color(0xFFE3E8E5));
+      expect(AppColors.onPrimaryLight, const Color(0xFFFFFFFF));
 
       // Dark tokens are removed and aliased to light palette
       expect(AppColors.backgroundDark, AppColors.backgroundLight);

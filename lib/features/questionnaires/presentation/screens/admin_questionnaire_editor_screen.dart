@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nourish/core/theme/admin_colors.dart';
@@ -155,7 +155,11 @@ class _AdminQuestionnaireEditorScreenState
           backgroundColor: AdminColors.primary,
         ),
       );
-      context.pop();
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/care/questions');
+      }
     }
   }
 
@@ -259,6 +263,7 @@ class _AdminQuestionnaireEditorScreenState
                               const SizedBox(width: 12),
                               Expanded(
                                 child: TextFormField(
+                                  key: ValueKey(q.id),
                                   initialValue: q.label,
                                   decoration: const InputDecoration(
                                     labelText: 'Question Label',

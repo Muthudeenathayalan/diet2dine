@@ -75,6 +75,7 @@ class _AdminPatientAuditLogsScreenState
             .collection('users')
             .doc(userId)
             .collection('daily_logs')
+            .limit(60)
             .get();
 
         for (final doc in dailyLogsSnap.docs) {
@@ -124,6 +125,7 @@ class _AdminPatientAuditLogsScreenState
             .collection('users')
             .doc(userId)
             .collection('meal_logs')
+            .limit(60)
             .get();
 
         for (final doc in mealLogsSnap.docs) {
@@ -170,6 +172,7 @@ class _AdminPatientAuditLogsScreenState
         final swapsSnap = await firestore
             .collection('meal_swaps')
             .where('userId', isEqualTo: userId)
+            .limit(60)
             .get();
 
         for (final doc in swapsSnap.docs) {
@@ -206,6 +209,7 @@ class _AdminPatientAuditLogsScreenState
             .collection('users')
             .doc(userId)
             .collection('water_logs')
+            .limit(60)
             .get();
 
         for (final doc in waterSnap.docs) {
@@ -224,7 +228,7 @@ class _AdminPatientAuditLogsScreenState
               category: 'water',
               title: 'Hydration Logged: +$glasses Glasses (${volumeMl}ml)',
               details:
-                  'Logged for $dateStr • Daily progress: $glasses / $target glasses (${(glasses / target * 100).round()}% of target).',
+                  'Logged for $dateStr • Daily progress: $glasses / $target glasses (${target > 0 ? (glasses / target * 100).round() : 0}% of target).',
               timestamp: waterTime,
               icon: Icons.water_drop_rounded,
               accentColor: const Color(0xFF0284C7),
@@ -237,6 +241,7 @@ class _AdminPatientAuditLogsScreenState
         final topWaterSnap = await firestore
             .collection('water_logs')
             .where('userId', isEqualTo: userId)
+            .limit(60)
             .get();
 
         for (final doc in topWaterSnap.docs) {
@@ -257,7 +262,7 @@ class _AdminPatientAuditLogsScreenState
                 category: 'water',
                 title: 'Hydration Logged: +$glasses Glasses (${volumeMl}ml)',
                 details:
-                    'Logged for $dateStr • Daily progress: $glasses / $target glasses (${(glasses / target * 100).round()}% of target).',
+                    'Logged for $dateStr • Daily progress: $glasses / $target glasses (${target > 0 ? (glasses / target * 100).round() : 0}% of target).',
                 timestamp: waterTime,
                 icon: Icons.water_drop_rounded,
                 accentColor: const Color(0xFF0284C7),
@@ -276,6 +281,7 @@ class _AdminPatientAuditLogsScreenState
             .collection('users')
             .doc(userId)
             .collection('step_logs')
+            .limit(60)
             .get();
 
         for (final doc in stepSnap.docs) {
@@ -304,6 +310,7 @@ class _AdminPatientAuditLogsScreenState
         final topStepSnap = await firestore
             .collection('step_logs')
             .where('userId', isEqualTo: userId)
+            .limit(60)
             .get();
 
         for (final doc in topStepSnap.docs) {
@@ -340,6 +347,7 @@ class _AdminPatientAuditLogsScreenState
             .collection('users')
             .doc(userId)
             .collection('weight_logs')
+            .limit(60)
             .get();
 
         for (final doc in weightSnap.docs) {
@@ -368,6 +376,7 @@ class _AdminPatientAuditLogsScreenState
         final topWeightSnap = await firestore
             .collection('weight_logs')
             .where('userId', isEqualTo: userId)
+            .limit(60)
             .get();
 
         for (final doc in topWeightSnap.docs) {
@@ -432,6 +441,7 @@ class _AdminPatientAuditLogsScreenState
         final helpSnap = await firestore
             .collection('help_requests')
             .where('userId', isEqualTo: userId)
+            .limit(60)
             .get();
 
         for (final doc in helpSnap.docs) {
@@ -635,15 +645,17 @@ class _AdminPatientAuditLogsScreenState
                     );
                   }
 
-                  // Default pick first patient if none selected (once)
-                  if (!_hasAutoLoadedFirstPatient &&
-                      _selectedUserId == null &&
-                      patients.isNotEmpty) {
+                  // Default pick first patient if none selected, OR auto-load requested initialUserId (once)
+                  if (!_hasAutoLoadedFirstPatient && patients.isNotEmpty) {
                     _hasAutoLoadedFirstPatient = true;
-                    _selectedUserId = patients.first.uid;
+                    final target = patients.firstWhere(
+                      (p) => p.uid == _selectedUserId,
+                      orElse: () => patients.first,
+                    );
+                    _selectedUserId = target.uid;
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       if (mounted) {
-                        _fetchPatientLogs(patients.first.uid, patients.first);
+                        _fetchPatientLogs(target.uid, target);
                       }
                     });
                   }

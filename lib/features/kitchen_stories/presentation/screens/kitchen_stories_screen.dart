@@ -722,13 +722,17 @@ class _KitchenStoriesScreenState extends ConsumerState<KitchenStoriesScreen> {
                     size: 20,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    isCompleted
-                        ? "I've had my ${meal.mealType} (Tap to undo)"
-                        : "I've had my ${meal.mealType}",
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                  Flexible(
+                    child: Text(
+                      isCompleted
+                          ? "I've had my ${meal.mealType} (Tap to undo)"
+                          : "I've had my ${meal.mealType}",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],

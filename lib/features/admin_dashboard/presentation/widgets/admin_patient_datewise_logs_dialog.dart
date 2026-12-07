@@ -57,8 +57,11 @@ class _AdminPatientDatewiseLogsDialogState
   double? _weightKg;
   double? _sleepHours;
   String? _sleepQuality;
+  String? _sleepBedtime;
+  String? _sleepWakeTime;
   double? _latestBglMgDl;
   String? _bglContext;
+  DateTime? _bglTimestamp;
   final List<Map<String, dynamic>> _auditEvents = [];
 
   @override
@@ -89,8 +92,11 @@ class _AdminPatientDatewiseLogsDialogState
     _weightKg = null;
     _sleepHours = null;
     _sleepQuality = null;
+    _sleepBedtime = null;
+    _sleepWakeTime = null;
     _latestBglMgDl = null;
     _bglContext = null;
+    _bglTimestamp = null;
 
     try {
       if (FirebaseConfig.isFirebaseInitialized) {
@@ -244,6 +250,8 @@ class _AdminPatientDatewiseLogsDialogState
             final d = sleepDoc.data()!;
             _sleepHours = (d['hours'] as num?)?.toDouble();
             _sleepQuality = d['quality'] as String?;
+            _sleepBedtime = d['bedtime'] as String?;
+            _sleepWakeTime = d['wakeTime'] as String?;
           }
         } catch (e) {
           debugPrint('[LogsDialog] Sleep fetch note: $e');
@@ -286,7 +294,20 @@ class _AdminPatientDatewiseLogsDialogState
           if (dateMatches.isNotEmpty) {
             final d = dateMatches.first.data();
             _latestBglMgDl = (d['levelMgDl'] as num?)?.toDouble();
-            _bglContext = d['context'] as String?;
+            final customCtx = (d['customContext'] as String?)?.trim();
+            _bglContext = (customCtx != null && customCtx.isNotEmpty)
+                ? customCtx
+                : d['context'] as String?;
+            final rawTs = d['timestamp'];
+            if (rawTs is DateTime) {
+              _bglTimestamp = rawTs;
+            } else if (rawTs is String) {
+              _bglTimestamp = DateTime.tryParse(rawTs);
+            } else if (rawTs != null) {
+              try {
+                _bglTimestamp = (rawTs as dynamic).toDate() as DateTime?;
+              } catch (_) {}
+            }
           }
         } catch (e) {
           debugPrint('[LogsDialog] BGL fetch note: $e');
@@ -815,7 +836,9 @@ class _AdminPatientDatewiseLogsDialogState
                                     ? '$_steps / $_goalSteps Steps'
                                     : 'No entry logged',
                                 subtitle: _steps != null
-                                    ? '${((_steps! / _goalSteps) * 100).round()}% of daily goal'
+                                    ? (_goalSteps > 0
+                                        ? '${((_steps! / _goalSteps) * 100).round()}% of daily goal'
+                                        : 'Daily steps recorded')
                                     : 'Pending patient log',
                                 icon: Icons.directions_walk_rounded,
                                 color: AdminColors.success,
@@ -836,7 +859,10 @@ class _AdminPatientDatewiseLogsDialogState
                                 value: _sleepHours != null
                                     ? '${_sleepHours!.toStringAsFixed(1)} Hours'
                                     : 'No sleep logged',
-                                subtitle: _sleepQuality ?? 'Pending log',
+                                subtitle: (_sleepBedtime != null &&
+                                        _sleepWakeTime != null)
+                                    ? '$_sleepBedtime -> $_sleepWakeTime (${_sleepQuality ?? 'Logged'})'
+                                    : (_sleepQuality ?? 'Pending log'),
                                 icon: Icons.bedtime_rounded,
                                 color: AdminColors.primaryLight,
                               ),
@@ -845,7 +871,9 @@ class _AdminPatientDatewiseLogsDialogState
                                 value: _latestBglMgDl != null
                                     ? '${_latestBglMgDl!.toStringAsFixed(0)} mg/dL'
                                     : 'No reading logged',
-                                subtitle: _bglContext ?? 'Optional tracker',
+                                subtitle: _latestBglMgDl != null
+                                    ? '${_bglContext ?? 'Reading'}${_bglTimestamp != null ? ' • ${DateFormat('h:mm a').format(_bglTimestamp!)}' : ''}'
+                                    : 'Optional tracker',
                                 icon: Icons.bloodtype_outlined,
                                 color: AdminColors.error,
                               ),

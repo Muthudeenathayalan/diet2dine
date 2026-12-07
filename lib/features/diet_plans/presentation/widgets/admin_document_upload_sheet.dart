@@ -96,14 +96,14 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
     }
   }
 
-  void _loadDrKayalDemo() {
+  void _loadRumethaDemo() {
     setState(() {
       _isLoading = true;
       _statusMessage = 'Parsing Rumetha Clinical Intake...';
     });
 
     Future.delayed(const Duration(milliseconds: 300), () {
-      final parsed = ClinicalDocumentParserService.getDrKayalClinicalSample();
+      final parsed = ClinicalDocumentParserService.getRumethaClinicalSample();
       setState(() {
         _parsedResult = parsed;
         _isLoading = false;
@@ -391,7 +391,7 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
 
         const SizedBox(height: 16),
 
-        // 1-Tap Real Patient Demo: Dr. Kayal Vilizhi
+        // 1-Tap Patient File Preset: Rumetha
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -438,7 +438,7 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
                 ),
               ),
               ElevatedButton(
-                onPressed: _loadDrKayalDemo,
+                onPressed: _loadRumethaDemo,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AdminColors.peachSurface,
                   foregroundColor: primaryColor,

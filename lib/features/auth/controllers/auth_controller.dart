@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
 import '../models/user_model.dart';
@@ -76,7 +77,10 @@ final currentUserModelProvider = StreamProvider<UserModel?>((ref) {
             : AppConstants.roleUser;
         return u.copyWith(role: effectiveRole);
       })
-      .handleError((_) => fallback);
+      .handleError((err) {
+        debugPrint('[AuthController] userModelStream fallback: $err');
+        return fallback;
+      });
 });
 
 /// Automatically scoped patient list:
@@ -191,13 +195,15 @@ class AuthController extends Notifier<AsyncValue<void>> {
     }
   }
 
-  Future<void> sendPasswordReset(String email) async {
+  Future<bool> sendPasswordReset(String email) async {
     state = const AsyncValue.loading();
     try {
       await _repository.sendPasswordResetEmail(email);
       state = const AsyncValue.data(null);
+      return true;
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      return false;
     }
   }
 

@@ -491,8 +491,8 @@ class _AdminDietPlanEditorScreenState
     });
   }
 
-  void _applyDrKayalSchedulePreset() {
-    ref.read(patientScheduleProvider.notifier).loadDrKayalPreset();
+  void _applyRumethaSchedulePreset() {
+    ref.read(patientScheduleProvider.notifier).loadRumethaPreset();
     setState(() {
       for (int i = 0; i < _meals.length; i++) {
         final slotType = _meals[i].mealType.toLowerCase();
@@ -1041,7 +1041,7 @@ class _AdminDietPlanEditorScreenState
                     OutlinedButton(
                       onPressed: () {
                         final sample =
-                            ClinicalDocumentParserService.getDrKayalClinicalSample();
+                            ClinicalDocumentParserService.getRumethaClinicalSample();
                         setState(() {
                           _titleController.text = sample.planTitle;
                           _notesController.text = sample.clinicalGuidelines;
@@ -1144,13 +1144,13 @@ class _AdminDietPlanEditorScreenState
                     OutlinedButton.icon(
                       onPressed: () {
                         final sample =
-                            ClinicalDocumentParserService.getDrKayalClinicalSample();
+                            ClinicalDocumentParserService.getRumethaClinicalSample();
                         setState(() {
                           _titleController.text = sample.planTitle;
                           _notesController.text = sample.clinicalGuidelines;
                           _meals = List.from(sample.meals);
                         });
-                        _applyDrKayalSchedulePreset();
+                        _applyRumethaSchedulePreset();
                       },
                       icon: const Icon(Icons.wb_sunny_rounded, size: 16),
                       label: const Text('Rumetha 11 AM Preset'),
@@ -1338,7 +1338,7 @@ class _AdminDietPlanEditorScreenState
                       ),
                       backgroundColor: AdminColors.peachSurface,
                       side: BorderSide(color: AdminColors.primary.withValues(alpha: 0.4)),
-                      onPressed: _applyDrKayalSchedulePreset,
+                      onPressed: _applyRumethaSchedulePreset,
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.wb_sunny_rounded, size: 16, color: AdminColors.primary),

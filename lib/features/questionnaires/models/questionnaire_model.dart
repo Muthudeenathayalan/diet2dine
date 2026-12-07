@@ -153,6 +153,18 @@ class QuestionnaireTemplate {
     this.questions = const [],
   });
 
+  static DateTime? _parseCreatedAt(dynamic val) {
+    if (val == null) return null;
+    if (val is DateTime) return val;
+    if (val is String) return DateTime.tryParse(val);
+    if (val is num) return DateTime.fromMillisecondsSinceEpoch(val.toInt());
+    try {
+      return (val as dynamic).toDate() as DateTime?;
+    } catch (_) {
+      return null;
+    }
+  }
+
   factory QuestionnaireTemplate.fromMap(
     Map<String, dynamic> map,
     String docId,
@@ -173,13 +185,7 @@ class QuestionnaireTemplate {
       version: map['version'] as int? ?? 1,
       status: map['status'] as String? ?? 'published',
       createdBy: map['createdBy'] as String?,
-      createdAt: map['createdAt'] != null
-          ? (map['createdAt'] is DateTime
-                ? map['createdAt']
-                : (map['createdAt'].toDate != null
-                      ? map['createdAt'].toDate()
-                      : null))
-          : null,
+      createdAt: _parseCreatedAt(map['createdAt']),
       questions: qList,
     );
   }

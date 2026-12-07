@@ -160,11 +160,19 @@ class _AdminCommandSearchModalState
                       label: 'Upload Clinical PDF',
                       color: primaryColor,
                       onTap: () {
+                        final container = ProviderScope.containerOf(
+                          context,
+                          listen: false,
+                        );
+                        final hostContext = Navigator.of(
+                          context,
+                          rootNavigator: true,
+                        ).context;
                         Navigator.of(context).pop();
                         AdminDocumentUploadSheet.show(
-                          context,
+                          hostContext,
                           onPlanParsedAndApproved: (plan) async {
-                            final patients = ref.read(allPatientsProvider).value ?? [];
+                            final patients = container.read(allPatientsProvider).value ?? [];
                             UserModel? patient;
                             if (patients.isNotEmpty) {
                               patient = patients.firstWhere(
@@ -173,17 +181,17 @@ class _AdminCommandSearchModalState
                               );
                             }
                             if (patient != null) {
-                              final adminUser = ref.read(currentUserModelProvider).value;
-                              await ref.read(dietPlanRepositoryProvider).saveAndActivateClinicalPlan(
+                              final adminUser = container.read(currentUserModelProvider).value;
+                              await container.read(dietPlanRepositoryProvider).saveAndActivateClinicalPlan(
                                     userId: patient.uid,
                                     planTitle: plan.planTitle,
                                     meals: plan.meals,
                                     notes: plan.clinicalGuidelines,
-                                    adminId: adminUser?.displayName ?? 'Dr. Ananya Sharma, RD',
+                                    adminId: adminUser?.displayName ?? 'Dietitian',
                                   );
 
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                              if (hostContext.mounted) {
+                                ScaffoldMessenger.of(hostContext).showSnackBar(
                                   SnackBar(
                                     content: Text(
                                       '🎉 Clinical file "${plan.fileName}" parsed & active for ${patient.displayName}! Real-time sync complete.',
@@ -193,8 +201,8 @@ class _AdminCommandSearchModalState
                                 );
                               }
                             } else {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                              if (hostContext.mounted) {
+                                ScaffoldMessenger.of(hostContext).showSnackBar(
                                   SnackBar(
                                     content: Text('Parsed plan from ${plan.fileName}'),
                                     backgroundColor: AdminColors.primary,

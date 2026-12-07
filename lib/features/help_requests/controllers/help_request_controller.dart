@@ -61,17 +61,19 @@ class HelpRequestController extends Notifier<AsyncValue<void>> {
     }
   }
 
-  Future<bool> reply({
+  Future<bool> sendPatientReply({
     required String requestId,
-    required String adminResponse,
-    required String adminId,
+    required String userId,
+    required String userName,
+    required String text,
   }) async {
     state = const AsyncValue.loading();
     try {
-      await _repository.respondToRequest(
+      await _repository.addPatientReply(
         requestId: requestId,
-        adminResponse: adminResponse,
-        adminId: adminId,
+        userId: userId,
+        userName: userName,
+        text: text,
       );
       state = const AsyncValue.data(null);
       return true;
@@ -79,6 +81,40 @@ class HelpRequestController extends Notifier<AsyncValue<void>> {
       state = AsyncValue.error(e, st);
       return false;
     }
+  }
+
+  Future<bool> reply({
+    required String requestId,
+    required String adminResponse,
+    required String adminId,
+    String? adminName,
+  }) async {
+    state = const AsyncValue.loading();
+    try {
+      await _repository.respondToRequest(
+        requestId: requestId,
+        adminResponse: adminResponse,
+        adminId: adminId,
+        adminName: adminName,
+      );
+      state = const AsyncValue.data(null);
+      return true;
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+      return false;
+    }
+  }
+
+  Future<void> markReadByAdmin(String requestId) async {
+    try {
+      await _repository.markReadByAdmin(requestId);
+    } catch (_) {}
+  }
+
+  Future<void> markReadByPatient(String requestId) async {
+    try {
+      await _repository.markReadByPatient(requestId);
+    } catch (_) {}
   }
 }
 

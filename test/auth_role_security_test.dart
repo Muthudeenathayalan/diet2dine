@@ -48,7 +48,7 @@ void main() {
       expect(dietitian.isSuperAdmin, isFalse);
       expect(dietitian.isDietitian, isTrue);
       expect(dietitian.isStaff, isTrue);
-      expect(dietitian.roleLabel, 'Dietitian');
+      expect(dietitian.roleLabel, 'Nutritionist');
 
       expect(legacyAdmin.isSuperAdmin, isTrue);
       expect(legacyAdmin.isStaff, isTrue);

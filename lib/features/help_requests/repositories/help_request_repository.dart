@@ -15,6 +15,7 @@ class HelpRequestRepository {
        _functions = functions ?? FirebaseFunctions.instance;
 
   Stream<List<HelpRequestModel>> getUserRequestsStream(String userId) {
+    if (userId.trim().isEmpty) return Stream.value(const []);
     return _firestore
         .collection('help_requests')
         .where('userId', isEqualTo: userId)
@@ -23,11 +24,7 @@ class HelpRequestRepository {
           final list = snapshot.docs
               .map((doc) => HelpRequestModel.fromMap(doc.data(), doc.id))
               .toList();
-          list.sort(
-            (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
-              a.createdAt ?? DateTime(2000),
-            ),
-          );
+          list.sort((a, b) => b.latestActivityAt.compareTo(a.latestActivityAt));
           return list;
         });
   }
@@ -46,23 +43,81 @@ class HelpRequestRepository {
             (req) => isSuperAdmin || assignedPatientIds.contains(req.userId),
           )
           .toList();
-      list.sort(
-        (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
-          a.createdAt ?? DateTime(2000),
-        ),
-      );
+      list.sort((a, b) {
+        if (a.unreadByAdmin != b.unreadByAdmin) {
+          return a.unreadByAdmin ? -1 : 1;
+        }
+        return b.latestActivityAt.compareTo(a.latestActivityAt);
+      });
       return list;
     });
   }
 
   Future<void> createRequest(HelpRequestModel request) async {
+    final now = DateTime.now();
+    final initialMessages = request.messages.isNotEmpty
+        ? request.messages
+        : [
+            HelpRequestMessage(
+              id: 'msg_${now.microsecondsSinceEpoch}',
+              senderId: request.userId,
+              senderName: request.userName,
+              senderRole: 'patient',
+              text: request.message.trim(),
+              sentAt: now,
+            ),
+          ];
+
     await _firestore.collection('help_requests').doc(request.id).set({
       ...request.toMap(),
+      'messages': initialMessages.map((m) => m.toMap()).toList(),
       'status': 'open',
       'unreadByAdmin': true,
       'unreadByPatient': false,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> addPatientReply({
+    required String requestId,
+    required String userId,
+    required String userName,
+    required String text,
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+
+    final reqRef = _firestore.collection('help_requests').doc(requestId);
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(reqRef);
+      if (!snap.exists || snap.data() == null) {
+        throw Exception('Conversation thread not found.');
+      }
+      final existing = HelpRequestModel.fromMap(snap.data()!, snap.id);
+      if (existing.userId != userId) {
+        throw Exception('Unauthorized reply target.');
+      }
+
+      final nextThread = List<HelpRequestMessage>.from(existing.effectiveThread)
+        ..add(
+          HelpRequestMessage(
+            id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
+            senderId: userId,
+            senderName: userName,
+            senderRole: 'patient',
+            text: trimmed,
+            sentAt: DateTime.now(),
+          ),
+        );
+
+      tx.update(reqRef, {
+        'messages': nextThread.map((m) => m.toMap()).toList(),
+        'status': 'open',
+        'unreadByAdmin': true,
+        'unreadByPatient': false,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
@@ -82,16 +137,19 @@ class HelpRequestRepository {
     required String requestId,
     required String adminResponse,
     required String adminId,
+    String? adminName,
   }) async {
+    final trimmed = adminResponse.trim();
+    if (trimmed.isEmpty) return;
+
     if (FirebaseConfig.hasCloudFunctions || FirebaseConfig.isEmulator) {
       try {
         final callable = _functions.httpsCallable('respondHelpRequest');
         await callable.call({
           'requestId': requestId,
-          'adminResponse': adminResponse,
+          'adminResponse': trimmed,
           'status': 'resolved',
         });
-        return;
       } catch (e) {
         debugPrint('[HelpRequestRepository] Callable note: $e');
         if (FirebaseConfig.hasCloudFunctions) rethrow;
@@ -99,27 +157,52 @@ class HelpRequestRepository {
     }
 
     final reqRef = _firestore.collection('help_requests').doc(requestId);
-    final reqSnap = await reqRef.get();
-    final targetUserId = reqSnap.data()?['userId'] as String?;
+    String? targetUserId;
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(reqRef);
+      if (!snap.exists || snap.data() == null) {
+        throw Exception('Request document not found.');
+      }
+      final existing = HelpRequestModel.fromMap(snap.data()!, snap.id);
+      targetUserId = existing.userId;
 
-    await reqRef.update({
-      'adminResponse': adminResponse.trim(),
-      'status': 'resolved',
-      'respondedAt': FieldValue.serverTimestamp(),
-      'respondedBy': adminId,
-      'unreadByAdmin': false,
-      'unreadByPatient': true,
-      'updatedAt': FieldValue.serverTimestamp(),
+      final nextThread = List<HelpRequestMessage>.from(existing.effectiveThread)
+        ..add(
+          HelpRequestMessage(
+            id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
+            senderId: adminId,
+            senderName: (adminName != null && adminName.trim().isNotEmpty)
+                ? adminName.trim()
+                : 'Nutritionist',
+            senderRole: 'admin',
+            text: trimmed,
+            sentAt: DateTime.now(),
+          ),
+        );
+
+      tx.update(reqRef, {
+        'adminResponse': trimmed,
+        'messages': nextThread.map((m) => m.toMap()).toList(),
+        'status': 'resolved',
+        'respondedAt': FieldValue.serverTimestamp(),
+        'respondedBy': adminId,
+        'respondedByName': (adminName != null && adminName.trim().isNotEmpty)
+            ? adminName.trim()
+            : 'Nutritionist',
+        'unreadByAdmin': false,
+        'unreadByPatient': true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     });
 
-    if (targetUserId != null && targetUserId.isNotEmpty) {
+    if (targetUserId != null && targetUserId!.isNotEmpty) {
       await _firestore
           .collection('users')
           .doc(targetUserId)
           .collection('notifications')
           .add({
-            'title': 'New Dietitian Reply',
-            'body': adminResponse.trim(),
+            'title': 'New Nutritionist Reply',
+            'body': trimmed,
             'type': 'help_response',
             'requestId': requestId,
             'read': false,

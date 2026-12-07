@@ -149,7 +149,7 @@ void main() {
     expect(find.text('All Combinations in this Slot'), findsOneWidget);
   });
 
-  testWidgets('3. Add Other Food modal shows ONLY Custom Food Item & auto-calculates nutrients on name/qty/unit',
+  testWidgets("3. Today's Food modal shows ONLY Custom Food Item & auto-calculates nutrients on name/qty/unit",
       (tester) async {
     const dummyCombo = FoodCombinationModel(
       id: 'breakfast_combo_1',
@@ -178,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Clinical Recipes (46)'), findsNothing);
-    expect(find.text('Add Other Food I Ate'), findsOneWidget);
+    expect(find.text("Today's Food"), findsOneWidget);
 
     // Enter Boiled Egg & Quantity 2 -> auto-calculates 156 kcal & 12.6 g protein
     await tester.enterText(find.byType(TextField).at(0), 'Boiled Egg');

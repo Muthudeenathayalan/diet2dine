@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 
 class WeightLog {
   final String id;
@@ -126,7 +127,8 @@ class SleepLog {
   final double hours;
   final String bedtime;
   final String wakeTime;
-  final String quality; // 'Good', 'Fair', 'Poor'
+  final String quality; // 'Good', 'Fair', 'Restless'
+  final bool isCustomTime;
 
   SleepLog({
     required this.id,
@@ -136,7 +138,57 @@ class SleepLog {
     required this.bedtime,
     required this.wakeTime,
     required this.quality,
+    this.isCustomTime = false,
   });
+
+  /// Parses 12h ('10:30 PM', '6:00 am') or 24h ('22:30', '06:00') strings.
+  static TimeOfDay? parseTimeString(String input) {
+    final raw = input.trim().toUpperCase();
+    if (raw.isEmpty) return null;
+
+    final twelveHour = RegExp(r'^(\d{1,2}):(\d{2})\s*(AM|PM)$').firstMatch(raw);
+    if (twelveHour != null) {
+      final h = int.tryParse(twelveHour.group(1)!);
+      final m = int.tryParse(twelveHour.group(2)!);
+      final period = twelveHour.group(3)!;
+      if (h == null || m == null || h < 1 || h > 12 || m < 0 || m > 59) {
+        return null;
+      }
+      var hour24 = h % 12;
+      if (period == 'PM') hour24 += 12;
+      return TimeOfDay(hour: hour24, minute: m);
+    }
+
+    final twentyFourHour = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(raw);
+    if (twentyFourHour != null) {
+      final h = int.tryParse(twentyFourHour.group(1)!);
+      final m = int.tryParse(twentyFourHour.group(2)!);
+      if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+        return null;
+      }
+      return TimeOfDay(hour: h, minute: m);
+    }
+    return null;
+  }
+
+  static String formatTimeOfDay(TimeOfDay tod) {
+    final period = tod.hour >= 12 ? 'PM' : 'AM';
+    final h12 = (tod.hour % 12 == 0) ? 12 : (tod.hour % 12);
+    final hStr = h12.toString().padLeft(2, '0');
+    final mStr = tod.minute.toString().padLeft(2, '0');
+    return '$hStr:$mStr $period';
+  }
+
+  /// Calculates total sleep duration in hours, supporting overnight crossing.
+  static double calculateDurationHours(TimeOfDay bedtime, TimeOfDay wakeTime) {
+    final bedMins = bedtime.hour * 60 + bedtime.minute;
+    final wakeMins = wakeTime.hour * 60 + wakeTime.minute;
+    var diffMins = wakeMins - bedMins;
+    if (diffMins <= 0) {
+      diffMins += 24 * 60;
+    }
+    return double.parse((diffMins / 60.0).toStringAsFixed(1));
+  }
 
   factory SleepLog.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
@@ -145,9 +197,10 @@ class SleepLog {
       userId: data['userId'] ?? '',
       date: data['date'] ?? '',
       hours: (data['hours'] as num?)?.toDouble() ?? 7.0,
-      bedtime: data['bedtime'] ?? '10:00 PM',
+      bedtime: data['bedtime'] ?? '10:30 PM',
       wakeTime: data['wakeTime'] ?? '06:00 AM',
       quality: data['quality'] ?? 'Good',
+      isCustomTime: data['isCustomTime'] as bool? ?? false,
     );
   }
 
@@ -158,6 +211,7 @@ class SleepLog {
     'bedtime': bedtime,
     'wakeTime': wakeTime,
     'quality': quality,
+    'isCustomTime': isCustomTime,
     'updatedAt': FieldValue.serverTimestamp(),
   };
 }
@@ -167,7 +221,9 @@ class BglLog {
   final String userId;
   final String date;
   final double levelMgDl;
-  final String context; // 'Fasting', 'Post-Meal', 'Random'
+  final String unit;
+  final String context; // 'Fasting', 'Before meal', 'After meal', 'Bedtime', 'Random', 'Custom'
+  final String? customContext;
   final DateTime timestamp;
 
   BglLog({
@@ -175,19 +231,39 @@ class BglLog {
     required this.userId,
     required this.date,
     required this.levelMgDl,
+    this.unit = 'mg/dL',
     required this.context,
+    this.customContext,
     required this.timestamp,
   });
 
+  String get displayContext {
+    if (customContext != null && customContext!.trim().isNotEmpty) {
+      return customContext!.trim();
+    }
+    return context;
+  }
+
   factory BglLog.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+    final rawCtx = (data['context'] as String? ?? 'Fasting').trim();
+    final rawCustom = (data['customContext'] as String?)?.trim();
+    DateTime ts = DateTime.now();
+    final rawTs = data['timestamp'];
+    if (rawTs is Timestamp) {
+      ts = rawTs.toDate();
+    } else if (rawTs is String) {
+      ts = DateTime.tryParse(rawTs) ?? ts;
+    }
     return BglLog(
       id: doc.id,
       userId: data['userId'] ?? '',
       date: data['date'] ?? '',
       levelMgDl: (data['levelMgDl'] as num?)?.toDouble() ?? 0.0,
-      context: data['context'] ?? 'Fasting',
-      timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      unit: (data['unit'] as String?) ?? 'mg/dL',
+      context: rawCtx,
+      customContext: rawCustom,
+      timestamp: ts,
     );
   }
 
@@ -195,8 +271,12 @@ class BglLog {
     'userId': userId,
     'date': date,
     'levelMgDl': levelMgDl,
+    'unit': unit,
     'context': context,
-    'timestamp': FieldValue.serverTimestamp(),
+    if (customContext != null && customContext!.trim().isNotEmpty)
+      'customContext': customContext!.trim(),
+    'timestamp': Timestamp.fromDate(timestamp),
+    'createdAt': FieldValue.serverTimestamp(),
   };
 }
 

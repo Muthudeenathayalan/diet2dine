@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/nourish_text_field.dart';
@@ -29,8 +30,23 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   final _ageController = TextEditingController(text: '37');
   final _heightController = TextEditingController(text: '154');
   final _weightController = TextEditingController(text: '65');
+  final _phoneController = TextEditingController();
+  final _customGoalController = TextEditingController();
+  final _customGoalNoteController = TextEditingController();
+  bool _isCustomGoalSelected = false;
   String _primaryGoal = 'Thyroid Care & Caloric Deficit';
   String _dietPreference = 'Non-Vegetarian';
+
+  static const List<String> _predefinedGoalTitles = [
+    'Weight loss',
+    'Weight gain',
+    'Body recom',
+    'Muscle building',
+    'Sports',
+    'Thyroid Care & Caloric Deficit',
+    'PCOS / PCOD Management',
+    'Type 2 Diabetes Balance',
+  ];
 
   // Step 2 State
   final Set<String> _selectedAllergies = {'None'};
@@ -43,6 +59,9 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   };
   final Set<String> _selectedConditions = {'Hypothyroidism'};
   final _customDislikeController = TextEditingController();
+  final _customAllergyController = TextEditingController();
+  final _customConditionController = TextEditingController();
+  final _customSafetyNoteController = TextEditingController();
 
   // Step 3 State
   String _wakeUpTime = '06:30 AM';
@@ -50,18 +69,41 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   String _breakfastTime = '11:00 AM';
   String _lunchTime = '03:00 PM';
   String _dinnerTime = '08:30 PM';
+  DateTime? _programStartDate;
+  DateTime? _programEndDate;
+  final _customScheduleSlotNameController = TextEditingController();
+  String _customScheduleSlotTime = '04:30 PM';
+  final _customScheduleNoteController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final existing = ref.read(clinicalIntakeProvider);
+      final user = ref.read(currentUserModelProvider).value;
       setState(() {
         _gender = existing.gender;
         _ageController.text = existing.age.toString();
         _heightController.text = existing.heightCm.toInt().toString();
         _weightController.text = existing.weightKg.toString();
-        _primaryGoal = existing.primaryGoal;
+        _phoneController.text = existing.phone ?? user?.phone ?? '';
+        _customGoalNoteController.text = existing.customGoalNote;
+        final loadedGoal = (existing.customGoal != null &&
+                existing.customGoal!.trim().isNotEmpty)
+            ? existing.customGoal!.trim()
+            : existing.primaryGoal.trim();
+        final isPredefined = _predefinedGoalTitles.contains(loadedGoal);
+        _isCustomGoalSelected =
+            (existing.customGoal != null &&
+                existing.customGoal!.trim().isNotEmpty) ||
+            (loadedGoal.isNotEmpty && !isPredefined && loadedGoal != 'Custom');
+        if (_isCustomGoalSelected) {
+          _customGoalController.text =
+              loadedGoal == 'Custom' ? '' : loadedGoal;
+          _primaryGoal = loadedGoal;
+        } else if (loadedGoal.isNotEmpty) {
+          _primaryGoal = loadedGoal;
+        }
         _dietPreference = existing.dietPreference;
         _selectedAllergies.clear();
         _selectedAllergies.addAll(existing.allergies);
@@ -69,11 +111,23 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         _selectedDislikes.addAll(existing.dislikes);
         _selectedConditions.clear();
         _selectedConditions.addAll(existing.medicalConditions);
+        _customSafetyNoteController.text = existing.customSafetyNote;
         _wakeUpTime = existing.wakeUpTime;
         _bedTime = existing.bedTime;
         _breakfastTime = existing.breakfastTime;
         _lunchTime = existing.lunchTime;
         _dinnerTime = existing.dinnerTime;
+        _programStartDate =
+            ClinicalIntakeProfile.parseYmdDate(existing.programStartDate);
+        _programEndDate =
+            ClinicalIntakeProfile.parseYmdDate(existing.programEndDate);
+        _customScheduleSlotNameController.text =
+            existing.customScheduleSlotName ?? '';
+        if (existing.customScheduleSlotTime != null &&
+            existing.customScheduleSlotTime!.trim().isNotEmpty) {
+          _customScheduleSlotTime = existing.customScheduleSlotTime!.trim();
+        }
+        _customScheduleNoteController.text = existing.customScheduleNote;
       });
     });
   }
@@ -83,7 +137,15 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
     _ageController.dispose();
     _heightController.dispose();
     _weightController.dispose();
+    _phoneController.dispose();
+    _customGoalController.dispose();
+    _customGoalNoteController.dispose();
     _customDislikeController.dispose();
+    _customAllergyController.dispose();
+    _customConditionController.dispose();
+    _customSafetyNoteController.dispose();
+    _customScheduleSlotNameController.dispose();
+    _customScheduleNoteController.dispose();
     super.dispose();
   }
 
@@ -123,62 +185,6 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
     }
   }
 
-  String get _circadianFastingWindow {
-    final d = _parseTimeOfDay(_dinnerTime);
-    final b = _parseTimeOfDay(_breakfastTime);
-    if (d == null || b == null) return '14h 30m Fasting Window';
-
-    final dinnerMins = d.hour * 60 + d.minute;
-    final bfastMins = b.hour * 60 + b.minute;
-
-    int totalMins;
-    if (bfastMins >= dinnerMins) {
-      totalMins = bfastMins - dinnerMins;
-    } else {
-      totalMins = (24 * 60 - dinnerMins) + bfastMins;
-    }
-
-    final h = totalMins ~/ 60;
-    final m = totalMins % 60;
-    if (m == 0) {
-      return '$h hrs Overnight Fasting Rest';
-    } else {
-      return '$h hrs $m mins Overnight Fasting Rest';
-    }
-  }
-
-  void _loadDrKayalPreset() {
-    setState(() {
-      _wakeUpTime = '06:30 AM';
-      _breakfastTime = '11:00 AM';
-      _lunchTime = '03:00 PM';
-      _dinnerTime = '08:30 PM';
-      _bedTime = '10:30 PM';
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Loaded Rumetha 11:00 AM late breakfast schedule!'),
-        duration: Duration(seconds: 1),
-      ),
-    );
-  }
-
-  void _loadStandardMorningPreset() {
-    setState(() {
-      _wakeUpTime = '06:00 AM';
-      _breakfastTime = '08:30 AM';
-      _lunchTime = '01:00 PM';
-      _dinnerTime = '08:00 PM';
-      _bedTime = '10:00 PM';
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Loaded Standard 8:30 AM morning schedule!'),
-        duration: Duration(seconds: 1),
-      ),
-    );
-  }
-
   Future<void> _submitIntake() async {
     final existing = ref.read(clinicalIntakeProvider);
     final authUser = FirebaseAuth.instance.currentUser;
@@ -199,13 +205,57 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
     }
     final patientUid = authUser?.uid ?? user?.uid ?? 'active_patient';
 
+    String resolvedPrimaryGoal = _primaryGoal.trim();
+    String? resolvedCustomGoal;
+    if (_isCustomGoalSelected) {
+      final enteredCustom = _customGoalController.text.trim();
+      if (enteredCustom.isEmpty) {
+        setState(() => _currentStep = 0);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please enter your custom primary health goal.'),
+              backgroundColor: Color(0xFFD97706),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return;
+      }
+      resolvedPrimaryGoal = enteredCustom;
+      resolvedCustomGoal = enteredCustom;
+    }
+
+    if (_programStartDate != null &&
+        _programEndDate != null &&
+        _programEndDate!.isBefore(_programStartDate!)) {
+      setState(() => _currentStep = 0);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Program end date cannot be earlier than start date.'),
+            backgroundColor: Color(0xFFD97706),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
     final profile = ClinicalIntakeProfile(
       userId: patientUid,
       gender: _gender,
       age: _currentAge,
       heightCm: _currentHeight,
       weightKg: _currentWeight,
-      primaryGoal: _primaryGoal,
+      phone: _phoneController.text.trim().isNotEmpty
+          ? _phoneController.text.trim()
+          : null,
+      customGoalNote: _customGoalNoteController.text.trim(),
+      customSafetyNote: _customSafetyNoteController.text.trim(),
+      customScheduleNote: _customScheduleNoteController.text.trim(),
+      primaryGoal: resolvedPrimaryGoal,
+      customGoal: resolvedCustomGoal,
       dietPreference: _dietPreference,
       allergies: _selectedAllergies.toList(),
       dislikes: _selectedDislikes.toList(),
@@ -215,6 +265,20 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
       breakfastTime: _breakfastTime,
       lunchTime: _lunchTime,
       dinnerTime: _dinnerTime,
+      customScheduleSlotName:
+          _customScheduleSlotNameController.text.trim().isNotEmpty
+              ? _customScheduleSlotNameController.text.trim()
+              : null,
+      customScheduleSlotTime:
+          _customScheduleSlotNameController.text.trim().isNotEmpty
+              ? _customScheduleSlotTime
+              : null,
+      programStartDate: _programStartDate != null
+          ? ClinicalIntakeProfile.formatYmd(_programStartDate!)
+          : null,
+      programEndDate: _programEndDate != null
+          ? ClinicalIntakeProfile.formatYmd(_programEndDate!)
+          : null,
       isCompleted: true,
       completedAt: DateTime.now(),
     );
@@ -231,7 +295,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Clinical intake updates submitted for Dietitian approval!',
+                  'Clinical intake updates submitted for Nutritionist approval!',
                 ),
               ),
             ],
@@ -252,7 +316,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Clinical intake submitted for Dietitian approval! Dr. Ananya Sharma is reviewing your profile.',
+                  'Clinical intake submitted for Nutritionist approval! Your assigned nutritionist is reviewing your profile.',
                 ),
               ),
             ],
@@ -422,7 +486,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                                 SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    'Clinical Intake Submitted • Awaiting Dietitian Approval.',
+                                    'Clinical Intake Submitted • Awaiting Nutritionist Approval.',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
@@ -603,7 +667,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
           SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Dietitian Approval Required: Changes to your clinical biometrics, allergies, or circadian timings will be reviewed by Dietitian Ananya for medical safety before activating in your portal.',
+              'Nutritionist Approval Required: Changes to your clinical biometrics, allergies, or circadian timings will be reviewed by your Nutritionist for medical safety before activating in your portal.',
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
@@ -748,6 +812,24 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         ),
         const SizedBox(height: 18),
 
+        // Optional Phone Number
+        NourishTextField(
+          label: 'Phone Number (Optional)',
+          hint: 'e.g. +91 9876543210 (optional)',
+          controller: _phoneController,
+          keyboardType: TextInputType.phone,
+        ),
+        const SizedBox(height: 18),
+
+        // Program Start & End Dates (chosen by user)
+        _buildProgramDateSelector(
+          surfaceColor: surfaceColor,
+          borderColor: borderColor,
+          textColor: textColor,
+          secondaryTextColor: secondaryTextColor,
+        ),
+        const SizedBox(height: 18),
+
         // LIVE DYNAMIC BMI & BMR PHYSIOLOGICAL GAUGE CARD
         Container(
           padding: const EdgeInsets.all(20),
@@ -868,7 +950,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Dietitian Ananya designs your macronutrient ratios based on this clinical objective.',
+          'Your Nutritionist designs your macronutrient ratios based on this clinical objective.',
           style: AppTypography.caption(fontSize: 12, color: secondaryTextColor),
         ),
         const SizedBox(height: 10),
@@ -900,7 +982,238 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
             _buildPreferenceCard('Jain / Vegan', Icons.spa_rounded, isDark),
           ],
         ),
+        const SizedBox(height: 18),
+        Text(
+          'Additional Health & Dietary Notes (Optional)',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+            color: textColor,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _customGoalNoteController,
+          maxLines: 2,
+          decoration: InputDecoration(
+            hintText:
+                'Write your custom goals, regional meal preferences, or lifestyle notes...',
+            hintStyle: const TextStyle(fontSize: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _buildProgramDateSelector({
+    required Color surfaceColor,
+    required Color borderColor,
+    required Color textColor,
+    required Color secondaryTextColor,
+  }) {
+    final startStr = _programStartDate != null
+        ? DateFormat('dd MMM yyyy').format(_programStartDate!)
+        : 'Select start date';
+    final endStr = _programEndDate != null
+        ? DateFormat('dd MMM yyyy').format(_programEndDate!)
+        : 'Select end date';
+    final endYmd = _programEndDate != null
+        ? ClinicalIntakeProfile.formatYmd(_programEndDate!)
+        : null;
+    final daysLeftText = endYmd != null
+        ? ClinicalIntakeProfile.formatDaysLeftLabel(endYmd)
+        : null;
+    final durationDays = (_programStartDate != null && _programEndDate != null)
+        ? (_programEndDate!.difference(_programStartDate!).inDays + 1)
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.date_range_rounded,
+                size: 18,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Program Start & End Date',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.5,
+                    color: textColor,
+                  ),
+                ),
+              ),
+              if (daysLeftText != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    durationDays != null && durationDays > 0
+                        ? '$durationDays d • $daysLeftText'
+                        : daysLeftText,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _programStartDate ?? now,
+                      firstDate: DateTime(now.year - 2),
+                      lastDate: DateTime(now.year + 5),
+                    );
+                    if (picked != null && mounted) {
+                      setState(() {
+                        _programStartDate = DateTime(
+                          picked.year,
+                          picked.month,
+                          picked.day,
+                        );
+                        if (_programEndDate == null ||
+                            _programEndDate!.isBefore(_programStartDate!)) {
+                          _programEndDate = _programStartDate!.add(
+                            const Duration(days: 13),
+                          );
+                        }
+                      });
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Start Date',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: secondaryTextColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          startStr,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: _programStartDate != null
+                                ? textColor
+                                : secondaryTextColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () async {
+                    final now = DateTime.now();
+                    final baseStart = _programStartDate ??
+                        DateTime(now.year, now.month, now.day);
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: (_programEndDate != null &&
+                              !_programEndDate!.isBefore(baseStart))
+                          ? _programEndDate!
+                          : baseStart.add(const Duration(days: 13)),
+                      firstDate: baseStart,
+                      lastDate: DateTime(now.year + 5),
+                    );
+                    if (picked != null && mounted) {
+                      setState(() {
+                        _programEndDate = DateTime(
+                          picked.year,
+                          picked.month,
+                          picked.day,
+                        );
+                      });
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'End Date',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: secondaryTextColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          endStr,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: _programEndDate != null
+                                ? textColor
+                                : secondaryTextColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1035,89 +1348,163 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         'icon': Icons.bloodtype_rounded,
         'subtitle': 'Low glycemic index & postprandial control',
       },
+      {
+        'title': 'Custom',
+        'icon': Icons.edit_note_rounded,
+        'subtitle': 'Enter your own personalized clinical or wellness goal',
+      },
     ];
 
     return Column(
-      children: goals.map((g) {
-        final title = g['title'] as String;
-        final isSelected = _primaryGoal == title;
-        final icon = g['icon'] as IconData;
-        final subtitle = g['subtitle'] as String;
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ...goals.map((g) {
+          final title = g['title'] as String;
+          final isCustomTile = title == 'Custom';
+          final isSelected = isCustomTile
+              ? _isCustomGoalSelected
+              : (!_isCustomGoalSelected && _primaryGoal == title);
+          final icon = g['icon'] as IconData;
+          final subtitle = g['subtitle'] as String;
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8.0),
-          child: InkWell(
-            onTap: () => setState(() => _primaryGoal = title),
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? AppColors.primary.withValues(alpha: 0.1)
-                    : surfaceColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isSelected ? AppColors.primary : borderColor,
-                  width: isSelected ? 1.8 : 1.0,
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8.0),
+            child: InkWell(
+              onTap: () => setState(() {
+                if (isCustomTile) {
+                  _isCustomGoalSelected = true;
+                  final typed = _customGoalController.text.trim();
+                  if (typed.isNotEmpty) {
+                    _primaryGoal = typed;
+                  }
+                } else {
+                  _isCustomGoalSelected = false;
+                  _primaryGoal = title;
+                }
+              }),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppColors.primary.withValues(alpha: 0.1)
+                      : surfaceColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isSelected ? AppColors.primary : borderColor,
+                    width: isSelected ? 1.8 : 1.0,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSelected
+                            ? AppColors.primary
+                            : (isDark
+                                  ? AppColors.selectedSurfaceDark
+                                  : const Color(0xFFF1EDF7)),
+                      ),
+                      child: Icon(
+                        icon,
+                        size: 18,
+                        color: isSelected ? Colors.white : AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.w600,
+                              color: isSelected ? AppColors.primary : textColor,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isSelected)
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                  ],
                 ),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isSelected
-                          ? AppColors.primary
-                          : (isDark
-                                ? AppColors.selectedSurfaceDark
-                                : const Color(0xFFF1EDF7)),
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 18,
-                      color: isSelected ? Colors.white : AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.w600,
-                            color: isSelected ? AppColors.primary : textColor,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (isSelected)
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.primary,
-                      size: 20,
-                    ),
-                ],
+            ),
+          );
+        }),
+        if (_isCustomGoalSelected) ...[
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? AppColors.selectedSurfaceDark
+                  : AppColors.primary.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.45),
               ),
             ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Custom Primary Health Goal',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _customGoalController,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (val) {
+                    if (val.trim().isNotEmpty) {
+                      _primaryGoal = val.trim();
+                    }
+                  },
+                  decoration: InputDecoration(
+                    hintText:
+                        'e.g., Postpartum recovery, Cholesterol reduction, Energy improvement',
+                    hintStyle: const TextStyle(fontSize: 12.5),
+                    filled: true,
+                    fillColor: surfaceColor,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        );
-      }).toList(),
+          const SizedBox(height: 6),
+        ],
+      ],
     );
   }
 
@@ -1214,12 +1601,14 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                     color: Color(0xFFDC2626),
                   ),
                   SizedBox(width: 8),
-                  Text(
-                    'Food Allergies & Intolerances (Mandatory)',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFDC2626),
+                  Expanded(
+                    child: Text(
+                      'Food Allergies & Intolerances (Mandatory)',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFDC2626),
+                      ),
                     ),
                   ),
                 ],
@@ -1247,6 +1636,65 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                   ),
                   _buildAllergyChip('Eggs', Icons.egg_rounded),
                   _buildAllergyChip('Soy', Icons.spa_rounded),
+                  ..._selectedAllergies
+                      .where(
+                        (a) => ![
+                          'None',
+                          'Lactose / Dairy',
+                          'Gluten / Wheat',
+                          'Peanuts / Tree Nuts',
+                          'Shellfish / Seafood',
+                          'Eggs',
+                          'Soy',
+                        ].contains(a),
+                      )
+                      .map((a) => _buildAllergyChip(a)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _customAllergyController,
+                      decoration: InputDecoration(
+                        hintText: 'Write custom allergy or intolerance...',
+                        hintStyle: const TextStyle(fontSize: 12),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () {
+                      final txt = _customAllergyController.text.trim();
+                      if (txt.isNotEmpty) {
+                        setState(() {
+                          _selectedAllergies.remove('None');
+                          _selectedAllergies.add(txt);
+                          _customAllergyController.clear();
+                        });
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDC2626),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text('Add'),
+                  ),
                 ],
               ),
             ],
@@ -1370,14 +1818,94 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
             _buildConditionChip('Hypertension (High BP)'),
             _buildConditionChip('PCOS / PCOD'),
             _buildConditionChip('Hyperuricemia / Gout'),
+            ..._selectedConditions
+                .where(
+                  (c) => ![
+                    'None',
+                    'Hypothyroidism',
+                    'Type 2 Diabetes',
+                    'Hypertension (High BP)',
+                    'PCOS / PCOD',
+                    'Hyperuricemia / Gout',
+                  ].contains(c),
+                )
+                .map((c) => _buildConditionChip(c)),
           ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _customConditionController,
+                decoration: InputDecoration(
+                  hintText: 'Write another health condition (optional)...',
+                  hintStyle: const TextStyle(fontSize: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: () {
+                final txt = _customConditionController.text.trim();
+                if (txt.isNotEmpty) {
+                  setState(() {
+                    _selectedConditions.remove('None');
+                    _selectedConditions.add(txt);
+                    _customConditionController.clear();
+                  });
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Clinical Safety & Food Notes (Optional)',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+            color: textColor,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _customSafetyNoteController,
+          maxLines: 2,
+          decoration: InputDecoration(
+            hintText:
+                'Share current medications, digestion notes, or foods to avoid...',
+            hintStyle: const TextStyle(fontSize: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
         ),
       ],
     );
   }
 
   // =========================================================================
-  // STEP 3: CIRCADIAN DAILY TIMINGS (DIET2DINE CORE)
+  // STEP 3: CIRCADIAN DAILY TIMINGS (CLEAN ESSENTIAL SCHEDULE + CUSTOM NOTE)
   // =========================================================================
   Widget _buildStep3CircadianTimings(
     bool isDark,
@@ -1395,113 +1923,10 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Diet2Dine aligns meals to your body clock. Select your daily wake-up and target meal hours.',
+          'Select your daily wake-up, meal, and sleep hours.',
           style: AppTypography.caption(fontSize: 14, color: secondaryTextColor),
         ),
-        const SizedBox(height: 18),
-
-        // Quick Preset Buttons
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _loadDrKayalPreset,
-                icon: const Icon(Icons.wb_sunny_rounded, size: 16),
-                label: const Text('Rumetha 11 AM Preset'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFFD97706),
-                  side: BorderSide(
-                    color: const Color(0xFFD97706).withValues(alpha: 0.5),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _loadStandardMorningPreset,
-                icon: const Icon(Icons.alarm_rounded, size: 16),
-                label: const Text('Standard 8:30 AM'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  side: BorderSide(
-                    color: AppColors.primary.withValues(alpha: 0.5),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-
-        // VISUAL CIRCADIAN DAILY TIMELINE & FASTING WINDOW
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: surfaceColor,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: borderColor, width: 1.2),
-            boxShadow: AppColors.cardShadow,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.bedtime_rounded,
-                    color: Color(0xFF8B5CF6),
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'Circadian Fasting Balance',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF8B5CF6).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      _circadianFastingWindow,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF8B5CF6),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Overnight metabolic rest from dinner ($_dinnerTime) to breakfast ($_breakfastTime) allows healthy insulin sensitivity and cellular renewal.',
-                style: TextStyle(fontSize: 12, color: secondaryTextColor),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
         // Circadian Slots List
         _buildCircadianSlotTile(
@@ -1547,6 +1972,88 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
           onSelected: (t) => setState(() => _bedTime = t),
           isDark: isDark,
           borderColor: borderColor,
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.add_alarm_rounded,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Custom Timing Setting (Optional)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                        color: textColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _customScheduleSlotNameController,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Custom Timing Name',
+                  hintText:
+                      'e.g., Mid-Morning Snack, Pre-Workout Tea, Herbal Water',
+                  hintStyle: const TextStyle(fontSize: 12),
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              _buildCircadianSlotTile(
+                label: _customScheduleSlotNameController.text.trim().isNotEmpty
+                    ? _customScheduleSlotNameController.text.trim()
+                    : 'Custom Slot Time',
+                time: _customScheduleSlotTime,
+                icon: Icons.schedule_rounded,
+                onSelected: (t) => setState(() => _customScheduleSlotTime = t),
+                isDark: isDark,
+                borderColor: borderColor,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Additional Schedule Notes (Optional)',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+            color: textColor,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _customScheduleNoteController,
+          maxLines: 2,
+          decoration: InputDecoration(
+            hintText:
+                'e.g. Shift work hours, fasting days, or tea/workout timing notes...',
+            hintStyle: const TextStyle(fontSize: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
         ),
       ],
     );
@@ -1742,7 +2249,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                 context: context,
                 initialTime: tod,
               );
-              if (chosen != null) {
+              if (chosen != null && context.mounted) {
                 final formatted = _formatTimeOfDay(chosen);
                 onSelected(formatted);
               }
@@ -1863,8 +2370,8 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                         alignment: Alignment.center,
                         child: Text(
                           isApprovedLocked
-                              ? 'Approved by Dietitian'
-                              : 'Pending Dietitian Approval',
+                              ? 'Approved by Nutritionist'
+                              : 'Pending Nutritionist Approval',
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.bold,
@@ -1894,8 +2401,8 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                   child: Text(
                     _currentStep == 2
                         ? (widget.isEditing
-                              ? 'Submit Changes for Dietitian Approval'
-                              : 'Submit for Dietitian Approval')
+                              ? 'Submit Changes for Nutritionist Approval'
+                              : 'Submit for Nutritionist Approval')
                         : 'Continue to Step ${_currentStep + 2}',
                     style: const TextStyle(
                       fontSize: 15,

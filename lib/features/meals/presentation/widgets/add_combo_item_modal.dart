@@ -1,34 +1,48 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/firebase/firebase_config.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/controllers/auth_controller.dart';
+import '../../../diet_plans/controllers/diet_plan_controller.dart';
 import '../../../diet_plans/data/clinical_recipes_data.dart';
 import '../../../diet_plans/models/clinical_recipe_model.dart';
 import '../../../diet_plans/models/meal_combo_models.dart';
 import '../../../diet_plans/repositories/recipe_repository.dart';
 import '../../controllers/food_tracking_carousel_controller.dart';
 import '../../models/food_combination_model.dart';
+import '../../models/meal_tracking_date_policy.dart';
 
 /// Custom Food Item logger for adding extra foods eaten directly into a meal
 /// combo checklist with automatic nutrient calculation from food name, quantity,
 /// and measuring unit.
 class AddComboItemModal extends ConsumerStatefulWidget {
   final FoodCombinationModel combo;
+  final ComboFoodItem? initialItem;
+  final ValueChanged<ComboFoodItem>? onSaveItem;
 
   const AddComboItemModal({
     super.key,
     required this.combo,
+    this.initialItem,
+    this.onSaveItem,
   });
 
   static Future<void> show(
     BuildContext context, {
     required FoodCombinationModel combo,
+    ComboFoodItem? initialItem,
+    ValueChanged<ComboFoodItem>? onSaveItem,
   }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => AddComboItemModal(combo: combo),
+      builder: (_) => AddComboItemModal(
+        combo: combo,
+        initialItem: initialItem,
+        onSaveItem: onSaveItem,
+      ),
     );
   }
 
@@ -184,7 +198,29 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
   @override
   void initState() {
     super.initState();
-    _recalculateNutrients();
+    final initial = widget.initialItem;
+    if (initial != null) {
+      _nameController.text = initial.name;
+      _qtyController.text =
+          initial.quantity.isNotEmpty ? initial.quantity : '1';
+      if (initial.unit.isNotEmpty) {
+        _selectedUnit = FoodMeasurementUnits.normalize(initial.unit);
+      }
+      if (initial.size != null && initial.size!.isNotEmpty) {
+        _selectedSize = initial.size!;
+      }
+      if (initial.foodType.isNotEmpty) {
+        _selectedType = initial.foodType;
+      }
+      _caloriesController.text = '${initial.calories}';
+      _proteinController.text = initial.proteinGrams.toStringAsFixed(1);
+      _carbsGrams = initial.carbsGrams;
+      _fatsGrams = initial.fatsGrams;
+      _manualNutritionOverride = true;
+      _calcStatusNote = 'Editing "${initial.name}" (change qty/unit to recalculate)';
+    } else {
+      _recalculateNutrients();
+    }
   }
 
   @override
@@ -217,12 +253,29 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
     final q = name.trim().toLowerCase();
     if (q.length < 2) return null;
     for (final p in _quickPresets) {
+      if (p.label.toLowerCase() == q) return p;
+    }
+    for (final p in _quickPresets) {
       final pLower = p.label.toLowerCase();
-      if (pLower == q || pLower.contains(q) || q.contains(pLower.split(' ').first)) {
+      if (pLower.contains(q) || q.contains(pLower)) {
         return p;
       }
     }
     return null;
+  }
+
+  List<ClinicalRecipeModel> _matchingLibrarySuggestions(
+    String name,
+    List<ClinicalRecipeModel> library,
+  ) {
+    final q = name.trim().toLowerCase();
+    if (q.length < 2) return const [];
+    return library
+        .where((r) =>
+            r.name.toLowerCase().contains(q) ||
+            r.category.toLowerCase().contains(q))
+        .take(5)
+        .toList();
   }
 
   void _recalculateNutrients() {
@@ -233,8 +286,11 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
     final recipes =
         ref.read(clinicalRecipesProvider).value ?? ClinicalRecipesData.recipes;
 
-    final preset = _findPreset(rawName);
-    final recipe = _findMatchingFood(rawName, recipes);
+    final exactRecipe = recipes.where(
+      (r) => r.name.trim().toLowerCase() == rawName.toLowerCase(),
+    ).firstOrNull;
+    final preset = exactRecipe == null ? _findPreset(rawName) : null;
+    final recipe = exactRecipe ?? _findMatchingFood(rawName, recipes);
     _matchedRecipe = recipe;
 
     if (qty <= 0) {
@@ -326,7 +382,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
     });
   }
 
-  void _addCustomItem() {
+  Future<void> _addCustomItem() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) return;
 
@@ -334,29 +390,100 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
 
     final calories = int.tryParse(_caloriesController.text.trim()) ?? 0;
     final protein = double.tryParse(_proteinController.text.trim()) ?? 0.0;
+    final qtyStr =
+        _qtyController.text.trim().isEmpty ? '1' : _qtyController.text.trim();
 
     final newItem = ComboFoodItem(
-      id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
+      id: widget.initialItem?.id ??
+          'custom_${DateTime.now().millisecondsSinceEpoch}',
       name: name,
-      quantity: _qtyController.text.trim().isEmpty
-          ? '1'
-          : _qtyController.text.trim(),
+      quantity: qtyStr,
       unit: FoodMeasurementUnits.shortLabel(_selectedUnit),
       size: _selectedSize,
       foodType: _selectedType,
       calories: calories,
       proteinGrams: protein,
+      carbsGrams: _carbsGrams,
+      fatsGrams: _fatsGrams,
+      foodId: _matchedRecipe?.id ?? widget.initialItem?.foodId,
+      imageUrl: _matchedRecipe?.imageUrl ?? widget.initialItem?.imageUrl,
       isAddOn: true,
       isChecked: true,
     );
 
-    ref
-        .read(foodTrackingCarouselProvider.notifier)
-        .addCustomItem(widget.combo.id, newItem);
+    if (widget.onSaveItem != null) {
+      widget.onSaveItem!(newItem);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded,
+                  color: Color(0xFF10B981), size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${widget.initialItem != null ? 'Updated' : 'Logged'} "$name" ($qtyStr ${FoodMeasurementUnits.shortLabel(_selectedUnit)} • $calories kcal)',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+      return;
+    }
 
+    final trackerNotifier = ref.read(foodTrackingCarouselProvider.notifier);
+    trackerNotifier.addCustomItem(widget.combo.id, newItem);
+
+    bool savedToCloud = false;
+    if (FirebaseConfig.isFirebaseInitialized) {
+      try {
+        final user = ref.read(authStateProvider).value;
+        if (user != null) {
+          final todayStr = MealTrackingDatePolicy.formatYmd(
+            MealTrackingDatePolicy.clinicToday(),
+          );
+          if (MealTrackingDatePolicy.validateString(todayStr).canLog) {
+            final activePlan = ref
+                .read(
+                  userActivePlanProvider(
+                    ActivePlanParams(userId: user.uid, localDate: todayStr),
+                  ),
+                )
+                .value;
+            await trackerNotifier.tickCombination(
+              combination: widget.combo,
+              userId: user.uid,
+              planId: activePlan?.planId ?? 'diet2dine_plan_standard',
+              planVersion: activePlan?.version ?? 1,
+              totalAssignedMeals: (activePlan?.meals.isNotEmpty ?? false)
+                  ? activePlan!.meals.length
+                  : 3,
+              status: 'completed',
+              patientNote:
+                  'Added extra food: ${newItem.displayText} (+$calories kcal, P ${protein.toStringAsFixed(1)}g, C ${_carbsGrams.toStringAsFixed(1)}g, F ${_fatsGrams.toStringAsFixed(1)}g)',
+              localDate: todayStr,
+            );
+            savedToCloud = true;
+          }
+        }
+      } catch (e) {
+        debugPrint('[AddComboItemModal] Cloud sync note: $e');
+      }
+    }
+
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -365,7 +492,9 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Added "$name" (${_qtyController.text.trim()} ${FoodMeasurementUnits.shortLabel(_selectedUnit)} • +$calories kcal) to combo checklist!',
+                savedToCloud
+                    ? 'Saved "$name" ($qtyStr ${FoodMeasurementUnits.shortLabel(_selectedUnit)} • +$calories kcal) to combo & cloud log!'
+                    : 'Added "$name" ($qtyStr ${FoodMeasurementUnits.shortLabel(_selectedUnit)} • +$calories kcal) to combo checklist!',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
@@ -476,7 +605,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Add Other Food I Ate',
+                              "Today's Food",
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
@@ -595,6 +724,69 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                             ),
                           ),
                         ),
+                        Builder(
+                          builder: (_) {
+                            final recipes = ref.watch(clinicalRecipesProvider).value ??
+                                ClinicalRecipesData.recipes;
+                            final matches = _matchingLibrarySuggestions(
+                              _nameController.text,
+                              recipes,
+                            );
+                            if (matches.isEmpty ||
+                                _nameController.text.trim().toLowerCase() ==
+                                    matches.first.name.toLowerCase()) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: SizedBox(
+                                height: 34,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: matches.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 6),
+                                  itemBuilder: (_, idx) {
+                                    final r = matches[idx];
+                                    return ActionChip(
+                                      label: Text(
+                                        '${r.name} • ${r.calories} kcal',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: textColor,
+                                        ),
+                                      ),
+                                      backgroundColor:
+                                          primaryColor.withValues(alpha: 0.08),
+                                      side: BorderSide(
+                                        color: primaryColor.withValues(alpha: 0.25),
+                                      ),
+                                      onPressed: () {
+                                        HapticFeedback.selectionClick();
+                                        setState(() {
+                                          _manualNutritionOverride = false;
+                                          _nameController.text = r.name;
+                                          _qtyController.text = r
+                                                      .effectiveReferenceQuantity ==
+                                                  r.effectiveReferenceQuantity
+                                                      .roundToDouble()
+                                              ? r.effectiveReferenceQuantity
+                                                  .toInt()
+                                                  .toString()
+                                              : r.effectiveReferenceQuantity
+                                                  .toString();
+                                          _selectedUnit = r.effectiveReferenceUnit;
+                                          _recalculateNutrients();
+                                        });
+                                      },
+                                    );
+                                  },
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                         const SizedBox(height: 12),
 
                         // Quantity & Measuring Unit Row
@@ -668,52 +860,54 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                         const SizedBox(height: 12),
 
                         // Portion Size Selector
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Text(
-                              'Size:',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
-                                color: textColor,
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Text(
+                                'Size:',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: textColor,
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 10),
                             ...['Small', 'Medium', 'Large'].map((s) {
                               final isSel = _selectedSize == s;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: InkWell(
-                                  onTap: () => setState(() {
-                                    _selectedSize = s;
-                                    _manualNutritionOverride = false;
-                                    _recalculateNutrients();
-                                  }),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(
+                              return InkWell(
+                                onTap: () => setState(() {
+                                  _selectedSize = s;
+                                  _manualNutritionOverride = false;
+                                  _recalculateNutrients();
+                                }),
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: isSel
+                                        ? primaryColor
+                                        : (isDark
+                                            ? Colors.grey.withValues(alpha: 0.12)
+                                            : const Color(0xFFF3F4F6)),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
                                       color: isSel
                                           ? primaryColor
-                                          : (isDark
-                                              ? Colors.grey.withValues(alpha: 0.12)
-                                              : const Color(0xFFF3F4F6)),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: isSel
-                                            ? primaryColor
-                                            : borderColor.withValues(alpha: 0.5),
-                                      ),
+                                          : borderColor.withValues(alpha: 0.5),
                                     ),
-                                    child: Text(
-                                      s,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight:
-                                            isSel ? FontWeight.bold : FontWeight.w500,
-                                        color: isSel ? Colors.white : textColor,
-                                      ),
+                                  ),
+                                  child: Text(
+                                    s,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight:
+                                          isSel ? FontWeight.bold : FontWeight.w500,
+                                      color: isSel ? Colors.white : textColor,
                                     ),
                                   ),
                                 ),

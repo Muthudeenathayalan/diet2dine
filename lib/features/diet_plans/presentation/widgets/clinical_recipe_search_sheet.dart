@@ -523,7 +523,6 @@ class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
                     recipe: recipe,
                     onAddToMeal: () {
                       widget.onRecipeSelected(recipe);
-                      Navigator.of(context).pop();
                       if (context.mounted) {
                         Navigator.of(context).pop();
                       }

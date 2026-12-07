@@ -10,10 +10,11 @@ class RecipeRepository {
   RecipeRepository({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseConfig.firestore;
 
-  Stream<List<ClinicalRecipeModel>> streamCloudRecipes() {
+  Stream<List<ClinicalRecipeModel>> streamCloudRecipes({int limit = 300}) {
     return _firestore
         .collection('master_recipes')
         .orderBy('name')
+        .limit(limit)
         .snapshots()
         .map((snap) {
       return snap.docs

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/firebase/firebase_config.dart';
+import '../../meals/models/meal_tracking_date_policy.dart';
 import '../models/diet_plan_model.dart';
 import '../models/meal_model.dart';
 
@@ -82,9 +83,35 @@ class DietPlanRepository {
         .where('userId', isEqualTo: userId)
         .snapshots()
         .map((snapshot) {
-          final list = snapshot.docs
-              .map((doc) => DietPlanModel.fromMap(doc.data(), doc.id))
-              .toList();
+          final docs = snapshot.docs;
+          final hasVersionedDocs = docs.any(
+            (d) =>
+                d.id.startsWith('plan_${userId}_v') ||
+                (d.data()['version'] as num?)?.toInt() != null &&
+                    d.id != 'plan_$userId',
+          );
+          final seenVersions = <int>{};
+          final list = <DietPlanModel>[];
+          final sortedDocs = docs.toList()
+            ..sort((a, b) {
+              final va = (a.data()['version'] as num?)?.toInt() ?? 0;
+              final vb = (b.data()['version'] as num?)?.toInt() ?? 0;
+              return vb.compareTo(va);
+            });
+          for (final doc in sortedDocs) {
+            final data = doc.data();
+            if (hasVersionedDocs &&
+                (doc.id == 'plan_$userId' || data['sourceVersionId'] != null)) {
+              continue; // Hide backwards-compatible pointer doc from history UI
+            }
+            final plan = DietPlanModel.fromMap(data, doc.id);
+            if (!plan.isDraft &&
+                plan.version > 0 &&
+                !seenVersions.add(plan.version)) {
+              continue; // Deduplicate legacy duplicate version docs
+            }
+            list.add(plan);
+          }
           list.sort((a, b) => b.version.compareTo(a.version));
           return list;
         });
@@ -107,13 +134,15 @@ class DietPlanRepository {
         .doc(userId)
         .collection('meal_logs')
         .where('localDate', isEqualTo: todayStr)
-        .where('completed', isEqualTo: true)
         .get();
 
-    if (logsSnap.docs.isEmpty) return proposedMeals;
+    final completedDocs = logsSnap.docs
+        .where((d) => d.data()['completed'] == true)
+        .toList();
+    if (completedDocs.isEmpty) return proposedMeals;
 
     final completedSlots = <String>{};
-    for (final d in logsSnap.docs) {
+    for (final d in completedDocs) {
       final slot = ((d.data()['slotId'] ?? d.data()['mealId']) as String? ?? '')
           .toLowerCase();
       if (slot.isNotEmpty) completedSlots.add(slot);
@@ -126,13 +155,13 @@ class DietPlanRepository {
           .collection('diet_plans')
           .where('userId', isEqualTo: userId)
           .where('status', isEqualTo: 'published')
-          .limit(1)
           .get();
       if (prevSnap.docs.isEmpty) return proposedMeals;
-      prevPlan = DietPlanModel.fromMap(
-        prevSnap.docs.first.data(),
-        prevSnap.docs.first.id,
-      );
+      final parsedPrev = prevSnap.docs
+          .map((d) => DietPlanModel.fromMap(d.data(), d.id))
+          .toList()
+        ..sort((a, b) => b.version.compareTo(a.version));
+      prevPlan = parsedPrev.first;
     } catch (e) {
       debugPrint('[DietPlanRepository] Previous plan lookup skipped: $e');
       return proposedMeals;
@@ -291,7 +320,9 @@ class DietPlanRepository {
       }
     }
 
-    final todayStr = DateTime.now().toIso8601String().split('T').first;
+    final todayStr = MealTrackingDatePolicy.formatYmd(
+      MealTrackingDatePolicy.clinicToday(),
+    );
     final nextVersion = await _getNextVersionForUser(plan.userId);
     final protectedMeals = await _applyCompletedMealProtection(
       userId: plan.userId,
@@ -310,12 +341,43 @@ class DietPlanRepository {
     );
 
     final batch = _firestore.batch();
+    // If this plan takes effect today or earlier, archive previously active published
+    // plans whose start date <= today so there is strictly one active prescription.
+    final effectiveNow =
+        versionedPlan.effectiveStartDate.isEmpty ||
+        versionedPlan.effectiveStartDate.compareTo(todayStr) <= 0;
+    if (effectiveNow) {
+      final existingPublishedSnap = await _firestore
+          .collection('diet_plans')
+          .where('userId', isEqualTo: plan.userId)
+          .where('status', isEqualTo: 'published')
+          .get();
+      for (final oldDoc in existingPublishedSnap.docs) {
+        if (oldDoc.id == versionedId || oldDoc.id == 'plan_${plan.userId}') {
+          continue;
+        }
+        final oldStart = (oldDoc.data()['effectiveStartDate'] as String?) ?? '';
+        if (oldStart.isEmpty || oldStart.compareTo(todayStr) <= 0) {
+          batch.set(oldDoc.reference, {
+            'status': 'archived',
+            'archivedBy': adminId,
+            'archivedAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+      }
+    }
+
     final versionRef = _firestore.collection('diet_plans').doc(versionedId);
     batch.set(versionRef, {
       ...versionedPlan.toMap(),
       'publishedAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+
+    if (plan.planId.startsWith('draft_') && plan.planId != versionedId) {
+      batch.delete(_firestore.collection('diet_plans').doc(plan.planId));
+    }
 
     // Active pointer doc for backwards compatibility with single-doc lookups
     final activePointerRef = _firestore.collection('diet_plans').doc('plan_${plan.userId}');

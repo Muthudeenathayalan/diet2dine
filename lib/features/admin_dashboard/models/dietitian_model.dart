@@ -41,7 +41,7 @@ class DietitianModel {
     return DietitianModel(
       uid: docId,
       email: map['email'] as String? ?? '',
-      displayName: map['displayName'] as String? ?? 'Dietitian',
+      displayName: map['displayName'] as String? ?? 'Nutritionist',
       role: map['role'] as String? ?? 'dietitian',
       specialization: map['specialization'] as String? ?? 'Clinical Nutrition',
       phone: map['phone'] as String? ?? '',

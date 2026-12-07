@@ -409,7 +409,7 @@ Status: Month 1 Clinical Transformation Accomplished!
     );
   }
 
-  // TAB 1: OVERVIEW & DOCTOR'S LETTER
+  // TAB 1: OVERVIEW & CLINICAL NOTE
   Widget _buildOverviewTab(
     BuildContext context,
     bool isDark,

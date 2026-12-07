@@ -30,8 +30,11 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
   final Map<String, TextEditingController> _bookingNoteControllers = {};
   final Map<String, TextEditingController> _bookingTimeControllers = {};
   final Set<String> _busyBookingIds = {};
+  final Set<String> _busyRequestIds = {};
+  final Set<String> _markedReadRequestIds = {};
+  String? _selectedRequestId;
   String _section = 'messages'; // 'messages' | 'consultations' | 'intakes'
-  String _messageFilter = 'open'; // 'open' | 'unread' | 'all'
+  String _messageFilter = 'all'; // 'open' | 'unread' | 'all'
 
   @override
   void dispose() {
@@ -67,7 +70,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
 
   Future<void> _sendResponse(HelpRequestModel req) async {
     final adminUser = ref.read(currentUserModelProvider).value;
-    if (adminUser == null) return;
+    if (adminUser == null || _busyRequestIds.contains(req.id)) return;
     final controller = _getController(req.id);
     final responseText = controller.text.trim();
 
@@ -81,19 +84,44 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
       return;
     }
 
-    final ok = await ref.read(helpRequestControllerProvider.notifier).reply(
-          requestId: req.id,
-          adminResponse: responseText,
-          adminId: adminUser.uid,
-        );
+    setState(() => _busyRequestIds.add(req.id));
+    try {
+      final ok = await ref.read(helpRequestControllerProvider.notifier).reply(
+            requestId: req.id,
+            adminResponse: responseText,
+            adminId: adminUser.uid,
+            adminName: adminUser.displayName,
+          );
 
-    if (mounted && ok) {
-      controller.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Response delivered & notification queued for patient.'),
-          backgroundColor: AdminColors.primary,
-        ),
+      if (mounted && ok) {
+        controller.clear();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Reply sent & delivered to patient.'),
+            backgroundColor: AdminColors.primary,
+          ),
+        );
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to deliver reply. Please retry.'),
+            backgroundColor: AdminColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyRequestIds.remove(req.id));
+    }
+  }
+
+  void _selectRequestConversation(HelpRequestModel req) {
+    setState(() => _selectedRequestId = req.id);
+    if (req.unreadByAdmin && !_markedReadRequestIds.contains(req.id)) {
+      _markedReadRequestIds.add(req.id);
+      Future.microtask(
+        () => ref
+            .read(helpRequestControllerProvider.notifier)
+            .markReadByAdmin(req.id),
       );
     }
   }
@@ -341,7 +369,14 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
       children: [
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
+            ChoiceChip(
+              label: const Text('All Conversations'),
+              selected: _messageFilter == 'all',
+              selectedColor: AdminColors.peachSurface,
+              onSelected: (_) => setState(() => _messageFilter = 'all'),
+            ),
             ChoiceChip(
               label: const Text('Open'),
               selected: _messageFilter == 'open',
@@ -353,12 +388,6 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
               selected: _messageFilter == 'unread',
               selectedColor: AdminColors.peachSurface,
               onSelected: (_) => setState(() => _messageFilter = 'unread'),
-            ),
-            ChoiceChip(
-              label: const Text('All Requests'),
-              selected: _messageFilter == 'all',
-              selectedColor: AdminColors.peachSurface,
-              onSelected: (_) => setState(() => _messageFilter = 'all'),
             ),
           ],
         ),
@@ -390,266 +419,465 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
               );
             }
 
-            return Column(
-              children: filtered.map((req) {
-                final isResolved = req.status == 'resolved';
-                final dateFormatted = req.createdAt != null
-                    ? DateFormat('MMM d, yyyy • h:mm a').format(req.createdAt!)
-                    : '';
+            final selected = filtered
+                    .where((r) => r.id == _selectedRequestId)
+                    .firstOrNull ??
+                filtered.first;
 
-                return NourishCard(
-                  margin: const EdgeInsets.only(bottom: 18),
-                  padding: const EdgeInsets.all(22),
-                  child: Column(
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 860;
+                final listPanel = _buildConversationListPanel(
+                  filtered: filtered,
+                  selectedId: selected.id,
+                  patients: patients,
+                );
+                final threadPanel = _buildConversationThreadPanel(
+                  req: selected,
+                  patients: patients,
+                  staff: staff,
+                );
+
+                if (isWide) {
+                  return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CircleAvatar(
-                                backgroundColor: AdminColors.peachSurface,
-                                foregroundColor: AdminColors.primary,
-                                radius: 16,
-                                child: const Icon(Icons.person, size: 18),
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                req.userName,
-                                style: AppTypography.title(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              if (req.unreadByAdmin) ...[
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AdminColors.primary,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: const Text(
-                                    'UNREAD',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (req.unreadByAdmin)
-                                TextButton.icon(
-                                  onPressed: () => ref
-                                      .read(helpRequestRepositoryProvider)
-                                      .markReadByAdmin(req.id),
-                                  icon: const Icon(
-                                    Icons.mark_email_read_outlined,
-                                    size: 16,
-                                  ),
-                                  label: const Text('Mark Read'),
-                                ),
-                              Chip(
-                                label: Text(
-                                  isResolved ? 'Resolved' : 'Needs Response',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: isResolved
-                                        ? AdminColors.primary
-                                        : AdminColors.textMain,
-                                  ),
-                                ),
-                                backgroundColor: isResolved
-                                    ? AdminColors.peachSurface
-                                    : const Color(0xFFFDECE9),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      _buildRequesterDetailsBanner(
-                        userId: req.userId,
-                        fallbackName: req.userName,
-                        fallbackEmail: req.userEmail,
-                        patients: patients,
-                      ),
-                      Text(
-                        req.subject,
-                        style: AppTypography.serifHeading(fontSize: 20),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        req.message,
-                        style: AppTypography.bodyText(fontSize: 16),
-                      ),
-                      if (req.mealName != null) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AdminColors.peachSurface,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'Linked Meal: ${req.mealName}',
-                            style: AppTypography.caption(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: AdminColors.primary,
-                            ),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 6),
-                      Text(
-                        'Submitted $dateFormatted',
-                        style: AppTypography.caption(fontSize: 13),
-                      ),
-                      const Divider(height: 28),
-                      if (!isResolved &&
-                          req.category == 'clinical_intake_review') ...[
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 16),
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color:
-                                const Color(0xFF16A34A).withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: const Color(0xFF16A34A)
-                                  .withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.health_and_safety_rounded,
-                                color: Color(0xFF16A34A),
-                                size: 24,
-                              ),
-                              const SizedBox(width: 12),
-                              const Expanded(
-                                child: Text(
-                                  'Clinical Health Intake awaiting approval.',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF16A34A),
-                                  ),
-                                ),
-                              ),
-                              ElevatedButton.icon(
-                                onPressed: () async {
-                                  final staffName =
-                                      staff?.displayName ?? 'Your Dietitian';
-                                  await ref
-                                      .read(clinicalIntakeProvider.notifier)
-                                      .approvePatientIntake(
-                                        req.userId,
-                                        adminName: staffName,
-                                      );
-                                  await ref
-                                      .read(
-                                        helpRequestControllerProvider.notifier,
-                                      )
-                                      .reply(
-                                        requestId: req.id,
-                                        adminResponse:
-                                            'Your Clinical Health Intake has been reviewed and approved by $staffName! Your personalized plan is being prepared.',
-                                        adminId: staff?.uid ?? 'staff',
-                                      );
-                                },
-                                icon: const Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 16,
-                                ),
-                                label: const Text('Approve Intake'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF16A34A),
-                                  foregroundColor: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      if (isResolved && req.adminResponse != null)
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color:
-                                AdminColors.peachSurface.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AdminColors.border),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Sent Clinical Response:',
-                                style: AppTypography.caption(
-                                  fontWeight: FontWeight.bold,
-                                  color: AdminColors.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                req.adminResponse!,
-                                style: AppTypography.bodyText(fontSize: 15),
-                              ),
-                            ],
-                          ),
-                        )
-                      else ...[
-                        Text(
-                          'Reply to Patient:',
-                          style: AppTypography.title(fontSize: 16),
-                        ),
-                        const SizedBox(height: 8),
-                        NourishTextField(
-                          label: '',
-                          hint:
-                              'Type your clinical recommendation or meal adjustment...',
-                          controller: _getController(req.id),
-                          minLines: 2,
-                          maxLines: 4,
-                        ),
-                        const SizedBox(height: 12),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: NourishButton(
-                            text: 'Send Clinical Response & Resolve',
-                            height: 48,
-                            onPressed: () => _sendResponse(req),
-                          ),
-                        ),
-                      ],
+                      SizedBox(width: 340, child: listPanel),
+                      const SizedBox(width: 16),
+                      Expanded(child: threadPanel),
                     ],
-                  ),
+                  );
+                }
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    listPanel,
+                    const SizedBox(height: 16),
+                    threadPanel,
+                  ],
                 );
-              }).toList(),
+              },
             );
           },
         ),
       ],
+    );
+  }
+
+  Widget _buildConversationListPanel({
+    required List<HelpRequestModel> filtered,
+    required String selectedId,
+    required List<UserModel> patients,
+  }) {
+    return NourishCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Text(
+              'Patient Conversations (${filtered.length})',
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.bold,
+                color: AdminColors.textMain,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...filtered.map((req) {
+            final isSelected = req.id == selectedId;
+            final patient = patients.where((u) => u.uid == req.userId).firstOrNull;
+            final displayName =
+                (patient?.displayName.trim().isNotEmpty ?? false)
+                    ? patient!.displayName
+                    : req.userName;
+            final preview = req.latestPreviewText;
+            final timeStr = DateFormat('MMM d, h:mm a').format(req.latestActivityAt);
+
+            return InkWell(
+              onTap: () => _selectRequestConversation(req),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AdminColors.primary.withValues(alpha: 0.08)
+                      : AdminColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isSelected
+                        ? AdminColors.primary
+                        : (req.unreadByAdmin
+                              ? AdminColors.amber
+                              : AdminColors.borderLight),
+                    width: isSelected ? 1.5 : 1.0,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 14,
+                          backgroundColor: isSelected
+                              ? AdminColors.primary
+                              : AdminColors.peachSurface,
+                          foregroundColor: isSelected
+                              ? Colors.white
+                              : AdminColors.primary,
+                          child: Text(
+                            displayName.isNotEmpty
+                                ? displayName[0].toUpperCase()
+                                : 'P',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.bold,
+                              color: AdminColors.textMain,
+                            ),
+                          ),
+                        ),
+                        if (req.unreadByAdmin)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AdminColors.primary,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'UNREAD',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      req.subject,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AdminColors.primaryDeep,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      preview,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AdminColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          timeStr,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AdminColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          req.status == 'resolved' ? 'Answered' : 'Open',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: req.status == 'resolved'
+                                ? AdminColors.success
+                                : const Color(0xFFB45309),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConversationThreadPanel({
+    required HelpRequestModel req,
+    required List<UserModel> patients,
+    required UserModel? staff,
+  }) {
+    final isResolved = req.status == 'resolved';
+    final isBusy = _busyRequestIds.contains(req.id);
+    final thread = req.effectiveThread;
+
+    return NourishCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    req.subject,
+                    style: AppTypography.serifHeading(fontSize: 20),
+                  ),
+                  if (req.mealName != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Linked Meal: ${req.mealName}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AdminColors.primary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (req.unreadByAdmin)
+                    TextButton.icon(
+                      onPressed: () => ref
+                          .read(helpRequestControllerProvider.notifier)
+                          .markReadByAdmin(req.id),
+                      icon: const Icon(Icons.mark_email_read_outlined, size: 16),
+                      label: const Text('Mark Read'),
+                    ),
+                  Chip(
+                    label: Text(
+                      isResolved ? 'Answered' : 'Open • Needs Response',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: isResolved
+                            ? AdminColors.primary
+                            : AdminColors.textMain,
+                      ),
+                    ),
+                    backgroundColor: isResolved
+                        ? AdminColors.peachSurface
+                        : const Color(0xFFFDECE9),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          _buildRequesterDetailsBanner(
+            userId: req.userId,
+            fallbackName: req.userName,
+            fallbackEmail: req.userEmail,
+            patients: patients,
+          ),
+          if (!isResolved && req.category == 'clinical_intake_review')
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF16A34A).withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFF16A34A).withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.health_and_safety_rounded,
+                    color: Color(0xFF16A34A),
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Clinical Health Intake awaiting approval.',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF16A34A),
+                      ),
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      final staffName =
+                          staff?.displayName ?? 'Your Nutritionist';
+                      await ref
+                          .read(clinicalIntakeProvider.notifier)
+                          .approvePatientIntake(
+                            req.userId,
+                            adminName: staffName,
+                          );
+                      await ref
+                          .read(helpRequestControllerProvider.notifier)
+                          .reply(
+                            requestId: req.id,
+                            adminResponse:
+                                'Your Clinical Health Intake has been reviewed and approved by $staffName! Your personalized plan is being prepared.',
+                            adminId: staff?.uid ?? 'staff',
+                            adminName: staffName,
+                          );
+                    },
+                    icon: const Icon(Icons.check_circle_rounded, size: 16),
+                    label: const Text('Approve Intake'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF16A34A),
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const Divider(height: 22),
+          // Complete Conversation History
+          if (thread.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'No messages in this thread yet.',
+                style: TextStyle(color: AdminColors.textSecondary),
+              ),
+            )
+          else
+            ...thread.map((m) {
+              final isAdminMsg = m.isAdmin;
+              final timeText = m.sentAt != null
+                  ? DateFormat('MMM d, yyyy • h:mm a').format(m.sentAt!)
+                  : '';
+              return Align(
+                alignment:
+                    isAdminMsg ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isAdminMsg
+                        ? AdminColors.primary.withValues(alpha: 0.1)
+                        : AdminColors.background,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isAdminMsg
+                          ? AdminColors.primary.withValues(alpha: 0.35)
+                          : AdminColors.borderLight,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isAdminMsg
+                                ? Icons.medical_services_rounded
+                                : Icons.person_outline_rounded,
+                            size: 14,
+                            color: isAdminMsg
+                                ? AdminColors.primary
+                                : AdminColors.textSecondary,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            isAdminMsg
+                                ? '${m.senderName} (Care Team)'
+                                : '${m.senderName} (Patient)',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: isAdminMsg
+                                  ? AdminColors.primaryDeep
+                                  : AdminColors.textMain,
+                            ),
+                          ),
+                          if (timeText.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              timeText,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: AdminColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        m.text,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: AdminColors.textMain,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          const Divider(height: 24),
+          Text(
+            'Send Reply to Patient',
+            style: AppTypography.title(fontSize: 15),
+          ),
+          const SizedBox(height: 8),
+          NourishTextField(
+            label: '',
+            hint: 'Type a direct reply or clinical recommendation...',
+            controller: _getController(req.id),
+            minLines: 2,
+            maxLines: 4,
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: NourishButton(
+              text: isBusy ? 'Sending...' : 'Send Reply',
+              height: 44,
+              onPressed: isBusy ? null : () => _sendResponse(req),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -978,7 +1206,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                         .read(clinicalIntakeProvider.notifier)
                         .approvePatientIntake(
                           p.uid,
-                          adminName: staff?.displayName ?? 'Assigned Dietitian',
+                          adminName: staff?.displayName ?? 'Assigned Nutritionist',
                         );
                   },
                   icon: const Icon(Icons.check_circle_outline, size: 16),

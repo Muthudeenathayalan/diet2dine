@@ -1,76 +1,484 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/controllers/auth_controller.dart';
+import '../../../meals/controllers/meal_controller.dart';
+import '../../controllers/diet_plan_controller.dart';
+import '../../models/meal_model.dart';
+
+class _IngredientRule {
+  final List<String> keywords;
+  final String name;
+  final String category;
+  final String qty;
+  final String emoji;
+
+  const _IngredientRule({
+    required this.keywords,
+    required this.name,
+    required this.category,
+    required this.qty,
+    required this.emoji,
+  });
+}
 
 /// Smart Weekly Grocery & Shopping List Generator.
-/// Automatically compiles and aggregates ingredients from the patient's
-/// prescribed meal combinations and clinical recipes into a shopping checklist.
+/// Extracts and aggregates the exact buyable ingredients from the patient's
+/// Nutritionist-assigned diet plan meals and food combinations.
 class SmartGroceryListModal extends StatefulWidget {
-  const SmartGroceryListModal({super.key});
+  final List<MealModel>? assignedMeals;
 
-  static Future<void> show(BuildContext context) {
+  const SmartGroceryListModal({
+    super.key,
+    this.assignedMeals,
+  });
+
+  static Future<void> show(
+    BuildContext context, {
+    List<MealModel>? assignedMeals,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const SmartGroceryListModal(),
+      builder: (_) => SmartGroceryListModal(assignedMeals: assignedMeals),
     );
   }
 
+  /// Derives concrete buyable weekly grocery items from assigned diet plan meals.
+  static List<GroceryListItem> buildItemsForMeals(List<MealModel> meals) {
+    if (meals.isEmpty) return const [];
+
+    final Map<String, _AggregatedGrocery> extracted = {};
+
+    void addItem({
+      required String name,
+      required String category,
+      required String qty,
+      required String emoji,
+    }) {
+      final key = name.trim().toLowerCase();
+      if (key.isEmpty) return;
+      final existing = extracted[key];
+      if (existing != null) {
+        existing.occurrences += 1;
+      } else {
+        extracted[key] = _AggregatedGrocery(
+          name: name.trim(),
+          category: category,
+          qty: qty,
+          emoji: emoji,
+          occurrences: 1,
+        );
+      }
+    }
+
+    for (final meal in meals) {
+      final rawSources = <String>[
+        meal.name,
+        meal.description,
+        ...meal.foodItems.map((f) => '${f.name} ${f.formattedQuantity}'),
+      ];
+      final combinedLower = rawSources.join(' • ').toLowerCase();
+
+      int matchedRulesForMeal = 0;
+      for (final rule in _ingredientRules) {
+        if (rule.keywords.any((kw) => combinedLower.contains(kw))) {
+          addItem(
+            name: rule.name,
+            category: rule.category,
+            qty: rule.qty,
+            emoji: rule.emoji,
+          );
+          matchedRulesForMeal++;
+        }
+      }
+
+      if (meal.foodItems.isNotEmpty) {
+        for (final fi in meal.foodItems) {
+          final lowerItem = fi.name.toLowerCase();
+          final covered = _ingredientRules.any(
+            (r) => r.keywords.any((kw) => lowerItem.contains(kw)),
+          );
+          if (!covered && fi.name.trim().isNotEmpty) {
+            final qtyText = fi.formattedQuantity.trim();
+            addItem(
+              name: fi.name.trim(),
+              category: _categoryForFoodType('${fi.name} ${meal.mealType}'),
+              qty: qtyText.isNotEmpty
+                  ? '$qtyText × plan'
+                  : 'Weekly pack',
+              emoji: '🥗',
+            );
+          }
+        }
+      } else if (matchedRulesForMeal == 0 && meal.name.trim().isNotEmpty) {
+        addItem(
+          name: meal.name.trim(),
+          category: 'Grains & Flours',
+          qty: meal.portion.trim().isNotEmpty
+              ? meal.portion.trim()
+              : 'Weekly stock',
+          emoji: '🍲',
+        );
+      }
+    }
+
+    return extracted.values
+        .map(
+          (g) => GroceryListItem(
+            name: g.name,
+            category: g.category,
+            qty: g.occurrences > 1 ? '${g.qty} (${g.occurrences}x meals)' : g.qty,
+            emoji: g.emoji,
+          ),
+        )
+        .toList();
+  }
+
+  static String _categoryForFoodType(String rawCat) {
+    final lower = rawCat.toLowerCase();
+    if (lower.contains('veg') || lower.contains('fruit') || lower.contains('salad')) {
+      return 'Vegetables';
+    }
+    if (lower.contains('dairy') ||
+        lower.contains('protein') ||
+        lower.contains('egg') ||
+        lower.contains('meat')) {
+      return 'Dairy & Protein';
+    }
+    if (lower.contains('nut') || lower.contains('seed')) {
+      return 'Nuts & Seeds';
+    }
+    if (lower.contains('drink') ||
+        lower.contains('juice') ||
+        lower.contains('chutney') ||
+        lower.contains('spice')) {
+      return 'Spices & Pantry';
+    }
+    return 'Grains & Flours';
+  }
+
+  static const List<_IngredientRule> _ingredientRules = [
+    _IngredientRule(
+      keywords: ['idli', 'dosa', 'uttapam', 'appam', 'pesarattu'],
+      name: 'Idli Rice & Whole Urad Dal (Batter)',
+      category: 'Grains & Flours',
+      qty: '1 kg + 500g',
+      emoji: '🌾',
+    ),
+    _IngredientRule(
+      keywords: ['pesarattu', 'green gram', 'moong', 'chilla', 'mung'],
+      name: 'Whole Green Moong / Yellow Moong Dal',
+      category: 'Dairy & Protein',
+      qty: '500g pack',
+      emoji: '🫘',
+    ),
+    _IngredientRule(
+      keywords: ['sambar', 'dal', 'kootu', 'rasam', 'lentil', 'khichdi', 'pongal'],
+      name: 'Toor Dal / Masoor Dal',
+      category: 'Grains & Flours',
+      qty: '500g pack',
+      emoji: '🍲',
+    ),
+    _IngredientRule(
+      keywords: ['poha', 'aval'],
+      name: 'Red / White Flattened Rice (Poha)',
+      category: 'Grains & Flours',
+      qty: '500g pack',
+      emoji: '🥣',
+    ),
+    _IngredientRule(
+      keywords: ['upma', 'rava', 'sooji', 'semiya', 'vermicelli'],
+      name: 'Roasted Rava (Sooji) / Vermicelli',
+      category: 'Grains & Flours',
+      qty: '500g pack',
+      emoji: '🌾',
+    ),
+    _IngredientRule(
+      keywords: ['oats', 'porridge', 'muesli'],
+      name: 'Rolled / Steel-Cut Oats',
+      category: 'Grains & Flours',
+      qty: '500g pouch',
+      emoji: '🥣',
+    ),
+    _IngredientRule(
+      keywords: ['ragi', 'finger millet', 'malt'],
+      name: 'Organic Ragi Flour (Finger Millet)',
+      category: 'Grains & Flours',
+      qty: '1 kg pack',
+      emoji: '🌾',
+    ),
+    _IngredientRule(
+      keywords: ['millet', 'kambu', 'bajra', 'jowar', 'thinai', 'varagu', 'quinoa'],
+      name: 'Whole Millets / Quinoa',
+      category: 'Grains & Flours',
+      qty: '500g pack',
+      emoji: '🌾',
+    ),
+    _IngredientRule(
+      keywords: ['roti', 'chapati', 'phulka', 'paratha', 'wheat', 'thepla', 'bread', 'toast'],
+      name: 'Whole Wheat Chakki Atta / Multigrain Bread',
+      category: 'Grains & Flours',
+      qty: '1 kg pack',
+      emoji: '🫓',
+    ),
+    _IngredientRule(
+      keywords: ['rice', 'pulao', 'biryani', 'curd rice', 'lemon rice', 'jeera rice'],
+      name: 'Aged Sona Masoori / Basmati Rice',
+      category: 'Grains & Flours',
+      qty: '1 kg pack',
+      emoji: '🍚',
+    ),
+    _IngredientRule(
+      keywords: ['paneer'],
+      name: 'Fresh Low-Fat Paneer',
+      category: 'Dairy & Protein',
+      qty: '500g block',
+      emoji: '🧀',
+    ),
+    _IngredientRule(
+      keywords: ['tofu', 'soya'],
+      name: 'Firm Tofu / Soya Chunks',
+      category: 'Dairy & Protein',
+      qty: '400g pack',
+      emoji: '🫘',
+    ),
+    _IngredientRule(
+      keywords: ['curd', 'yogurt', 'raita', 'buttermilk', 'chaas', 'neer mor', 'lassi'],
+      name: 'Fresh Set Curd / Greek Yogurt',
+      category: 'Dairy & Protein',
+      qty: '1 kg tub',
+      emoji: '🥛',
+    ),
+    _IngredientRule(
+      keywords: ['milk', 'smoothie', 'shake', 'badam milk', 'turmeric', 'coffee', 'tea', 'chai'],
+      name: 'Toned Milk / Unsweetened Almond Milk',
+      category: 'Dairy & Protein',
+      qty: '2 Litres',
+      emoji: '🥛',
+    ),
+    _IngredientRule(
+      keywords: ['egg', 'omelette', 'bhurji'],
+      name: 'Farm Fresh Organic Eggs',
+      category: 'Dairy & Protein',
+      qty: '12 pack',
+      emoji: '🥚',
+    ),
+    _IngredientRule(
+      keywords: ['chicken', 'tikka'],
+      name: 'Lean Skinless Chicken Breast',
+      category: 'Dairy & Protein',
+      qty: '750g',
+      emoji: '🍗',
+    ),
+    _IngredientRule(
+      keywords: ['fish', 'salmon', 'rohu', 'prawn', 'seafood'],
+      name: 'Fresh Fish Fillet / Prawns',
+      category: 'Dairy & Protein',
+      qty: '500g',
+      emoji: '🐟',
+    ),
+    _IngredientRule(
+      keywords: ['chana', 'chickpea', 'rajma', 'sundal', 'sprout', 'kabuli'],
+      name: 'Kabuli Chana / Rajma / Black Chickpeas',
+      category: 'Dairy & Protein',
+      qty: '500g pack',
+      emoji: '🫘',
+    ),
+    _IngredientRule(
+      keywords: ['chutney', 'coconut', 'nariyal'],
+      name: 'Fresh Coconut & Roasted Gram Dal (Pottukadalai)',
+      category: 'Nuts & Seeds',
+      qty: '2 coconuts + 200g',
+      emoji: '🥥',
+    ),
+    _IngredientRule(
+      keywords: ['spinach', 'palak', 'greens', 'keerai', 'methi'],
+      name: 'Fresh Palak (Spinach) / Leafy Greens',
+      category: 'Vegetables',
+      qty: '3 bunches',
+      emoji: '🥬',
+    ),
+    _IngredientRule(
+      keywords: ['mint', 'pudina', 'coriander', 'kothmir'],
+      name: 'Fresh Mint (Pudina) & Coriander',
+      category: 'Vegetables',
+      qty: '2 bunches each',
+      emoji: '🌿',
+    ),
+    _IngredientRule(
+      keywords: ['curry', 'sambar', 'poha', 'upma', 'rasam', 'buttermilk'],
+      name: 'Curry Leaves, Mustard Seeds & Ginger',
+      category: 'Spices & Pantry',
+      qty: '2 bunches + 100g',
+      emoji: '🌿',
+    ),
+    _IngredientRule(
+      keywords: ['carrot', 'beetroot', 'abc', 'juice'],
+      name: 'Fresh Carrots & Beetroot',
+      category: 'Vegetables',
+      qty: '500g each',
+      emoji: '🥕',
+    ),
+    _IngredientRule(
+      keywords: ['cucumber', 'salad', 'kachumber', 'raita'],
+      name: 'Crisp Cucumbers & Salad Greens',
+      category: 'Vegetables',
+      qty: '500g',
+      emoji: '🥒',
+    ),
+    _IngredientRule(
+      keywords: ['tomato', 'onion', 'sabzi', 'curry', 'sambar', 'chutney'],
+      name: 'Country Onions & Ripe Tomatoes',
+      category: 'Vegetables',
+      qty: '1 kg each',
+      emoji: '🍅',
+    ),
+    _IngredientRule(
+      keywords: ['beans', 'peas', 'capsicum', 'broccoli', 'cauliflower', 'veg', 'mixed'],
+      name: 'French Beans, Green Peas & Capsicum',
+      category: 'Vegetables',
+      qty: '500g mix',
+      emoji: '🫑',
+    ),
+    _IngredientRule(
+      keywords: ['ash gourd', 'white pumpkin', 'lauki', 'bottle gourd', 'kootu', 'pumpkin'],
+      name: 'Ash Gourd / Bottle Gourd / Yellow Pumpkin',
+      category: 'Vegetables',
+      qty: '1 kg',
+      emoji: '🍈',
+    ),
+    _IngredientRule(
+      keywords: ['lemon', 'lime', 'detox', 'jeera water', 'amla'],
+      name: 'Fresh Lemons / Amla (Gooseberry)',
+      category: 'Vegetables',
+      qty: '8 nos',
+      emoji: '🍋',
+    ),
+    _IngredientRule(
+      keywords: ['banana', 'apple', 'papaya', 'pomegranate', 'orange', 'watermelon', 'fruit', 'guava', 'berries'],
+      name: 'Fresh Fruits (Apple / Banana / Papaya / Pomegranate)',
+      category: 'Vegetables',
+      qty: '1.5 kg assorted',
+      emoji: '🍎',
+    ),
+    _IngredientRule(
+      keywords: ['almond', 'badam', 'walnut', 'nut', 'dry fruit'],
+      name: 'California Almonds & Kashmiri Walnuts',
+      category: 'Nuts & Seeds',
+      qty: '250g pack',
+      emoji: '🥜',
+    ),
+    _IngredientRule(
+      keywords: ['chia', 'flax', 'pumpkin seed', 'sunflower', 'sesame', 'seed'],
+      name: 'Chia, Flax & Pumpkin Seeds',
+      category: 'Nuts & Seeds',
+      qty: '200g mix',
+      emoji: '✨',
+    ),
+    _IngredientRule(
+      keywords: ['peanut', 'groundnut'],
+      name: 'Raw / Roasted Peanuts',
+      category: 'Nuts & Seeds',
+      qty: '250g pack',
+      emoji: '🥜',
+    ),
+    _IngredientRule(
+      keywords: ['raisin', 'date', 'fig', 'anjeer'],
+      name: 'Seedless Dates / Black Raisins',
+      category: 'Nuts & Seeds',
+      qty: '250g box',
+      emoji: '🫐',
+    ),
+    _IngredientRule(
+      keywords: ['jeera', 'cumin', 'ajwain', 'fennel', 'saunf', 'methi', 'fenugreek', 'tulsi', 'cinnamon'],
+      name: 'Cumin, Ajwain, Cinnamon & Herbal Spices',
+      category: 'Spices & Pantry',
+      qty: '100g each',
+      emoji: '🧂',
+    ),
+    _IngredientRule(
+      keywords: ['green tea', 'chamomile', 'herbal tea', 'matcha', 'kahwa'],
+      name: 'Green Tea / Herbal Chamomile Tea Bags',
+      category: 'Spices & Pantry',
+      qty: '1 box (25 bags)',
+      emoji: '🍵',
+    ),
+  ];
+
   @override
   State<SmartGroceryListModal> createState() => _SmartGroceryListModalState();
+}
+
+class _AggregatedGrocery {
+  final String name;
+  final String category;
+  final String qty;
+  final String emoji;
+  int occurrences;
+
+  _AggregatedGrocery({
+    required this.name,
+    required this.category,
+    required this.qty,
+    required this.emoji,
+    required this.occurrences,
+  });
 }
 
 class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
   String _selectedCategory = 'All';
   final Set<String> _checkedItems = {};
 
-  // Curated aggregated weekly grocery inventory from the 46 clinical recipes
-  static final List<_GroceryItem> _allGroceryItems = [
+  // Fallback inventory used ONLY when instantiated outside ProviderScope in standalone tests
+  static final List<GroceryListItem> _allGroceryItems = [
     // 1. Fresh Produce & Vegetables
-    const _GroceryItem(name: 'French Beans', category: 'Vegetables', qty: '500g', emoji: '🥬'),
-    const _GroceryItem(name: 'Palak (Fresh Spinach)', category: 'Vegetables', qty: '2 bunches', emoji: '🥬'),
-    const _GroceryItem(name: 'Curry Leaves (Kariveppilai)', category: 'Vegetables', qty: '1 bunch', emoji: '🌿'),
-    const _GroceryItem(name: 'Fresh Mint (Pudina)', category: 'Vegetables', qty: '2 bunches', emoji: '🌿'),
-    const _GroceryItem(name: 'Fresh Coriander (Kothmir)', category: 'Vegetables', qty: '2 bunches', emoji: '🌿'),
-    const _GroceryItem(name: 'White Pumpkin (Ash Gourd)', category: 'Vegetables', qty: '1 medium', emoji: '🍈'),
-    const _GroceryItem(name: 'Yellow Pumpkin (Parangikai)', category: 'Vegetables', qty: '500g', emoji: '🎃'),
-    const _GroceryItem(name: 'Red Bananas (Sevvazhai)', category: 'Vegetables', qty: '6 nos', emoji: '🍌'),
-    const _GroceryItem(name: 'Green Peas (Fresh/Frozen)', category: 'Vegetables', qty: '250g', emoji: '🫛'),
-    const _GroceryItem(name: 'Country Onions & Ripe Tomatoes', category: 'Vegetables', qty: '1 kg each', emoji: '🧅'),
-    const _GroceryItem(name: 'Lemons & Fresh Ginger Root', category: 'Vegetables', qty: '250g', emoji: '🍋'),
-    const _GroceryItem(name: 'Capsicum (Green Bell Pepper)', category: 'Vegetables', qty: '3 nos', emoji: '🫑'),
+    const GroceryListItem(name: 'French Beans', category: 'Vegetables', qty: '500g', emoji: '🥬'),
+    const GroceryListItem(name: 'Palak (Fresh Spinach)', category: 'Vegetables', qty: '2 bunches', emoji: '🥬'),
+    const GroceryListItem(name: 'Curry Leaves (Kariveppilai)', category: 'Vegetables', qty: '1 bunch', emoji: '🌿'),
+    const GroceryListItem(name: 'Fresh Mint (Pudina)', category: 'Vegetables', qty: '2 bunches', emoji: '🌿'),
+    const GroceryListItem(name: 'Fresh Coriander (Kothmir)', category: 'Vegetables', qty: '2 bunches', emoji: '🌿'),
+    const GroceryListItem(name: 'White Pumpkin (Ash Gourd)', category: 'Vegetables', qty: '1 medium', emoji: '🍈'),
+    const GroceryListItem(name: 'Yellow Pumpkin (Parangikai)', category: 'Vegetables', qty: '500g', emoji: '🎃'),
+    const GroceryListItem(name: 'Red Bananas (Sevvazhai)', category: 'Vegetables', qty: '6 nos', emoji: '🍌'),
+    const GroceryListItem(name: 'Green Peas (Fresh/Frozen)', category: 'Vegetables', qty: '250g', emoji: '🫛'),
+    const GroceryListItem(name: 'Country Onions & Ripe Tomatoes', category: 'Vegetables', qty: '1 kg each', emoji: '🧅'),
+    const GroceryListItem(name: 'Lemons & Fresh Ginger Root', category: 'Vegetables', qty: '250g', emoji: '🍋'),
+    const GroceryListItem(name: 'Capsicum (Green Bell Pepper)', category: 'Vegetables', qty: '3 nos', emoji: '🫑'),
 
     // 2. Grains, Flours & Millets
-    const _GroceryItem(name: 'Organic Ragi Flour (Finger Millet)', category: 'Grains & Flours', qty: '1 kg pack', emoji: '🌾'),
-    const _GroceryItem(name: 'Traditional Aged Basmati Rice', category: 'Grains & Flours', qty: '1 kg pack', emoji: '🍚'),
-    const _GroceryItem(name: 'Foxtail Millet (Thinai / Rice)', category: 'Grains & Flours', qty: '500g pack', emoji: '🌾'),
-    const _GroceryItem(name: 'Rolled Steel-Cut Oats', category: 'Grains & Flours', qty: '500g pouch', emoji: '🥣'),
-    const _GroceryItem(name: 'Whole Urad Dal (Ulundhu)', category: 'Grains & Flours', qty: '500g pack', emoji: '🌾'),
+    const GroceryListItem(name: 'Organic Ragi Flour (Finger Millet)', category: 'Grains & Flours', qty: '1 kg pack', emoji: '🌾'),
+    const GroceryListItem(name: 'Traditional Aged Basmati Rice', category: 'Grains & Flours', qty: '1 kg pack', emoji: '🍚'),
+    const GroceryListItem(name: 'Foxtail Millet (Thinai / Rice)', category: 'Grains & Flours', qty: '500g pack', emoji: '🌾'),
+    const GroceryListItem(name: 'Rolled Steel-Cut Oats', category: 'Grains & Flours', qty: '500g pouch', emoji: '🥣'),
+    const GroceryListItem(name: 'Whole Urad Dal (Ulundhu)', category: 'Grains & Flours', qty: '500g pack', emoji: '🌾'),
 
     // 3. Dairy & Protein
-    const _GroceryItem(name: 'Fresh Low-Fat Paneer', category: 'Dairy & Protein', qty: '500g block', emoji: '🧀'),
-    const _GroceryItem(name: 'Fresh Set Curd (Homemade/Greek)', category: 'Dairy & Protein', qty: '1 kg pot', emoji: '🥛'),
-    const _GroceryItem(name: 'Farm Fresh Organic Eggs', category: 'Dairy & Protein', qty: '12 pack', emoji: '🥚'),
-    const _GroceryItem(name: 'Protein Rich Soya Chunks', category: 'Dairy & Protein', qty: '250g pack', emoji: '🫘'),
-    const _GroceryItem(name: 'Sweet Corn Kernels', category: 'Dairy & Protein', qty: '250g pack', emoji: '🌽'),
+    const GroceryListItem(name: 'Fresh Low-Fat Paneer', category: 'Dairy & Protein', qty: '500g block', emoji: '🧀'),
+    const GroceryListItem(name: 'Fresh Set Curd (Homemade/Greek)', category: 'Dairy & Protein', qty: '1 kg pot', emoji: '🥛'),
+    const GroceryListItem(name: 'Farm Fresh Organic Eggs', category: 'Dairy & Protein', qty: '12 pack', emoji: '🥚'),
+    const GroceryListItem(name: 'Protein Rich Soya Chunks', category: 'Dairy & Protein', qty: '250g pack', emoji: '🫘'),
+    const GroceryListItem(name: 'Sweet Corn Kernels', category: 'Dairy & Protein', qty: '250g pack', emoji: '🌽'),
 
     // 4. Nuts, Seeds & Superfoods
-    const _GroceryItem(name: 'California Almonds (Badam)', category: 'Nuts & Seeds', qty: '250g jar', emoji: '🥜'),
-    const _GroceryItem(name: 'Kashmiri Walnuts (Akhrot)', category: 'Nuts & Seeds', qty: '200g jar', emoji: '🌰'),
-    const _GroceryItem(name: 'Raw Chia Seeds (Omega-3)', category: 'Nuts & Seeds', qty: '150g jar', emoji: '✨'),
-    const _GroceryItem(name: 'Roasted Golden Flaxseeds', category: 'Nuts & Seeds', qty: '200g pouch', emoji: '🌾'),
-    const _GroceryItem(name: 'Raw Pumpkin & Sunflower Seeds', category: 'Nuts & Seeds', qty: '200g mix', emoji: '🌻'),
-    const _GroceryItem(name: 'Seedless Black Raisins & Dates', category: 'Nuts & Seeds', qty: '250g box', emoji: '🫐'),
-    const _GroceryItem(name: 'Dark Chocolate (70%+ Cacao)', category: 'Nuts & Seeds', qty: '1 bar', emoji: '🍫'),
+    const GroceryListItem(name: 'California Almonds (Badam)', category: 'Nuts & Seeds', qty: '250g jar', emoji: '🥜'),
+    const GroceryListItem(name: 'Kashmiri Walnuts (Akhrot)', category: 'Nuts & Seeds', qty: '200g jar', emoji: '🌰'),
+    const GroceryListItem(name: 'Raw Chia Seeds (Omega-3)', category: 'Nuts & Seeds', qty: '150g jar', emoji: '✨'),
+    const GroceryListItem(name: 'Roasted Golden Flaxseeds', category: 'Nuts & Seeds', qty: '200g pouch', emoji: '🌾'),
+    const GroceryListItem(name: 'Raw Pumpkin & Sunflower Seeds', category: 'Nuts & Seeds', qty: '200g mix', emoji: '🌻'),
+    const GroceryListItem(name: 'Seedless Black Raisins & Dates', category: 'Nuts & Seeds', qty: '250g box', emoji: '🫐'),
+    const GroceryListItem(name: 'Dark Chocolate (70%+ Cacao)', category: 'Nuts & Seeds', qty: '1 bar', emoji: '🍫'),
 
     // 5. Spices, Herbs & Pantry
-    const _GroceryItem(name: 'Cumin Seeds (Jeera)', category: 'Spices & Pantry', qty: '100g pack', emoji: '🧂'),
-    const _GroceryItem(name: 'Carom Seeds (Ajwain)', category: 'Spices & Pantry', qty: '100g pack', emoji: '🌿'),
-    const _GroceryItem(name: 'Pure Organic Turmeric Powder', category: 'Spices & Pantry', qty: '100g box', emoji: '🌟'),
-    const _GroceryItem(name: 'Ceylon Cinnamon & Whole Cloves', category: 'Spices & Pantry', qty: '50g pouch', emoji: '🪵'),
-    const _GroceryItem(name: 'Cold-Pressed Sesame / Mustard Oil', category: 'Spices & Pantry', qty: '500 ml bottle', emoji: '🫒'),
-    const _GroceryItem(name: 'Digestive Chamomile / Green Tea', category: 'Spices & Pantry', qty: '1 box (25 bags)', emoji: '🍵'),
+    const GroceryListItem(name: 'Cumin Seeds (Jeera)', category: 'Spices & Pantry', qty: '100g pack', emoji: '🧂'),
+    const GroceryListItem(name: 'Carom Seeds (Ajwain)', category: 'Spices & Pantry', qty: '100g pack', emoji: '🌿'),
+    const GroceryListItem(name: 'Pure Organic Turmeric Powder', category: 'Spices & Pantry', qty: '100g box', emoji: '🌟'),
+    const GroceryListItem(name: 'Ceylon Cinnamon & Whole Cloves', category: 'Spices & Pantry', qty: '50g pouch', emoji: '🪵'),
+    const GroceryListItem(name: 'Cold-Pressed Sesame / Mustard Oil', category: 'Spices & Pantry', qty: '500 ml bottle', emoji: '🫒'),
+    const GroceryListItem(name: 'Digestive Chamomile / Green Tea', category: 'Spices & Pantry', qty: '1 box (25 bags)', emoji: '🍵'),
   ];
 
   final List<String> _categories = [
@@ -82,20 +490,60 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
     'Spices & Pantry',
   ];
 
-  List<_GroceryItem> get _filteredItems {
-    if (_selectedCategory == 'All') return _allGroceryItems;
-    return _allGroceryItems
+  ({List<GroceryListItem> items, bool hasMeals}) _resolveGroceryItems() {
+    if (widget.assignedMeals != null) {
+      final meals = widget.assignedMeals!;
+      return (
+        items: SmartGroceryListModal.buildItemsForMeals(meals),
+        hasMeals: meals.isNotEmpty,
+      );
+    }
+
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      final user = container.read(currentUserModelProvider).value;
+      if (user != null) {
+        final selectedDate = container.read(selectedTrackingDateProvider);
+        final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
+        final plan = container
+            .read(
+              userActivePlanProvider(
+                ActivePlanParams(userId: user.uid, localDate: dateStr),
+              ),
+            )
+            .value;
+        final meals = plan?.meals ?? const <MealModel>[];
+        return (
+          items: SmartGroceryListModal.buildItemsForMeals(meals),
+          hasMeals: meals.isNotEmpty,
+        );
+      }
+      return (
+        items: const <GroceryListItem>[],
+        hasMeals: false,
+      );
+    } catch (_) {
+      return (
+        items: _allGroceryItems,
+        hasMeals: true,
+      );
+    }
+  }
+
+  List<GroceryListItem> _filteredFrom(List<GroceryListItem> activeItems) {
+    if (_selectedCategory == 'All') return activeItems;
+    return activeItems
         .where((i) => i.category == _selectedCategory)
         .toList();
   }
 
-  void _shareGroceryList() {
+  void _shareGroceryList(List<GroceryListItem> activeItems) {
     final buffer = StringBuffer();
     buffer.writeln('🛒 *Diet2Dine Weekly Clinical Grocery List*');
-    buffer.writeln('Formulated from doctor & dietitian meal combinations:\n');
+    buffer.writeln('Items to buy for your assigned diet plan:\n');
 
     for (final cat in _categories.skip(1)) {
-      final items = _allGroceryItems.where((i) => i.category == cat).toList();
+      final items = activeItems.where((i) => i.category == cat).toList();
       if (items.isEmpty) continue;
 
       buffer.writeln('📌 *${cat.toUpperCase()}*');
@@ -143,8 +591,14 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
     final borderColor =
         isDark ? AppColors.borderDark : AppColors.borderLight;
 
-    final totalCount = _allGroceryItems.length;
-    final checkedCount = _checkedItems.length;
+    final resolved = _resolveGroceryItems();
+    final activeItems = resolved.items;
+    final hasMeals = resolved.hasMeals;
+    final filteredItems = _filteredFrom(activeItems);
+
+    final totalCount = activeItems.length;
+    final checkedCount =
+        _checkedItems.where((k) => activeItems.any((i) => i.name == k)).length;
     final progress = totalCount > 0 ? checkedCount / totalCount : 0.0;
 
     return Align(
@@ -218,13 +672,17 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  'Smart Grocery List',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: textColor,
-                                    letterSpacing: -0.3,
+                                Flexible(
+                                  child: Text(
+                                    'Smart Grocery List',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: textColor,
+                                      letterSpacing: -0.3,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -248,7 +706,9 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Aggregated from your meal plan & 46 clinical recipes',
+                              hasMeals
+                                  ? 'Ingredients needed for your assigned diet plan'
+                                  : 'Awaiting nutritionist meal assignment',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: secondaryTextColor,
@@ -307,6 +767,44 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
 
                 const SizedBox(height: 8),
 
+                if (!hasMeals) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 36,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.restaurant_menu_rounded,
+                          size: 46,
+                          color: secondaryTextColor.withValues(alpha: 0.6),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Meals Not Assigned Yet',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: textColor,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Your personalized grocery checklist will appear automatically with items to buy once your Nutritionist assigns your diet plan.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: secondaryTextColor,
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
                 // Category Chips
                 SizedBox(
                   height: 42,
@@ -351,10 +849,10 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
                   child: ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                     physics: const BouncingScrollPhysics(),
-                    itemCount: _filteredItems.length,
+                    itemCount: filteredItems.length,
                     separatorBuilder: (_, index) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
-                      final item = _filteredItems[index];
+                      final item = filteredItems[index];
                       final isChecked = _checkedItems.contains(item.name);
 
                       return InkWell(
@@ -507,7 +1005,9 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
                           ),
                           elevation: 1,
                         ),
-                        onPressed: _shareGroceryList,
+                        onPressed: hasMeals && activeItems.isNotEmpty
+                            ? () => _shareGroceryList(activeItems)
+                            : null,
                         icon: const Icon(Icons.share_rounded, size: 18),
                         label: const Text(
                           'Share / Copy List',
@@ -517,6 +1017,7 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
                     ],
                   ),
                 ),
+                ],
               ],
             ),
           ),
@@ -526,13 +1027,13 @@ class _SmartGroceryListModalState extends State<SmartGroceryListModal> {
   }
 }
 
-class _GroceryItem {
+class GroceryListItem {
   final String name;
   final String category;
   final String qty;
   final String emoji;
 
-  const _GroceryItem({
+  const GroceryListItem({
     required this.name,
     required this.category,
     required this.qty,

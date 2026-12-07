@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:nourish/core/firebase/firebase_config.dart';
 import 'package:nourish/features/auth/controllers/auth_controller.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
 import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
 import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
 
@@ -106,79 +105,120 @@ final _demoMedications = [
   ),
 ];
 
-bool _isDemoSession(Ref ref, UserModel? user) {
-  if (user == null) return false;
-  return user.uid.startsWith('demo_');
+String? _resolvedUserId(Ref ref) {
+  final profileUid = ref.watch(currentUserModelProvider).value?.uid;
+  if (profileUid != null && profileUid.isNotEmpty) return profileUid;
+  final authUid = ref.watch(authStateProvider).value?.uid;
+  if (authUid != null && authUid.isNotEmpty) return authUid;
+  return null;
+}
+
+bool _isDemoSession(Ref ref, String? uid) {
+  if (uid == null) return false;
+  return uid.startsWith('demo_');
 }
 
 // Weight Stream
 final weightLogsProvider = StreamProvider<List<WeightLog>>((ref) {
-  final user = ref.watch(currentUserModelProvider).value;
-  if (user == null) return Stream.value(const <WeightLog>[]);
-  final isDemo = _isDemoSession(ref, user);
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(const <WeightLog>[]);
+  final isDemo = _isDemoSession(ref, uid);
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamWeightLogs(user.uid)
+      .streamWeightLogs(uid)
       .map((list) => list.isNotEmpty ? list : (isDemo ? _demoWeightLogs : const <WeightLog>[]))
       .handleError((_) => isDemo ? _demoWeightLogs : const <WeightLog>[]);
 });
 
 // Water Stream
 final todayWaterProvider = StreamProvider<WaterLog?>((ref) {
-  final user = ref.watch(currentUserModelProvider).value;
-  if (user == null) return Stream.value(null);
-  final isDemo = _isDemoSession(ref, user);
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(null);
+  final isDemo = _isDemoSession(ref, uid);
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamTodayWater(user.uid, _todayDateString)
+      .streamTodayWater(uid, _todayDateString)
       .map((log) => log ?? (isDemo ? _demoWaterLog : null))
       .handleError((_) => isDemo ? _demoWaterLog : null);
 });
 
-// Steps Stream
-final todayStepsProvider = StreamProvider<StepLog?>((ref) {
-  final user = ref.watch(currentUserModelProvider).value;
-  if (user == null) return Stream.value(null);
-  final isDemo = _isDemoSession(ref, user);
+final waterHistoryProvider = StreamProvider<List<WaterLog>>((ref) {
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(const <WaterLog>[]);
+  final isDemo = _isDemoSession(ref, uid);
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamTodaySteps(user.uid, _todayDateString)
+      .streamWaterHistory(uid, limit: 30)
+      .map((list) => list.isNotEmpty ? list : (isDemo ? [_demoWaterLog] : const <WaterLog>[]))
+      .handleError((_) => isDemo ? [_demoWaterLog] : const <WaterLog>[]);
+});
+
+// Steps Stream
+final todayStepsProvider = StreamProvider<StepLog?>((ref) {
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(null);
+  final isDemo = _isDemoSession(ref, uid);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamTodaySteps(uid, _todayDateString)
       .map((log) => log ?? (isDemo ? _demoStepLog : null))
       .handleError((_) => isDemo ? _demoStepLog : null);
 });
 
-// Sleep Stream
-final todaySleepProvider = StreamProvider<SleepLog?>((ref) {
-  final user = ref.watch(currentUserModelProvider).value;
-  if (user == null) return Stream.value(null);
-  final isDemo = _isDemoSession(ref, user);
+final stepHistoryProvider = StreamProvider<List<StepLog>>((ref) {
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(const <StepLog>[]);
+  final isDemo = _isDemoSession(ref, uid);
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamTodaySleep(user.uid, _todayDateString)
+      .streamStepHistory(uid, limit: 30)
+      .map((list) => list.isNotEmpty ? list : (isDemo ? [_demoStepLog] : const <StepLog>[]))
+      .handleError((_) => isDemo ? [_demoStepLog] : const <StepLog>[]);
+});
+
+// Sleep Stream
+final todaySleepProvider = StreamProvider<SleepLog?>((ref) {
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(null);
+  final isDemo = _isDemoSession(ref, uid);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamTodaySleep(uid, _todayDateString)
       .map((log) => log ?? (isDemo ? _demoSleepLog : null))
       .handleError((_) => isDemo ? _demoSleepLog : null);
 });
 
-// BGL Stream
-final bglLogsProvider = StreamProvider<List<BglLog>>((ref) {
-  final user = ref.watch(currentUserModelProvider).value;
-  if (user == null) return Stream.value(const <BglLog>[]);
-  final isDemo = _isDemoSession(ref, user);
+final sleepHistoryProvider = StreamProvider<List<SleepLog>>((ref) {
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(const <SleepLog>[]);
+  final isDemo = _isDemoSession(ref, uid);
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamBglLogs(user.uid)
+      .streamSleepHistory(uid, limit: 30)
+      .map((list) => list.isNotEmpty ? list : (isDemo ? [_demoSleepLog] : const <SleepLog>[]))
+      .handleError((_) => isDemo ? [_demoSleepLog] : const <SleepLog>[]);
+});
+
+// BGL Stream
+final bglLogsProvider = StreamProvider<List<BglLog>>((ref) {
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(const <BglLog>[]);
+  final isDemo = _isDemoSession(ref, uid);
+  return ref
+      .watch(healthTrackerRepositoryProvider)
+      .streamBglLogs(uid)
       .map((list) => list.isNotEmpty ? list : (isDemo ? _demoBglLogs : const <BglLog>[]))
       .handleError((_) => isDemo ? _demoBglLogs : const <BglLog>[]);
 });
 
 // Medications Stream
 final medicationsProvider = StreamProvider<List<MedicationItem>>((ref) {
-  final user = ref.watch(currentUserModelProvider).value;
-  if (user == null) return Stream.value(const <MedicationItem>[]);
-  final isDemo = _isDemoSession(ref, user);
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(const <MedicationItem>[]);
+  final isDemo = _isDemoSession(ref, uid);
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamMedications(user.uid)
+      .streamMedications(uid)
       .map((list) => list.isNotEmpty ? list : (isDemo ? _demoMedications : const <MedicationItem>[]))
       .handleError((_) => isDemo ? _demoMedications : const <MedicationItem>[]);
 });
@@ -187,11 +227,11 @@ final medicationsProvider = StreamProvider<List<MedicationItem>>((ref) {
 final userConsultationsProvider = StreamProvider<List<ConsultationBooking>>((
   ref,
 ) {
-  final user = ref.watch(currentUserModelProvider).value;
-  if (user == null) return const Stream.empty();
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return const Stream.empty();
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamUserBookings(user.uid)
+      .streamUserBookings(uid)
       .handleError((_) => <ConsultationBooking>[]);
 });
 
@@ -292,6 +332,7 @@ final patientAdminNotesProvider =
 
 final patientIntakeMapProvider =
     StreamProvider.family<Map<String, dynamic>?, String>((ref, userId) {
+      if (!FirebaseConfig.isFirebaseInitialized) return Stream.value(null);
       return FirebaseConfig.firestore
           .collection('users')
           .doc(userId)
@@ -303,5 +344,31 @@ final patientIntakeMapProvider =
             }
             return null;
           })
+          .handleError((_) => null);
+    });
+
+final patientTodayDailySummaryProvider =
+    StreamProvider.family<Map<String, dynamic>?, String>((ref, userId) {
+      if (!FirebaseConfig.isFirebaseInitialized) return Stream.value(null);
+      return FirebaseConfig.firestore
+          .collection('users')
+          .doc(userId)
+          .collection('daily_logs')
+          .doc(_todayDateString)
+          .snapshots()
+          .map((snap) => snap.exists ? snap.data() : null)
+          .handleError((_) => null);
+    });
+
+final patientSelfGoalSettingsProvider =
+    StreamProvider.family<Map<String, dynamic>?, String>((ref, userId) {
+      if (!FirebaseConfig.isFirebaseInitialized) return Stream.value(null);
+      return FirebaseConfig.firestore
+          .collection('users')
+          .doc(userId)
+          .collection('daily_logs')
+          .doc('self_goal_settings')
+          .snapshots()
+          .map((snap) => snap.exists ? snap.data() : null)
           .handleError((_) => null);
     });

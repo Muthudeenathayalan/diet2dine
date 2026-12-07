@@ -83,12 +83,16 @@ class SksLifestyleDirectivesCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          'SKS Clinical Directives',
-                          style: AppTypography.serifHeading(
-                            fontSize: 17,
-                            color: textColor,
-                            fontWeight: FontWeight.bold,
+                        Flexible(
+                          child: Text(
+                            'SKS Clinical Directives',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.serifHeading(
+                              fontSize: 17,
+                              color: textColor,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),

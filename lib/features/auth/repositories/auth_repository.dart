@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/firebase/firebase_config.dart';
@@ -54,7 +54,9 @@ class AuthRepository {
       if (claimRole != AppConstants.roleUser) {
         return claimRole;
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[AuthRepository] fetchAuthoritativeRole fallback: $e');
+    }
     return AppConstants.roleUser;
   }
 
@@ -75,13 +77,14 @@ class AuthRepository {
   Stream<List<UserModel>> getPatientsStream({
     required bool isSuperAdmin,
     required String staffUid,
+    int limit = 250,
   }) {
     Query<Map<String, dynamic>> query = _firestore.collection('users');
     if (!isSuperAdmin) {
       query = query.where('assignedAdminId', isEqualTo: staffUid);
     }
 
-    return query.snapshots().map((snapshot) {
+    return query.limit(limit).snapshots().map((snapshot) {
       final list = <UserModel>[];
       for (final doc in snapshot.docs) {
         try {
@@ -107,7 +110,9 @@ class AuthRepository {
       if (doc.exists && doc.data() != null) {
         return UserModel.fromMap(doc.data()!, doc.id);
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[AuthRepository] getUserModel error for $uid: $e');
+    }
     return null;
   }
 
@@ -125,7 +130,9 @@ class AuthRepository {
       // Force refresh ID token so server-issued custom claims are immediately up to date.
       try {
         await user.getIdTokenResult(true);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[AuthRepository] Token refresh note: $e');
+      }
 
       try {
         final docRef = _firestore.collection('users').doc(user.uid);
@@ -150,7 +157,9 @@ class AuthRepository {
             'updatedAt': FieldValue.serverTimestamp(),
           });
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[AuthRepository] Profile sync on sign-in note: $e');
+      }
     }
 
     return credential;
@@ -273,7 +282,9 @@ class AuthRepository {
       if (await _googleSignIn.isSignedIn()) {
         await _googleSignIn.signOut();
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[AuthRepository] Google signOut note: $e');
+    }
     await _auth.signOut();
   }
 

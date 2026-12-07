@@ -12,7 +12,7 @@ import 'package:nourish/features/questionnaires/models/submission_model.dart';
 const demoPatientsList = [
   UserModel(
     uid: '7SeXe3jk5Qhrys5HzwyoviiBtzT2',
-    email: 'kayal.vilizhi@diet2dine.app',
+    email: 'rumetha@diet2dine.app',
     displayName: 'Rumetha',
     role: 'user',
     age: 37,

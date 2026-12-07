@@ -56,17 +56,18 @@ class HealthTrackerRepository {
     });
   }
 
-  // Water (no hardcoded fake glasses fallback; query-based so missing day doc returns null without PERMISSION_DENIED)
+  // Water (index-free userId query + local date match so missing day docs return null cleanly)
   Stream<WaterLog?> streamTodayWater(String userId, String date) {
     return _firestore
         .collection('water_logs')
         .where('userId', isEqualTo: userId)
-        .where('date', isEqualTo: date)
-        .limit(1)
         .snapshots()
         .map((snap) {
-          if (snap.docs.isEmpty) return null;
-          return WaterLog.fromFirestore(snap.docs.first);
+          for (final doc in snap.docs) {
+            final log = WaterLog.fromFirestore(doc);
+            if (log.date == date) return log;
+          }
+          return null;
         });
   }
 
@@ -135,12 +136,13 @@ class HealthTrackerRepository {
     return _firestore
         .collection('step_logs')
         .where('userId', isEqualTo: userId)
-        .where('date', isEqualTo: date)
-        .limit(1)
         .snapshots()
         .map((snap) {
-          if (snap.docs.isEmpty) return null;
-          return StepLog.fromFirestore(snap.docs.first);
+          for (final doc in snap.docs) {
+            final log = StepLog.fromFirestore(doc);
+            if (log.date == date) return log;
+          }
+          return null;
         });
   }
 
@@ -190,12 +192,13 @@ class HealthTrackerRepository {
     return _firestore
         .collection('sleep_logs')
         .where('userId', isEqualTo: userId)
-        .where('date', isEqualTo: date)
-        .limit(1)
         .snapshots()
         .map((snap) {
-          if (snap.docs.isEmpty) return null;
-          return SleepLog.fromFirestore(snap.docs.first);
+          for (final doc in snap.docs) {
+            final log = SleepLog.fromFirestore(doc);
+            if (log.date == date) return log;
+          }
+          return null;
         });
   }
 
@@ -241,10 +244,11 @@ class HealthTrackerRepository {
   }
 
   // Medications
-  Stream<List<MedicationItem>> streamMedications(String userId) {
+  Stream<List<MedicationItem>> streamMedications(String userId, {int limit = 60}) {
     return _firestore
         .collection('medications')
         .where('userId', isEqualTo: userId)
+        .limit(limit)
         .snapshots()
         .map(
           (snap) => snap.docs
@@ -273,10 +277,11 @@ class HealthTrackerRepository {
     }, SetOptions(merge: true));
   }
 
-  Stream<List<ConsultationBooking>> streamUserBookings(String userId) {
+  Stream<List<ConsultationBooking>> streamUserBookings(String userId, {int limit = 60}) {
     return _firestore
         .collection('consultation_bookings')
         .where('userId', isEqualTo: userId)
+        .limit(limit)
         .snapshots()
         .map((snap) {
           final list = snap.docs
@@ -290,11 +295,16 @@ class HealthTrackerRepository {
   Stream<List<ConsultationBooking>> streamStaffBookings({
     required bool isSuperAdmin,
     required Set<String> assignedPatientIds,
+    int limit = 150,
   }) {
     if (!isSuperAdmin && assignedPatientIds.isEmpty) {
       return Stream.value(const []);
     }
-    return _firestore.collection('consultation_bookings').snapshots().map((snap) {
+    return _firestore
+        .collection('consultation_bookings')
+        .limit(limit)
+        .snapshots()
+        .map((snap) {
       final list = snap.docs
           .map((doc) => ConsultationBooking.fromFirestore(doc))
           .where((b) => isSuperAdmin || assignedPatientIds.contains(b.userId))
@@ -339,7 +349,7 @@ class HealthTrackerRepository {
             .add({
           'title': 'Call Timing Assigned',
           'body':
-              '${staffName ?? "Your Dietitian"} confirmed your call on ${preferredDate ?? "upcoming date"} at $preferredTimeSlot.',
+              '${staffName ?? "Your Nutritionist"} confirmed your call on ${preferredDate ?? "upcoming date"} at $preferredTimeSlot.',
           'type': 'consultation_confirmed',
           'read': false,
           'createdAt': FieldValue.serverTimestamp(),
@@ -486,10 +496,11 @@ class HealthTrackerRepository {
   }
 
   // Invoices & Billing
-  Stream<List<InvoiceItem>> streamUserInvoices(String userId) {
+  Stream<List<InvoiceItem>> streamUserInvoices(String userId, {int limit = 60}) {
     return _firestore
         .collection('invoices')
         .where('userId', isEqualTo: userId)
+        .limit(limit)
         .snapshots()
         .map((snap) {
           final list =
@@ -499,8 +510,8 @@ class HealthTrackerRepository {
         });
   }
 
-  Stream<List<InvoiceItem>> streamAllInvoices() {
-    return _firestore.collection('invoices').snapshots().map((snap) {
+  Stream<List<InvoiceItem>> streamAllInvoices({int limit = 150}) {
+    return _firestore.collection('invoices').limit(limit).snapshots().map((snap) {
       final list =
           snap.docs.map((doc) => InvoiceItem.fromFirestore(doc)).toList();
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -519,11 +530,16 @@ class HealthTrackerRepository {
     });
   }
 
+  Future<void> deleteInvoice(String invoiceId) async {
+    await _firestore.collection('invoices').doc(invoiceId).delete();
+  }
+
   // Workout Activity Logs
-  Stream<List<WorkoutLogEntry>> streamWorkoutLogs(String userId) {
+  Stream<List<WorkoutLogEntry>> streamWorkoutLogs(String userId, {int limit = 60}) {
     return _firestore
         .collection('workout_logs')
         .where('userId', isEqualTo: userId)
+        .limit(limit)
         .snapshots()
         .map((snap) {
           final list = snap.docs

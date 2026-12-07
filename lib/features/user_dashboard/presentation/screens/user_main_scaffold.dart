@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -8,7 +10,7 @@ import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/presentation/screens/user_diet_plan_screen.dart';
 import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
 import '../../../meals/presentation/screens/user_progress_screen.dart';
-import 'user_details_screen.dart';
+import 'user_care_hub_screen.dart';
 import 'user_today_screen.dart';
 
 class UserMainScaffold extends ConsumerStatefulWidget {
@@ -39,6 +41,8 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
   }
 
   void _onSelectTab(int index) {
+    if (_currentIndex == index) return;
+    HapticFeedback.selectionClick();
     setState(() => _currentIndex = index);
   }
 
@@ -48,11 +52,25 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
 
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 900;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     const surfaceColor = AppColors.surfaceLight;
     const borderColor = AppColors.borderLight;
     const primaryColor = AppColors.primaryLight;
     const secondaryTextColor = AppColors.secondaryTextLight;
+
+    final tabs = <Widget>[
+      RepaintBoundary(
+        child: UserTodayScreen(
+          onNavigateToPlan: () => _onSelectTab(1),
+          onNavigateToProfile: () => context.push('/app/settings'),
+        ),
+      ),
+      const RepaintBoundary(child: UserDietPlanScreen()),
+      const RepaintBoundary(child: UserProgressScreen()),
+      const RepaintBoundary(child: UserCareHubScreen()),
+      const RepaintBoundary(child: UserGetHelpScreen()),
+    ];
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
@@ -62,7 +80,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
               child: Container(
                 decoration: BoxDecoration(
                   color: surfaceColor,
-                  border: Border(
+                  border: const Border(
                     bottom: BorderSide(color: borderColor, width: 1.2),
                   ),
                   boxShadow: const [
@@ -138,7 +156,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
 
                             const SizedBox(width: 24),
 
-                            // 2. Centered Desktop Navigation with Overflow Protection
+                            // 2. Centered Desktop Navigation: Home, Foods & Plan, Progress, Health & Care, Help
                             Expanded(
                               child: SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
@@ -147,8 +165,8 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     _buildDesktopNavLink(
-                                      label: 'Today',
-                                      icon: Icons.wb_sunny_rounded,
+                                      label: 'Home',
+                                      icon: Icons.home_rounded,
                                       isSelected: _currentIndex == 0,
                                       onTap: () => _onSelectTab(0),
                                       primaryColor: primaryColor,
@@ -157,8 +175,8 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                     ),
                                     const SizedBox(width: 8),
                                     _buildDesktopNavLink(
-                                      label: 'My Plan',
-                                      icon: Icons.calendar_month_rounded,
+                                      label: 'Foods & Plan',
+                                      icon: Icons.restaurant_rounded,
                                       isSelected: _currentIndex == 1,
                                       onTap: () => _onSelectTab(1),
                                       primaryColor: primaryColor,
@@ -168,7 +186,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                     const SizedBox(width: 8),
                                     _buildDesktopNavLink(
                                       label: 'Progress',
-                                      icon: Icons.insights_rounded,
+                                      icon: Icons.bar_chart_rounded,
                                       isSelected: _currentIndex == 2,
                                       onTap: () => _onSelectTab(2),
                                       primaryColor: primaryColor,
@@ -177,8 +195,8 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                     ),
                                     const SizedBox(width: 8),
                                     _buildDesktopNavLink(
-                                      label: 'Get Help',
-                                      icon: Icons.chat_bubble_rounded,
+                                      label: 'Health & Care',
+                                      icon: Icons.health_and_safety_rounded,
                                       isSelected: _currentIndex == 3,
                                       onTap: () => _onSelectTab(3),
                                       primaryColor: primaryColor,
@@ -187,8 +205,8 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                     ),
                                     const SizedBox(width: 8),
                                     _buildDesktopNavLink(
-                                      label: 'My Details',
-                                      icon: Icons.assignment_rounded,
+                                      label: 'Help',
+                                      icon: Icons.chat_bubble_rounded,
                                       isSelected: _currentIndex == 4,
                                       onTap: () => _onSelectTab(4),
                                       primaryColor: primaryColor,
@@ -202,7 +220,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
 
                             const SizedBox(width: 16),
 
-                            // 3. Cleanly Spaced Top-Right User Profile Action
+                            // 3. Top-Right User Profile & Settings Action
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -227,7 +245,6 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                   ),
                                   const SizedBox(width: 10),
                                 ],
-                                // Profile / Settings Avatar Button
                                 InkWell(
                                   onTap: () => context.push('/app/settings'),
                                   borderRadius: BorderRadius.circular(20),
@@ -247,7 +264,7 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(
+                                        const Icon(
                                           Icons.person_rounded,
                                           size: 18,
                                           color: primaryColor,
@@ -277,126 +294,117 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
               ),
             )
           : null,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: [
-          UserTodayScreen(
-            onNavigateToPlan: () => _onSelectTab(1),
-            onNavigateToProfile: () => context.push('/app/settings'),
-          ),
-          const UserDietPlanScreen(),
-          const UserProgressScreen(),
-          const UserGetHelpScreen(),
-          const UserDetailsScreen(),
-        ],
+      // Smooth lightweight fade/micro-lift switcher preserving each tab's state
+      body: Stack(
+        fit: StackFit.expand,
+        children: List.generate(tabs.length, (idx) {
+          final isSelected = idx == _currentIndex;
+          return IgnorePointer(
+            ignoring: !isSelected,
+            child: AnimatedOpacity(
+              opacity: isSelected ? 1.0 : 0.0,
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              child: AnimatedSlide(
+                offset: isSelected || reduceMotion
+                    ? Offset.zero
+                    : const Offset(0, 0.012),
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                child: Offstage(
+                  offstage: !isSelected,
+                  child: tabs[idx],
+                ),
+              ),
+            ),
+          );
+        }),
       ),
+      // Fast hardware-friendly frosted pill capsule (no expensive BackdropFilter blur lag)
       bottomNavigationBar: isDesktop
           ? null
-          : Container(
-              decoration: BoxDecoration(
-                color: surfaceColor,
-                border: Border(top: BorderSide(color: borderColor, width: 1.0)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x10382E4B),
-                    blurRadius: 10,
-                    offset: Offset(0, -2),
-                  ),
-                ],
-              ),
-              child: SafeArea(
-                child: NavigationBarTheme(
-                  data: NavigationBarThemeData(
-                    indicatorColor: AppColors.selectedSurfaceLight,
-                    labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return AppTypography.caption(
-                          fontSize: 13,
-                          color: primaryColor,
-                          fontWeight: FontWeight.bold,
-                        );
-                      }
-                      return AppTypography.caption(
-                        fontSize: 13,
-                        color: secondaryTextColor,
-                        fontWeight: FontWeight.w500,
-                      );
-                    }),
-                  ),
-                  child: NavigationBar(
-                    height: 68,
-                    backgroundColor: Colors.transparent,
-                    selectedIndex: _currentIndex.clamp(0, 4),
-                    onDestinationSelected: (index) {
-                      setState(() => _currentIndex = index);
-                    },
-                    destinations: [
-                      NavigationDestination(
-                        icon: Icon(
-                          Icons.wb_sunny_outlined,
-                          size: 24,
-                          color: secondaryTextColor,
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Container(
+                      height: 62,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.white.withValues(alpha: 0.96),
+                            const Color(0xFFEDF1EE).withValues(alpha: 0.94),
+                          ],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
                         ),
-                        selectedIcon: Icon(
-                          Icons.wb_sunny_rounded,
-                          size: 24,
-                          color: primaryColor,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.95),
+                          width: 1.4,
                         ),
-                        label: 'Today',
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x200F172A),
+                            blurRadius: 20,
+                            offset: Offset(0, 7),
+                          ),
+                          BoxShadow(
+                            color: Color(0x0D0F172A),
+                            blurRadius: 5,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
                       ),
-                      NavigationDestination(
-                        icon: Icon(
-                          Icons.calendar_month_outlined,
-                          size: 24,
-                          color: secondaryTextColor,
-                        ),
-                        selectedIcon: Icon(
-                          Icons.calendar_month_rounded,
-                          size: 24,
-                          color: primaryColor,
-                        ),
-                        label: 'My Plan',
+                      child: Row(
+                        children: [
+                          _FloatingNavPillItem(
+                            index: 0,
+                            currentIndex: _currentIndex,
+                            icon: Icons.home_rounded,
+                            tooltip: 'Home',
+                            onTap: () => _onSelectTab(0),
+                          ),
+                          _FloatingNavPillItem(
+                            index: 1,
+                            currentIndex: _currentIndex,
+                            icon: Icons.restaurant_rounded,
+                            tooltip: 'Foods & Plan',
+                            onTap: () => _onSelectTab(1),
+                          ),
+                          _FloatingNavPillItem(
+                            index: 2,
+                            currentIndex: _currentIndex,
+                            icon: Icons.bar_chart_rounded,
+                            tooltip: 'Progress',
+                            onTap: () => _onSelectTab(2),
+                          ),
+                          _FloatingNavPillItem(
+                            index: 3,
+                            currentIndex: _currentIndex,
+                            icon: Icons.health_and_safety_rounded,
+                            tooltip: 'Health & Care',
+                            onTap: () => _onSelectTab(3),
+                          ),
+                          _FloatingNavPillItem(
+                            index: 4,
+                            currentIndex: _currentIndex,
+                            icon: Icons.chat_bubble_rounded,
+                            tooltip: 'Help',
+                            onTap: () => _onSelectTab(4),
+                          ),
+                        ],
                       ),
-                      NavigationDestination(
-                        icon: Icon(
-                          Icons.insights_outlined,
-                          size: 24,
-                          color: secondaryTextColor,
-                        ),
-                        selectedIcon: Icon(
-                          Icons.insights_rounded,
-                          size: 24,
-                          color: primaryColor,
-                        ),
-                        label: 'Progress',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(
-                          Icons.chat_bubble_outline_rounded,
-                          size: 24,
-                          color: secondaryTextColor,
-                        ),
-                        selectedIcon: Icon(
-                          Icons.chat_bubble_rounded,
-                          size: 24,
-                          color: primaryColor,
-                        ),
-                        label: 'Get Help',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(
-                          Icons.assignment_outlined,
-                          size: 24,
-                          color: secondaryTextColor,
-                        ),
-                        selectedIcon: Icon(
-                          Icons.assignment_rounded,
-                          size: 24,
-                          color: primaryColor,
-                        ),
-                        label: 'My Details',
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -416,7 +424,9 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: isSelected
@@ -447,6 +457,64 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatingNavPillItem extends StatelessWidget {
+  final int index;
+  final int currentIndex;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _FloatingNavPillItem({
+    required this.index,
+    required this.currentIndex,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isSelected = index == currentIndex;
+    final activePillBg = const Color(0xFFD5D8D4).withValues(alpha: 0.85);
+    const activeIconColor = Color(0xFF1F2421);
+    const inactiveIconColor = Color(0xFF606662);
+
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              height: 50,
+              decoration: BoxDecoration(
+                color: isSelected ? activePillBg : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Center(
+                child: AnimatedScale(
+                  scale: isSelected ? 1.08 : 1.0,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    icon,
+                    size: 24,
+                    color: isSelected ? activeIconColor : inactiveIconColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

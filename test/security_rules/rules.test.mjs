@@ -413,3 +413,63 @@ test('Meal logging enforces localDate/logTimestamp bounds (30d past, non-future)
   await assertFails(deleteDoc(doc(dbB, 'users', 'patient_a')));
   await assertFails(deleteDoc(doc(dbB, 'users', 'patient_a', 'meal_logs', '2026-12-01_dinner')));
 });
+
+test('Users and patient-owned collections block privilege escalation and ownership spoofing on update', async () => {
+  const dbA = testEnv.authenticatedContext('patient_a', { role: 'user' }).firestore();
+  const dbRd1 = testEnv
+    .authenticatedContext('dietitian_1', { role: 'dietitian', dietitian: true })
+    .firestore();
+
+  // Patient A can submit clinicalIntake with dietitianApproved=false / hasActivePlan=false
+  await assertSucceeds(
+    updateDoc(doc(dbA, 'users', 'patient_a'), {
+      hasPendingApproval: true,
+      hasCompletedIntake: true,
+      dietitianApproved: false,
+      hasActivePlan: false,
+    })
+  );
+
+  // Patient A cannot self-promote approval/plan flags or reassign clinician
+  await assertFails(
+    updateDoc(doc(dbA, 'users', 'patient_a'), { dietitianApproved: true })
+  );
+  await assertFails(
+    updateDoc(doc(dbA, 'users', 'patient_a'), { hasActivePlan: true })
+  );
+  await assertFails(
+    updateDoc(doc(dbA, 'users', 'patient_a'), { currentPlanId: 'plan_hacked' })
+  );
+  await assertFails(
+    updateDoc(doc(dbA, 'users', 'patient_a'), { assignedAdminId: 'dietitian_2' })
+  );
+
+  // Patient A creates water log, then cannot reassign userId on update to patient_b
+  await assertSucceeds(
+    setDoc(doc(dbA, 'water_logs', 'patient_a_2026-12-05'), {
+      userId: 'patient_a',
+      date: '2026-12-05',
+      glasses: 4,
+    })
+  );
+  await assertFails(
+    updateDoc(doc(dbA, 'water_logs', 'patient_a_2026-12-05'), {
+      userId: 'patient_b',
+      glasses: 5,
+    })
+  );
+
+  // Dietitian 1 cannot reassign an existing diet plan to patient_b on update
+  await assertSucceeds(
+    setDoc(doc(dbRd1, 'diet_plans', 'plan_a_v3'), {
+      userId: 'patient_a',
+      status: 'published',
+      version: 3,
+    })
+  );
+  await assertFails(
+    updateDoc(doc(dbRd1, 'diet_plans', 'plan_a_v3'), {
+      userId: 'patient_b',
+    })
+  );
+});

@@ -220,9 +220,9 @@ void main() {
       await tester.tap(find.text('Continue to Step 3'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Approved by Dietitian'), findsOneWidget);
+      expect(find.text('Approved by Nutritionist'), findsOneWidget);
       expect(find.text('Submit Clinical Intake'), findsNothing);
-      expect(find.text('Submit for Dietitian Approval'), findsNothing);
+      expect(find.text('Submit for Nutritionist Approval'), findsNothing);
     });
 
     testWidgets('UserProfileSettingsScreen exposes Delete Account confirmation dialog',
@@ -354,6 +354,7 @@ void main() {
                   required MealComboTemplateModel breakfast,
                   required MealComboTemplateModel lunch,
                   required MealComboTemplateModel dinner,
+                  required Map<String, String> prescribedTimes,
                   required bool isPublish,
                   String? existingDraftId,
                 }) async {},

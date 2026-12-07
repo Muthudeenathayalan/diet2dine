@@ -121,7 +121,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: 'Back to Sign In',
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/login');
+            }
+          },
         ),
       ),
       body: SafeArea(
@@ -393,7 +399,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 style: AppTypography.bodyText(fontSize: 16),
                               ),
                               TextButton(
-                                onPressed: () => context.pop(),
+                                onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/login');
+            }
+          },
                                 child: const Text('Sign in'),
                               ),
                             ],

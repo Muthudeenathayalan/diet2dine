@@ -64,8 +64,16 @@ service cloud.firestore {
 
       // Patient updates own non-privileged fields; Assigned Dietitian updates clinical/plan pointers;
       // Super Admin can update any profile/assignment field.
+      // Explicitly blocks patient self-escalation on role, assignedAdminId, assignedAdminName,
+      // currentPlanId, currentPlanVersion, or setting dietitianApproved/hasActivePlan to true.
       allow update: if (isOwner(userId) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'assignedAdminId'])) ||
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'role', 'assignedAdminId', 'assignedAdminName',
+            'currentPlanId', 'currentPlanVersion'
+          ]) &&
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['dietitianApproved', 'hasActivePlan']) ||
+            (request.resource.data.get('dietitianApproved', false) == false &&
+             request.resource.data.get('hasActivePlan', false) == false))) ||
         (isAssignedDietitian(userId) &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'assignedAdminId'])) ||
         isSuperAdmin();
@@ -172,7 +180,10 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid ||
         isAssignedDietitian(resource.data.userId)
       );
-      allow create, update: if isStaff() && isAssignedDietitian(request.resource.data.userId);
+      allow create: if isStaff() && isAssignedDietitian(request.resource.data.userId);
+      allow update: if isStaff() &&
+        isAssignedDietitian(resource.data.userId) &&
+        request.resource.data.userId == resource.data.userId;
       allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
         (isStaff() && isAssignedDietitian(resource.data.userId))
@@ -184,7 +195,10 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid ||
         isAssignedDietitian(resource.data.userId)
       );
-      allow create, update: if isStaff() && isAssignedDietitian(request.resource.data.userId);
+      allow create: if isStaff() && isAssignedDietitian(request.resource.data.userId);
+      allow update: if isStaff() &&
+        isAssignedDietitian(resource.data.userId) &&
+        request.resource.data.userId == resource.data.userId;
       allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
         (isStaff() && isAssignedDietitian(resource.data.userId))
@@ -214,7 +228,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -229,7 +247,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -263,7 +285,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -275,7 +301,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -287,7 +317,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -299,7 +333,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -311,7 +349,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -323,7 +365,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -335,7 +381,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -347,7 +397,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }
@@ -359,7 +413,11 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
+        (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        (isAssignedDietitian(resource.data.userId) && request.resource.data.userId == resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
     }

@@ -248,14 +248,16 @@ class ClinicalDocumentParserService {
     final meals = <MealModel>[];
     final circadianSlots = <MealScheduleSlot>[];
 
-    final isDrKayalFile = text.toLowerCase().contains('kayal') ||
+    final isRumethaFile = text.toLowerCase().contains('rumetha') ||
+        fileName.toLowerCase().contains('rumetha') ||
+        text.toLowerCase().contains('kayal') ||
         fileName.toLowerCase().contains('kayal') ||
         text.contains('11 - 11.30 am') ||
         text.contains('Onion carrot uthapam');
 
-    if (isDrKayalFile) {
-      // High fidelity extraction matching Dr. Kayal Vilizhi's exact clinical plan
-      _buildDrKayalPlan(meals, circadianSlots);
+    if (isRumethaFile) {
+      // High fidelity extraction matching Rumetha's clinical plan
+      _buildRumethaPlan(meals, circadianSlots);
     } else {
       // General dynamic parser for any hospital / clinic diet plan document
       _buildDynamicPlanFromText(text, meals, circadianSlots);
@@ -289,8 +291,8 @@ class ClinicalDocumentParserService {
     return match?.group(1)?.trim();
   }
 
-  /// Builds Dr. Kayal Vilizhi's exact clinical plan from the analyzed DOCX records
-  static void _buildDrKayalPlan(
+  /// Builds Rumetha's clinical plan from the analyzed DOCX records
+  static void _buildRumethaPlan(
     List<MealModel> meals,
     List<MealScheduleSlot> circadianSlots,
   ) {
@@ -659,8 +661,8 @@ class ClinicalDocumentParserService {
     return null;
   }
 
-  /// Returns the preloaded Dr. Kayal Vilizhi clinical assessment file for instant demo
-  static ParsedClinicalPlan getDrKayalClinicalSample() {
+  /// Returns the preloaded Rumetha clinical assessment file for instant preview
+  static ParsedClinicalPlan getRumethaClinicalSample() {
     return parseClinicalText(
       text: '''
 Name : Rumetha                                                      Age: 37 Years

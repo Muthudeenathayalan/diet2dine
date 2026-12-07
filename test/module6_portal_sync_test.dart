@@ -194,10 +194,10 @@ void main() {
         expect(scaffold.backgroundColor, AdminColors.background);
         expect(find.text('diet2dine'), findsOneWidget);
         if (entry.value.width >= 1040) {
-          expect(find.text('Dietitian Workspace'), findsOneWidget);
+          expect(find.text('Nutritionist Workspace'), findsOneWidget);
         }
         if (isDesktop) {
-          expect(find.text('Dietitians'), findsNothing);
+          expect(find.text('Nutritionists'), findsNothing);
           expect(find.text('Overview'), findsWidgets);
         }
       });

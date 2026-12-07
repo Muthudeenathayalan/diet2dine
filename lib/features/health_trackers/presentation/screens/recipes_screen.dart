@@ -226,12 +226,21 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    _buildDietFilter('All', primaryColor),
-                    const SizedBox(width: 6),
-                    _buildDietFilter('Veg', const Color(0xFF10B981)),
-                    const SizedBox(width: 6),
-                    _buildDietFilter('High Protein', Colors.amber[800]!),
-                    const Spacer(),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _buildDietFilter('All', primaryColor),
+                            const SizedBox(width: 6),
+                            _buildDietFilter('Veg', const Color(0xFF10B981)),
+                            const SizedBox(width: 6),
+                            _buildDietFilter('High Protein', Colors.amber[800]!),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Text(
                       '${displayedRecipes.length} recipes',
                       style: TextStyle(
@@ -246,7 +255,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
 
               const SizedBox(height: 10),
 
-              // Recipes list
+              // Responsive Recipes Grid View
               Expanded(
                 child: displayedRecipes.isEmpty
                     ? Center(
@@ -255,22 +264,39 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                           style: TextStyle(color: secondaryTextColor),
                         ),
                       )
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        physics: const BouncingScrollPhysics(),
-                        itemCount: displayedRecipes.length,
-                        separatorBuilder: (_, index) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final recipe = displayedRecipes[index];
-                          return _buildRecipeListItem(
-                            context: context,
-                            recipe: recipe,
-                            primaryColor: primaryColor,
-                            surfaceColor: surfaceColor,
-                            borderColor: borderColor,
-                            textColor: textColor,
-                            secondaryTextColor: secondaryTextColor,
-                            isDark: isDark,
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          final width = constraints.maxWidth;
+                          final crossAxisCount = width >= 960
+                              ? 4
+                              : (width >= 600 ? 3 : 2);
+                          final aspectRatio = width >= 960
+                              ? 0.80
+                              : (width >= 600 ? 0.76 : 0.68);
+                          return GridView.builder(
+                            padding: const EdgeInsets.all(16),
+                            physics: const BouncingScrollPhysics(),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: crossAxisCount,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                              childAspectRatio: aspectRatio,
+                            ),
+                            itemCount: displayedRecipes.length,
+                            itemBuilder: (context, index) {
+                              final recipe = displayedRecipes[index];
+                              return _buildRecipeGridCard(
+                                context: context,
+                                recipe: recipe,
+                                primaryColor: primaryColor,
+                                surfaceColor: surfaceColor,
+                                borderColor: borderColor,
+                                textColor: textColor,
+                                secondaryTextColor: secondaryTextColor,
+                                isDark: isDark,
+                              );
+                            },
                           );
                         },
                       ),
@@ -314,7 +340,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
     );
   }
 
-  Widget _buildRecipeListItem({
+  Widget _buildRecipeGridCard({
     required BuildContext context,
     required ClinicalRecipeModel recipe,
     required Color primaryColor,
@@ -324,15 +350,24 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
     required Color secondaryTextColor,
     required bool isDark,
   }) {
+    final shortDescription = recipe.subCategory.trim().isNotEmpty
+        ? recipe.subCategory.trim()
+        : (recipe.tags.isNotEmpty
+              ? recipe.tags.take(2).join(' • ')
+              : recipe.portion);
+    final prepSummary = recipe.preparationSteps.isNotEmpty
+        ? '${recipe.preparationSteps.length} prep steps • ${recipe.portion}'
+        : recipe.portion;
+
     return Container(
       decoration: BoxDecoration(
         color: surfaceColor,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.04),
-            blurRadius: 8,
+            blurRadius: 10,
             offset: const Offset(0, 3),
           ),
         ],
@@ -340,170 +375,188 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           onTap: () {
             ClinicalRecipeDetailsSheet.show(context, recipe: recipe);
           },
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        width: 54,
-                        height: 54,
-                        decoration: BoxDecoration(
-                          color: recipe.dietColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Card Image / Clean Placeholder
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(17),
+                ),
+                child: SizedBox(
+                  height: 112,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Container(
+                        color: recipe.dietColor.withValues(alpha: 0.12),
                         child: recipe.resolvedImage.startsWith('http')
                             ? Image.network(
                                 recipe.resolvedImage,
-                                width: 54,
-                                height: 54,
                                 fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) => Icon(
-                                  recipe.dietIcon,
-                                  color: recipe.dietColor,
-                                  size: 24,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Center(
+                                  child: Icon(
+                                    recipe.dietIcon,
+                                    color: recipe.dietColor,
+                                    size: 32,
+                                  ),
                                 ),
                               )
                             : Image.asset(
                                 recipe.resolvedImage,
-                                width: 54,
-                                height: 54,
                                 fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) => Icon(
-                                  recipe.dietIcon,
-                                  color: recipe.dietColor,
-                                  size: 24,
-                                ),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  recipe.name,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: textColor,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: primaryColor.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  recipe.category,
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: primaryColor,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Center(
+                                  child: Icon(
+                                    recipe.dietIcon,
+                                    color: recipe.dietColor,
+                                    size: 32,
                                   ),
                                 ),
                               ),
-                            ],
+                      ),
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Portion: ${recipe.portion}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: secondaryTextColor,
-                              fontWeight: FontWeight.w500,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.62),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            recipe.category,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                    Icon(Icons.chevron_right_rounded,
-                        color: secondaryTextColor.withValues(alpha: 0.6), size: 20),
-                  ],
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: surfaceColor.withValues(alpha: 0.92),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            recipe.dietIcon,
+                            size: 13,
+                            color: recipe.dietColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-
-                // Macros row
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        recipe.cleanTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          height: 1.25,
+                          color: textColor,
+                        ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      const SizedBox(height: 4),
+                      Text(
+                        shortDescription,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: secondaryTextColor,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        prepSummary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: primaryColor,
+                        ),
+                      ),
+                      const Spacer(),
+                      Row(
                         children: [
-                          Icon(Icons.local_fire_department_rounded,
-                              size: 13, color: Colors.amber[800]),
-                          const SizedBox(width: 3),
-                          Text(
-                            '${recipe.calories} kcal',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.amber[900],
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${recipe.calories} kcal',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.amber[900],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: primaryColor.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${recipe.protein}g P',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: primaryColor,
+                                ),
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.fitness_center_rounded,
-                              size: 12, color: primaryColor),
-                          const SizedBox(width: 3),
-                          Text(
-                            '${recipe.protein}g P',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: primaryColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${recipe.ingredients.length} measured ingredients',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: secondaryTextColor,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

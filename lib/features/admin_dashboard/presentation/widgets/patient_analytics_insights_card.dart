@@ -1,4 +1,4 @@
-﻿import 'dart:math' as math;
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/admin_colors.dart';
@@ -293,59 +293,103 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
           const SizedBox(height: 18),
 
           // Actionable "Where to Improve & Recommended Next Steps" Section
+          const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AdminColors.background,
+              color: AdminColors.card,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AdminColors.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Icon(
-                      Icons.lightbulb_outline_rounded,
-                      color: AdminColors.primary,
-                      size: 20,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: AdminColors.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: const Icon(
+                            Icons.tips_and_updates_rounded,
+                            color: AdminColors.primary,
+                            size: 17,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            'Where to Improve & Recommended Next Steps',
+                            style: AppTypography.title(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Where to Improve & Recommended Next Steps',
-                      style: AppTypography.title(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.bold,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: improvements.any((e) => e.onAction != null)
+                            ? const Color(0xFFFEF2F2)
+                            : const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: improvements.any((e) => e.onAction != null)
+                              ? const Color(0xFFFECACA)
+                              : const Color(0xFFA7F3D0),
+                        ),
+                      ),
+                      child: Text(
+                        '${improvements.length} ${improvements.length == 1 ? 'Clinical Priority' : 'Priorities'}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: improvements.any((e) => e.onAction != null)
+                              ? const Color(0xFFB91C1C)
+                              : const Color(0xFF047857),
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                ...improvements.map(
-                  (item) => Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AdminColors.card,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: item.severityColor.withValues(alpha: 0.25),
-                      ),
-                    ),
-                    child: Wrap(
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (context, gridConstraints) {
+                    final twoCol = gridConstraints.maxWidth >= 780 &&
+                        improvements.length > 1;
+                    final cardWidth = twoCol
+                        ? (gridConstraints.maxWidth - 12) / 2
+                        : gridConstraints.maxWidth;
+
+                    return Wrap(
                       spacing: 12,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                      runSpacing: 12,
+                      children: improvements.map((item) {
+                        final itemCompact = cardWidth < 520;
+                        final contentRow = Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
-                              padding: const EdgeInsets.all(9),
+                              padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: item.severityColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(12),
+                                color: item.severityColor.withValues(
+                                  alpha: 0.12,
+                                ),
+                                borderRadius: BorderRadius.circular(11),
                               ),
                               child: Icon(
                                 item.icon,
@@ -354,60 +398,138 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 12),
-                            Flexible(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 620),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${item.area}: ${item.observation}',
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: AdminColors.textMain,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: item.severityColor.withValues(
+                                        alpha: 0.1,
+                                      ),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      item.area.toUpperCase(),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.6,
+                                        color: item.severityColor,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Next step: ${item.nextStep}',
-                                      style: AppTypography.caption(
-                                        fontSize: 12.5,
-                                        color: AdminColors.textSecondary,
-                                      ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    item.observation,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AdminColors.textMain,
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'Next step: ${item.nextStep}',
+                                    style: AppTypography.caption(
+                                      fontSize: 12.5,
+                                      color: AdminColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
-                        ),
-                        if (item.onAction != null)
-                          OutlinedButton(
-                            onPressed: item.onAction,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: item.severityColor,
-                              minimumSize: const Size(0, 38),
-                              shape: const StadiumBorder(),
-                              side: BorderSide(
-                                color: item.severityColor.withValues(alpha: 0.45),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
+                        );
+                        final actionButton = item.onAction == null
+                            ? null
+                            : FilledButton.tonalIcon(
+                                onPressed: item.onAction,
+                                icon: const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 15,
+                                ),
+                                label: Text(
+                                  item.actionLabel,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: item.severityColor
+                                      .withValues(alpha: 0.12),
+                                  foregroundColor: item.severityColor,
+                                  minimumSize: const Size(0, 38),
+                                  shape: const StadiumBorder(),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 8,
+                                  ),
+                                ),
+                              );
+
+                        return Container(
+                          width: cardWidth,
+                          decoration: BoxDecoration(
+                            color: item.severityColor.withValues(alpha: 0.035),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: item.severityColor.withValues(alpha: 0.22),
                             ),
-                            child: Text(
-                              item.actionLabel,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(13),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Container(
+                                    width: 4,
+                                    color: item.severityColor,
+                                  ),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: itemCompact
+                                          ? Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                contentRow,
+                                                if (actionButton != null) ...[
+                                                  const SizedBox(height: 12),
+                                                  Align(
+                                                    alignment:
+                                                        Alignment.centerRight,
+                                                    child: actionButton,
+                                                  ),
+                                                ],
+                                              ],
+                                            )
+                                          : Row(
+                                              children: [
+                                                Expanded(child: contentRow),
+                                                if (actionButton != null) ...[
+                                                  const SizedBox(width: 14),
+                                                  actionButton,
+                                                ],
+                                              ],
+                                            ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ),
+                        );
+                      }).toList(),
+                    );
+                  },
                 ),
               ],
             ),
@@ -470,13 +592,16 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '7-Day Meal Adherence Trend',
-                style: AppTypography.title(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  '7-Day Meal Adherence Trend',
+                  style: AppTypography.title(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 'Target: 80%',
                 style: AppTypography.caption(
@@ -545,13 +670,16 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Weight Trajectory',
-                style: AppTypography.title(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  'Weight Trajectory',
+                  style: AppTypography.title(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 'Target: ${targetWeightKg.toStringAsFixed(1)} kg',
                 style: AppTypography.caption(

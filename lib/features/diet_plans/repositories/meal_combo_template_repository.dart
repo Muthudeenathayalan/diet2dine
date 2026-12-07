@@ -24,8 +24,12 @@ class MealComboTemplateRepository {
   MealComboTemplateRepository({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseConfig.firestore;
 
-  Stream<List<MealComboTemplateModel>> streamTemplates() {
-    return _firestore.collection('meal_combo_templates').snapshots().map((snap) {
+  Stream<List<MealComboTemplateModel>> streamTemplates({int limit = 300}) {
+    return _firestore
+        .collection('meal_combo_templates')
+        .limit(limit)
+        .snapshots()
+        .map((snap) {
       if (snap.docs.isEmpty) {
         return List<MealComboTemplateModel>.from(starterTemplates);
       }

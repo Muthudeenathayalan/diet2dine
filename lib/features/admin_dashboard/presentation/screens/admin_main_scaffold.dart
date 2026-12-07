@@ -76,7 +76,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
         if (isSuperAdmin)
           {
             'id': 'dietitians',
-            'label': 'Dietitians',
+            'label': 'Nutritionists',
             'section': 'Workspace',
             'icon': Icons.medical_services_outlined,
             'selectedIcon': Icons.medical_services_rounded,
@@ -327,7 +327,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                 child: Text(
                   user?.isSuperAdmin == true
                       ? 'Super Admin Portal'
-                      : 'Dietitian Workspace',
+                      : 'Nutritionist Workspace',
                   style: AppTypography.caption(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -442,9 +442,9 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
           IconButton(
             icon: const Icon(Icons.logout_rounded),
             tooltip: 'Sign Out',
-            onPressed: () {
-              ref.read(authControllerProvider.notifier).signOut();
-              context.go('/login');
+            onPressed: () async {
+              await ref.read(authControllerProvider.notifier).signOut();
+              if (context.mounted) context.go('/login');
             },
           ),
           const SizedBox(width: 8),
@@ -478,42 +478,6 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => Container(
                               color: AdminColors.secondarySoft,
-                            ),
-                          ),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.black.withValues(alpha: 0.08),
-                                  const Color(0xFF1B3325)
-                                      .withValues(alpha: 0.72),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const Positioned(
-                            left: 10,
-                            bottom: 8,
-                            right: 10,
-                            child: Row(
-                              children: [
-                                Icon(Icons.eco_rounded,
-                                    color: Colors.white, size: 13),
-                                SizedBox(width: 5),
-                                Expanded(
-                                  child: Text(
-                                    'Botanical Care Studio',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
                             ),
                           ),
                         ],
@@ -669,8 +633,9 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                             radius: 15,
                             backgroundColor: AdminColors.secondary,
                             child: Text(
-                              (user?.displayName ?? 'A')
-                                  .substring(0, 1)
+                              ((user?.displayName ?? '').trim().isNotEmpty
+                                      ? user!.displayName.trim().substring(0, 1)
+                                      : 'A')
                                   .toUpperCase(),
                               style: const TextStyle(
                                 fontSize: 13,
@@ -696,7 +661,7 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
                                   ),
                                 ),
                                 Text(
-                                  isSuperAdmin ? 'Super Admin' : 'Dietitian',
+                                  isSuperAdmin ? 'Super Admin' : 'Nutritionist',
                                   style: const TextStyle(
                                     fontSize: 10.5,
                                     color: AdminColors.secondaryText,

@@ -65,7 +65,7 @@ class UserModel {
 
   String get roleLabel {
     if (isSuperAdmin) return 'Super Admin';
-    if (isDietitian) return 'Dietitian';
+    if (isDietitian) return 'Nutritionist';
     return 'Patient';
   }
 
@@ -165,6 +165,12 @@ class UserModel {
     bool? hasActivePlan,
     bool? isAvailable,
     String? status,
+    String? preferredCallTime,
+    Map<String, dynamic>? sksPrescription,
+    Map<String, dynamic>? followUpPlan,
+    Map<String, dynamic>? clinicalIntake,
+    DateTime? createdAt,
+    DateTime? updatedAt,
   }) {
     return UserModel(
       uid: uid,
@@ -182,8 +188,12 @@ class UserModel {
       hasActivePlan: hasActivePlan ?? this.hasActivePlan,
       isAvailable: isAvailable ?? this.isAvailable,
       status: status ?? this.status,
-      createdAt: createdAt,
-      updatedAt: updatedAt,
+      preferredCallTime: preferredCallTime ?? this.preferredCallTime,
+      sksPrescription: sksPrescription ?? this.sksPrescription,
+      followUpPlan: followUpPlan ?? this.followUpPlan,
+      clinicalIntake: clinicalIntake ?? this.clinicalIntake,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }

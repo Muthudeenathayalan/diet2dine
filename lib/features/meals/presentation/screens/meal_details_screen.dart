@@ -37,6 +37,7 @@ class MealDetailsScreen extends ConsumerStatefulWidget {
 class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
   late bool _isCompleted;
   String _selectedStatus = 'completed'; // 'completed', 'partial', 'skipped'
+  bool _hasSyncedInitialLog = false;
   double _quantity = 1.0;
   final TextEditingController _actualQtyCtrl = TextEditingController();
   final TextEditingController _skipReasonCtrl = TextEditingController();
@@ -146,9 +147,11 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
           )
           .value;
       if (mealLogs != null) {
-        existingLog = mealLogs[widget.meal.mealId];
+        existingLog = mealLogs[widget.meal.mealId] ??
+            mealLogs[widget.meal.mealType.toLowerCase()];
         _isCompleted = existingLog?.isCompleted ?? false;
-        if (existingLog != null && _selectedStatus == 'completed') {
+        if (!_hasSyncedInitialLog && existingLog != null) {
+          _hasSyncedInitialLog = true;
           _selectedStatus = existingLog.status;
         }
       }

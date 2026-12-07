@@ -138,21 +138,37 @@ class MealCard extends StatelessWidget {
                       SizedBox(
                         height: imageHeight,
                         width: double.infinity,
-                        child: Image.network(
-                          meal.imageUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Container(
-                                color: AppColors.peachSurface,
-                                child: const Center(
-                                  child: Icon(
-                                    Icons.restaurant,
-                                    size: 48,
-                                    color: AppColors.primary,
+                        child: meal.imageUrl!.startsWith('http')
+                            ? Image.network(
+                                meal.imageUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Container(
+                                  color: AppColors.peachSurface,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.restaurant,
+                                      size: 48,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : Image.asset(
+                                meal.imageUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Container(
+                                  color: AppColors.peachSurface,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.restaurant,
+                                      size: 48,
+                                      color: AppColors.primary,
+                                    ),
                                   ),
                                 ),
                               ),
-                        ),
                       ),
                       if (isHero)
                         Positioned(
@@ -468,11 +484,12 @@ class MealCard extends StatelessWidget {
                           child:
                               (meal.imageUrl != null &&
                                   meal.imageUrl!.isNotEmpty)
-                              ? Image.network(
-                                  meal.imageUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      Container(
+                              ? (meal.imageUrl!.startsWith('http')
+                                  ? Image.network(
+                                      meal.imageUrl!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) =>
+                                          Container(
                                         color: AppColors.peachSurface,
                                         child: const Icon(
                                           Icons.restaurant,
@@ -480,7 +497,20 @@ class MealCard extends StatelessWidget {
                                           size: 28,
                                         ),
                                       ),
-                                )
+                                    )
+                                  : Image.asset(
+                                      meal.imageUrl!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) =>
+                                          Container(
+                                        color: AppColors.peachSurface,
+                                        child: const Icon(
+                                          Icons.restaurant,
+                                          color: AppColors.primary,
+                                          size: 28,
+                                        ),
+                                      ),
+                                    ))
                               : Container(
                                   color: AppColors.peachSurface,
                                   child: const Icon(

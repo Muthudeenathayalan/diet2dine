@@ -169,7 +169,7 @@ class _AdminPatientQuickDrawerState
 
         // 2. Persist Diet Plan & activate patient in Firestore
         final adminUser = ref.read(currentUserModelProvider).value;
-        final adminId = adminUser?.displayName ?? 'Dr. Ananya Sharma, RD';
+        final adminId = adminUser?.displayName ?? 'Dietitian';
 
         await ref.read(dietPlanRepositoryProvider).saveAndActivateClinicalPlan(
               userId: widget.patient.uid,
@@ -432,7 +432,7 @@ class _AdminPatientQuickDrawerState
                         onPressed: () {
                           ref
                               .read(patientScheduleProvider.notifier)
-                              .loadDrKayalPreset();
+                              .loadRumethaPreset();
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text('Loaded Rumetha 11 AM Preset!'),
@@ -483,7 +483,7 @@ class _AdminPatientQuickDrawerState
                               context: context,
                               initialTime: tod,
                             );
-                            if (newTime != null) {
+                            if (newTime != null && context.mounted) {
                               ref
                                   .read(patientScheduleProvider.notifier)
                                   .updateSlotTime(slot.slotId, newTime);

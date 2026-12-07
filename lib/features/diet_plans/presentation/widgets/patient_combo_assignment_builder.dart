@@ -9,6 +9,7 @@ import '../../models/clinical_recipe_model.dart';
 import '../../models/diet_plan_model.dart';
 import '../../models/meal_combo_models.dart';
 import '../../models/meal_combo_template_model.dart';
+import '../../models/meal_timing_sync_policy.dart';
 import '../../services/diet_plan_download_helper.dart';
 
 /// Interactive Admin workspace to assign 1 reusable Breakfast, 1 Lunch, and 1
@@ -19,6 +20,7 @@ class PatientComboAssignmentBuilder extends StatefulWidget {
   final ValueChanged<String> onPatientChanged;
   final List<MealComboTemplateModel> templates;
   final List<ClinicalRecipeModel> foods;
+  final Map<String, String> patientPreferredTimes;
   final DietPlanModel? activePublishedPlan;
   final DietPlanModel? latestDraftPlan;
   final DateTime startDate;
@@ -36,6 +38,7 @@ class PatientComboAssignmentBuilder extends StatefulWidget {
     required MealComboTemplateModel breakfast,
     required MealComboTemplateModel lunch,
     required MealComboTemplateModel dinner,
+    required Map<String, String> prescribedTimes,
     required bool isPublish,
     String? existingDraftId,
   }) onSaveOrPublish;
@@ -47,6 +50,7 @@ class PatientComboAssignmentBuilder extends StatefulWidget {
     required this.onPatientChanged,
     required this.templates,
     this.foods = const [],
+    this.patientPreferredTimes = const {},
     required this.activePublishedPlan,
     required this.latestDraftPlan,
     required this.startDate,
@@ -79,6 +83,9 @@ class _PatientComboAssignmentBuilderState
   String? _syncedPatientId;
   String? _editingDraftId;
   final Map<String, MealComboTemplateModel> _localScratchCombos = {};
+  Map<String, String> _prescribedTimes = Map<String, String>.from(
+    MealTimingSyncPolicy.defaultMealTimes,
+  );
 
   @override
   void initState() {
@@ -142,6 +149,10 @@ class _PatientComboAssignmentBuilderState
       _selectedBreakfastId = null;
       _selectedLunchId = null;
       _selectedDinnerId = null;
+      _prescribedTimes = MealTimingSyncPolicy.resolveBuilderPrescribedTimes(
+        seedPlan: seedPlan,
+        patientPreferredTimes: widget.patientPreferredTimes,
+      );
     }
 
     _selectedBreakfastId ??= _resolveInitialTemplateId(
@@ -586,16 +597,40 @@ class _PatientComboAssignmentBuilderState
     );
   }
 
+  Future<void> _editPrescribedTime(String category) async {
+    final norm = MealCategories.normalize(category);
+    final currentStr =
+        _prescribedTimes[norm] ?? MealTimingSyncPolicy.defaultMealTimes[norm]!;
+    final fallbackTod = switch (norm) {
+      MealCategories.breakfast => const TimeOfDay(hour: 8, minute: 30),
+      MealCategories.lunch => const TimeOfDay(hour: 13, minute: 0),
+      _ => const TimeOfDay(hour: 20, minute: 0),
+    };
+    final initial = MealTimingSyncPolicy.parseOrFallback(currentStr, fallbackTod);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _prescribedTimes[norm] = MealTimingSyncPolicy.formatTod(picked);
+      });
+    }
+  }
+
   Widget _buildActiveSlotStudio({
     required BuildContext context,
     required MealComboTemplateModel? breakfast,
     required MealComboTemplateModel? lunch,
     required MealComboTemplateModel? dinner,
   }) {
+    final bfTime = _prescribedTimes[MealCategories.breakfast] ?? '08:30 AM';
+    final lnTime = _prescribedTimes[MealCategories.lunch] ?? '01:00 PM';
+    final dnTime = _prescribedTimes[MealCategories.dinner] ?? '08:00 PM';
     final slotMeta = <(String cat, String label, String time, MealComboTemplateModel? sel)>[
-      (MealCategories.breakfast, '1. Breakfast', '08:30 AM', breakfast),
-      (MealCategories.lunch, '2. Lunch', '01:00 PM', lunch),
-      (MealCategories.dinner, '3. Dinner', '08:00 PM', dinner),
+      (MealCategories.breakfast, '1. Breakfast', bfTime, breakfast),
+      (MealCategories.lunch, '2. Lunch', lnTime, lunch),
+      (MealCategories.dinner, '3. Dinner', dnTime, dinner),
     ];
 
     final activeEntry = slotMeta.firstWhere(
@@ -726,10 +761,13 @@ class _PatientComboAssignmentBuilderState
     required String startFmt,
     required String endFmt,
   }) {
+    final bfTime = _prescribedTimes[MealCategories.breakfast] ?? '08:30 AM';
+    final lnTime = _prescribedTimes[MealCategories.lunch] ?? '01:00 PM';
+    final dnTime = _prescribedTimes[MealCategories.dinner] ?? '08:00 PM';
     final slotRows = <(String cat, String heading, String time, MealComboTemplateModel? sel)>[
-      (MealCategories.breakfast, 'BREAKFAST', '08:30 AM', breakfast),
-      (MealCategories.lunch, 'LUNCH', '01:00 PM', lunch),
-      (MealCategories.dinner, 'DINNER', '08:00 PM', dinner),
+      (MealCategories.breakfast, 'BREAKFAST', bfTime, breakfast),
+      (MealCategories.lunch, 'LUNCH', lnTime, lunch),
+      (MealCategories.dinner, 'DINNER', dnTime, dinner),
     ];
 
     return Container(
@@ -875,12 +913,42 @@ class _PatientComboAssignmentBuilderState
                               ),
                               const SizedBox(width: 6),
                               Flexible(
-                                child: Text(
-                                  slot.$3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AdminColors.secondaryText,
+                                child: InkWell(
+                                  onTap: () => _editPrescribedTime(slot.$1),
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 2,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.schedule_rounded,
+                                          size: 12,
+                                          color: AdminColors.primary,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Flexible(
+                                          child: Text(
+                                            widget.patientPreferredTimes[slot.$1] !=
+                                                        null &&
+                                                    widget.patientPreferredTimes[
+                                                            slot.$1] !=
+                                                        slot.$3
+                                                ? '${slot.$3} (Intake: ${widget.patientPreferredTimes[slot.$1]})'
+                                                : slot.$3,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: AdminColors.primaryDeep,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1069,6 +1137,9 @@ class _PatientComboAssignmentBuilderState
                           breakfast: breakfast,
                           lunch: lunch,
                           dinner: dinner,
+                          prescribedTimes: Map<String, String>.from(
+                            _prescribedTimes,
+                          ),
                           isPublish: false,
                           existingDraftId: _editingDraftId,
                         ),
@@ -1648,6 +1719,7 @@ class _PatientComboAssignmentBuilderState
         breakfast: breakfast,
         lunch: lunch,
         dinner: dinner,
+        prescribedTimes: Map<String, String>.from(_prescribedTimes),
         isPublish: true,
         existingDraftId: _editingDraftId,
       );
@@ -2275,10 +2347,24 @@ class _ScratchComboDialogState extends State<_ScratchComboDialog> {
                     foodItems: List<MealComboFoodItem>.from(_scratchItems),
                     updatedAt: DateTime.now(),
                   );
-                  if (widget.onSaveRemote != null) {
-                    await widget.onSaveRemote!(newTpl);
+                  try {
+                    if (widget.onSaveRemote != null) {
+                      await widget.onSaveRemote!(newTpl);
+                    }
+                    if (context.mounted) Navigator.of(context).pop(newTpl);
+                  } catch (e) {
+                    if (mounted) {
+                      setState(() => _saving = false);
+                    }
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Could not save combo: $e'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
                   }
-                  if (context.mounted) Navigator.of(context).pop(newTpl);
                 },
           icon: const Icon(Icons.check_rounded, size: 17),
           label: Text(_saving ? 'Saving...' : 'Save & Select Combo'),

@@ -41,7 +41,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Only platform Super Admins can manage clinical dietitians and privileged accounts.',
+                'Only platform Super Admins can manage clinical nutritionists and privileged accounts.',
                 style: AppTypography.caption(fontSize: 14),
                 textAlign: TextAlign.center,
               ),
@@ -92,7 +92,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Dietitian & Staff Management',
+                              'Nutritionist & Staff Management',
                               style: AppTypography.serifHeading(
                                 fontSize: 26,
                                 color: AdminColors.textLight,
@@ -100,7 +100,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Manage clinical dietitians, availability, roles, and patient care assignments.',
+                              'Manage clinical nutritionists, availability, roles, and patient care assignments.',
                               style: AppTypography.caption(
                                 fontSize: 13.5,
                                 color: AdminColors.secondaryTextLight,
@@ -115,7 +115,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                     onPressed: () =>
                         _showDietitianFormDialog(context, currentUser.uid),
                     icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                    label: const Text('Add Dietitian'),
+                    label: const Text('Add Nutritionist'),
                   ),
                 ],
               ),
@@ -161,7 +161,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                 ),
                 error: (err, _) => NourishCard(
                   padding: const EdgeInsets.all(20),
-                  child: Text('Failed to load dietitians: $err'),
+                  child: Text('Failed to load nutritionists: $err'),
                 ),
                 data: (dietitians) {
                   final activeCount =
@@ -196,7 +196,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                               color: AdminColors.primary,
                             ),
                             _StatTile(
-                              label: 'Active Dietitians',
+                              label: 'Active Nutritionists',
                               value: '$activeCount',
                               icon: Icons.verified_user_outlined,
                               color: AdminColors.success,
@@ -256,7 +256,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                               child: TextField(
                                 decoration: const InputDecoration(
                                   hintText:
-                                      'Search dietitian by name, email, or specialty...',
+                                      'Search nutritionist by name, email, or specialty...',
                                   prefixIcon: Icon(Icons.search_rounded),
                                   isDense: true,
                                 ),
@@ -300,13 +300,13 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                               const SizedBox(height: 12),
                               Text(
                                 dietitians.isEmpty
-                                    ? 'No dietitian profiles created yet'
-                                    : 'No dietitians match your current filter',
+                                    ? 'No nutritionist profiles created yet'
+                                    : 'No nutritionists match your current filter',
                                 style: AppTypography.title(fontSize: 16),
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Click "Add Dietitian" to onboard a clinical nutritionist and assign patients.',
+                                'Click "Add Nutritionist" to onboard a clinical nutritionist and assign patients.',
                                 style: AppTypography.caption(fontSize: 13),
                               ),
                             ],
@@ -387,7 +387,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      d.isSuperAdmin ? 'SUPER ADMIN' : 'DIETITIAN',
+                      d.isSuperAdmin ? 'SUPER ADMIN' : 'NUTRITIONIST',
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
@@ -524,7 +524,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: AdminColors.surfaceLight,
           title: Text(
-            existing == null ? 'Add Dietitian / Staff' : 'Edit Staff Profile',
+            existing == null ? 'Add Nutritionist / Staff' : 'Edit Staff Profile',
             style: AppTypography.serifHeading(fontSize: 20),
           ),
           content: SizedBox(
@@ -579,7 +579,7 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                       items: const [
                         DropdownMenuItem(
                             value: 'dietitian',
-                            child: Text('Clinical Dietitian (Assigned Patients)')),
+                            child: Text('Clinical Nutritionist (Assigned Patients)')),
                         DropdownMenuItem(
                             value: 'super_admin',
                             child: Text('Super Admin (Full Platform Access)')),

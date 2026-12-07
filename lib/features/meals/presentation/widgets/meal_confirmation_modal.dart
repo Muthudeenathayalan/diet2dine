@@ -571,7 +571,7 @@ class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
                                   icon: const Icon(Icons.add_circle_rounded,
                                       size: 17),
                                   label: Text(
-                                    '+ Add Other Food I Ate',
+                                    "+ Today's Food",
                                     style: const TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.bold,
@@ -798,19 +798,36 @@ class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
                                   final qty = _actualQuantityCtrl.text.trim();
                                   final reason = _skipReasonCtrl.text.trim();
                                   final note = _patientNoteCtrl.text.trim();
-                                  Navigator.of(context).pop();
-                                  if (submitFn != null) {
-                                    await submitFn(
-                                      status: status,
-                                      actualQuantity:
-                                          qty.isNotEmpty ? qty : null,
-                                      skipReason:
-                                          reason.isNotEmpty ? reason : null,
-                                      patientNote:
-                                          note.isNotEmpty ? note : null,
-                                    );
-                                  } else if (legacyFn != null) {
-                                    await legacyFn();
+                                  try {
+                                    if (submitFn != null) {
+                                      await submitFn(
+                                        status: status,
+                                        actualQuantity:
+                                            qty.isNotEmpty ? qty : null,
+                                        skipReason:
+                                            reason.isNotEmpty ? reason : null,
+                                        patientNote:
+                                            note.isNotEmpty ? note : null,
+                                      );
+                                    } else if (legacyFn != null) {
+                                      await legacyFn();
+                                    }
+                                    if (context.mounted) {
+                                      Navigator.of(context).pop();
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Could not save meal: $e'),
+                                          backgroundColor: AppColors.error,
+                                        ),
+                                      );
+                                    }
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _isSubmitting = false);
+                                    }
                                   }
                                 },
                           child: _isSubmitting

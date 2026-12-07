@@ -233,7 +233,9 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
         'weightKg': weight,
         'targetWeight': targetWeight,
         'targetWeightKg': targetWeight,
-        'bmi': double.parse((weight / ((height / 100) * (height / 100))).toStringAsFixed(1)),
+        'bmi': height > 0
+            ? double.parse((weight / ((height / 100) * (height / 100))).toStringAsFixed(1))
+            : 0.0,
         'notes': 'Initial clinical baseline weigh-in',
         'loggedAt': FieldValue.serverTimestamp(),
       };
@@ -516,10 +518,13 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
                                   isDense: true,
                                   prefixIcon: Icon(Icons.height_rounded),
                                 ),
-                                validator: (v) =>
-                                    double.tryParse(v ?? '') == null
-                                        ? 'Height'
-                                        : null,
+                                validator: (v) {
+                                  final parsed = double.tryParse(v ?? '');
+                                  if (parsed == null || parsed <= 0) {
+                                    return 'Enter valid height > 0';
+                                  }
+                                  return null;
+                                },
                               ),
                             ),
                           ],

@@ -14,6 +14,13 @@ class FirebaseConfig {
   /// Set to false to run 100% serverless on the Free Spark tier via direct Firestore transactions.
   static bool hasCloudFunctions = false;
 
+  /// Whether Firebase Cloud Storage (Blaze tier) is enabled.
+  /// Set to false on the Free Spark tier so clients never attempt unsupported binary uploads.
+  static bool hasStorage = false;
+
+  static bool get canUseCloudFunctions => hasCloudFunctions || isEmulator;
+  static bool get canUseCloudStorage => hasStorage || isEmulator;
+
   /// Target Firestore database name in project dietitian-67654.
   static const String databaseId = 'default';
 

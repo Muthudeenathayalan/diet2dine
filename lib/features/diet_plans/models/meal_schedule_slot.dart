@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 /// Represents a personalized circadian schedule slot for a patient.
-/// Accommodates unique patient lifestyle timings (e.g., Dr. Kayal Vilizhi's 11:00 AM breakfast).
+/// Accommodates unique patient lifestyle timings (e.g., Rumetha's 11:00 AM breakfast).
 class MealScheduleSlot {
   final String slotId;
   final String label;
@@ -130,8 +130,8 @@ class MealScheduleSlot {
     return Icons.restaurant_rounded;
   }
 
-  // Pre-configured real clinical profile from Dr. Kayal Vilizhi's documents:
-  static const List<MealScheduleSlot> drKayalSchedule = [
+  // Pre-configured clinical profile preset for Rumetha:
+  static const List<MealScheduleSlot> rumethaSchedule = [
     MealScheduleSlot(
       slotId: 'early_morning',
       label: 'Early Morning',
@@ -149,7 +149,7 @@ class MealScheduleSlot {
     MealScheduleSlot(
       slotId: 'breakfast',
       label: 'Breakfast',
-      targetTime: '11:00 AM', // Dr. Kayal Vilizhi late breakfast
+      targetTime: '11:00 AM', // Rumetha late breakfast
       order: 2,
       icon: Icons.wb_sunny_rounded,
     ),
@@ -163,7 +163,7 @@ class MealScheduleSlot {
     MealScheduleSlot(
       slotId: 'lunch',
       label: 'Lunch',
-      targetTime: '03:00 PM', // Dr. Kayal Vilizhi late lunch
+      targetTime: '03:00 PM', // Rumetha late lunch
       order: 4,
       icon: Icons.lunch_dining_rounded,
     ),

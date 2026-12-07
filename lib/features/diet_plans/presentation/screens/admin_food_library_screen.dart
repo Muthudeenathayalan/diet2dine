@@ -75,7 +75,7 @@ class _AdminFoodLibraryScreenState
 
   void _showAddFoodDialog() => _showFoodNutritionDialog();
 
-  void _showFoodNutritionDialog({ClinicalRecipeModel? existing}) {
+  Future<void> _showFoodNutritionDialog({ClinicalRecipeModel? existing}) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final portionCtrl =
         TextEditingController(text: existing?.portion ?? '100 g');
@@ -111,12 +111,16 @@ class _AdminFoodLibraryScreenState
     final customImageCtrl = TextEditingController(text: selectedImageUrl ?? '');
     bool isVerified = existing?.isNutritionVerified ?? true;
     final conversions = Map<String, double>.from(existing?.unitConversions ?? {});
-    String newConvUnit = FoodMeasurementUnits.pieces;
+    String newConvUnit = FoodMeasurementUnits.all.firstWhere(
+      (u) => u != refUnit,
+      orElse: () => FoodMeasurementUnits.pieces,
+    );
     final newConvValueCtrl = TextEditingController();
     bool isSaving = false;
     String? errorMsg;
 
-    showDialog(
+    try {
+      await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
@@ -168,7 +172,18 @@ class _AdminFoodLibraryScreenState
                                   ))
                               .toList(),
                           onChanged: (v) {
-                            if (v != null) setDialogState(() => refUnit = v);
+                            if (v != null) {
+                              setDialogState(() {
+                                refUnit = v;
+                                if (newConvUnit == v) {
+                                  newConvUnit = FoodMeasurementUnits.all
+                                      .firstWhere(
+                                    (u) => u != v,
+                                    orElse: () => FoodMeasurementUnits.pieces,
+                                  );
+                                }
+                              });
+                            }
                           },
                         ),
                       ),
@@ -296,7 +311,15 @@ class _AdminFoodLibraryScreenState
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          initialValue: newConvUnit,
+                          isExpanded: true,
+                          initialValue: FoodMeasurementUnits.all
+                                  .where((u) => u != refUnit)
+                                  .contains(newConvUnit)
+                              ? newConvUnit
+                              : FoodMeasurementUnits.all.firstWhere(
+                                  (u) => u != refUnit,
+                                  orElse: () => FoodMeasurementUnits.pieces,
+                                ),
                           decoration:
                               const InputDecoration(labelText: '1 unit of...'),
                           items: FoodMeasurementUnits.all
@@ -304,7 +327,9 @@ class _AdminFoodLibraryScreenState
                               .map((u) => DropdownMenuItem(
                                     value: u,
                                     child: Text(
-                                        FoodMeasurementUnits.displayLabel(u)),
+                                      FoodMeasurementUnits.displayLabel(u),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ))
                               .toList(),
                           onChanged: (v) {
@@ -561,6 +586,7 @@ class _AdminFoodLibraryScreenState
                           );
                         }
                       } catch (e) {
+                        if (!ctx.mounted) return;
                         setDialogState(() {
                           isSaving = false;
                           errorMsg = 'Failed to save recipe: $e';
@@ -573,6 +599,19 @@ class _AdminFoodLibraryScreenState
         ),
       ),
     );
+    } finally {
+      nameCtrl.dispose();
+      portionCtrl.dispose();
+      refQtyCtrl.dispose();
+      calCtrl.dispose();
+      proCtrl.dispose();
+      carbCtrl.dispose();
+      fatCtrl.dispose();
+      fiberCtrl.dispose();
+      ingCtrl.dispose();
+      customImageCtrl.dispose();
+      newConvValueCtrl.dispose();
+    }
   }
 
   @override

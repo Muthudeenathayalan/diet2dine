@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
@@ -137,20 +140,34 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           : pickedFile!.name;
                       setDialogState(() => isUploading = true);
                       try {
-                        final bytes = await pickedFile!.readAsBytes();
-                        final storagePath =
+                        final Uint8List bytes = await pickedFile!.readAsBytes();
+                        final lower = pickedFile!.name.toLowerCase();
+                        final isPdf = lower.endsWith('.pdf');
+                        final mimeType = isPdf
+                            ? 'application/pdf'
+                            : (lower.endsWith('.png')
+                                ? 'image/png'
+                                : 'image/jpeg');
+                        String storagePath =
                             'users/$userId/reports/${DateTime.now().millisecondsSinceEpoch}_${pickedFile!.name}';
-                        final refStorage =
-                            FirebaseStorage.instance.ref().child(storagePath);
-                        final isPdf =
-                            pickedFile!.name.toLowerCase().endsWith('.pdf');
-                        await refStorage.putData(
-                          bytes,
-                          SettableMetadata(
-                            contentType: isPdf ? 'application/pdf' : 'image/jpeg',
-                          ),
-                        );
-                        final url = await refStorage.getDownloadURL();
+                        String url = '';
+                        try {
+                          final refStorage =
+                              FirebaseStorage.instance.ref().child(storagePath);
+                          await refStorage.putData(
+                            bytes,
+                            SettableMetadata(contentType: mimeType),
+                          );
+                          url = await refStorage.getDownloadURL();
+                        } catch (storageErr) {
+                          if (bytes.length <= 600 * 1024) {
+                            storagePath = 'inline_firestore';
+                            url =
+                                'data:$mimeType;base64,${base64Encode(bytes)}';
+                          } else {
+                            rethrow;
+                          }
+                        }
                         await ref
                             .read(healthTrackerRepositoryProvider)
                             .createMedicalReport(
@@ -176,7 +193,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           ),
                         );
                       } catch (e) {
-                        setDialogState(() => isUploading = false);
+                        if (ctx.mounted) {
+                          setDialogState(() => isUploading = false);
+                        }
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text('Upload failed: $e')),
@@ -195,9 +214,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   void _showReportPreview(BuildContext context, MedicalReportItem report) {
-    final isImage = report.fileName.toLowerCase().endsWith('.jpg') ||
-        report.fileName.toLowerCase().endsWith('.jpeg') ||
-        report.fileName.toLowerCase().endsWith('.png');
+    final lower = report.fileName.toLowerCase();
+    final isImage = lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        report.fileUrl.startsWith('data:image/');
+    Uint8List? inlineBytes;
+    if (report.fileUrl.startsWith('data:') &&
+        report.fileUrl.contains('base64,')) {
+      try {
+        inlineBytes = base64Decode(report.fileUrl.split('base64,').last);
+      } catch (_) {}
+    }
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -215,7 +243,16 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            if (isImage && report.fileUrl.isNotEmpty)
+            if (isImage && inlineBytes != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.memory(
+                  inlineBytes,
+                  height: 220,
+                  fit: BoxFit.contain,
+                ),
+              )
+            else if (isImage && report.fileUrl.isNotEmpty)
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Image.network(
@@ -225,6 +262,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   errorBuilder: (_, _, _) =>
                       const Text('Preview unavailable offline.'),
                 ),
+              )
+            else if (report.fileUrl.startsWith('data:application/pdf'))
+              Text(
+                'Attached PDF: ${report.fileName} (${((inlineBytes?.length ?? 0) / 1024).toStringAsFixed(1)} KB)',
+                style: const TextStyle(fontSize: 13, color: AppColors.primary),
               )
             else
               SelectableText(

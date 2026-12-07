@@ -535,7 +535,9 @@ class _ComboLibraryTableEditorState extends State<ComboLibraryTableEditor> {
 
     if (created != null) {
       await widget.onCreateCustomFood(created);
-      _addFoodToTable(created);
+      if (mounted) {
+        _addFoodToTable(created);
+      }
     }
   }
 
@@ -744,7 +746,18 @@ class _ComboLibraryTableEditorState extends State<ComboLibraryTableEditor> {
                           constraints: const BoxConstraints(),
                           onPressed: () async {
                             await widget.onDeleteTemplate(tpl.templateId);
-                            if (mounted) setState(() => _selectFirstInCategory());
+                            if (mounted) {
+                              setState(() {
+                                final remaining = _templatesForCategory(
+                                  _activeCategory,
+                                ).where((t) => t.templateId != tpl.templateId).toList();
+                                if (remaining.isNotEmpty) {
+                                  _loadTemplate(remaining.first);
+                                } else {
+                                  _selectFirstInCategory();
+                                }
+                              });
+                            }
                           },
                         ),
                       ],

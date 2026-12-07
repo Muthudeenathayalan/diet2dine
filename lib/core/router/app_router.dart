@@ -13,7 +13,6 @@ import 'package:nourish/features/auth/presentation/screens/register_screen.dart'
 import 'package:nourish/features/diet_plans/presentation/screens/user_diet_plan_screen.dart';
 import 'package:nourish/features/meals/presentation/screens/user_progress_screen.dart';
 import 'package:nourish/features/meals/presentation/screens/meal_details_screen.dart';
-import 'package:nourish/features/user_dashboard/presentation/screens/user_details_screen.dart';
 import 'package:nourish/features/user_dashboard/presentation/screens/user_follow_up_sks_screen.dart';
 import 'package:nourish/features/user_dashboard/presentation/screens/user_profile_settings_screen.dart';
 import 'package:nourish/features/diet_plans/models/meal_model.dart';
@@ -146,7 +145,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       if (loc == '/splash') {
         if (firebaseUser == null) return '/login';
         final isAdmin = userModel?.isAdmin ?? false;
-        return isAdmin ? '/care/overview' : '/app/today';
+        if (isAdmin) return '/care/overview';
+        final intake = ref.read(clinicalIntakeProvider);
+        return intake.isCompleted ? '/app/today' : '/mandatory-intake';
       }
 
       // 1. Not signed in
@@ -164,6 +165,20 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         return '/app/today';
       }
 
+      // 3. Role enforcement: ordinary user cannot access /care, /admin, or top-level admin aliases
+      final isSuperAdmin = userModel?.isSuperAdmin ?? false;
+      final isRestrictedAdminRoute =
+          loc.startsWith('/care') ||
+          loc.startsWith('/admin') ||
+          loc == '/diet-plan-builder' ||
+          loc == '/clinical-recipes';
+      if (isRestrictedAdminRoute && !isAdmin) {
+        return '/app/today';
+      }
+      if (loc.startsWith('/care/dietitians') && !isSuperAdmin) {
+        return '/care/overview';
+      }
+
       // 2b. Mandatory clinical intake enforcement on first-time login
       if (!isAdmin &&
           loc != '/mandatory-intake' &&
@@ -173,15 +188,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         if (!intake.isCompleted) {
           return '/mandatory-intake';
         }
-      }
-
-      // 3. Role enforcement: ordinary user cannot access /care or /admin
-      final isSuperAdmin = userModel?.isSuperAdmin ?? false;
-      if ((loc.startsWith('/care') || loc.startsWith('/admin')) && !isAdmin) {
-        return '/app/today';
-      }
-      if (loc.startsWith('/care/dietitians') && !isSuperAdmin) {
-        return '/care/overview';
       }
 
       // 4. Root landing redirection
@@ -233,9 +239,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/app/track-food',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final category = state.uri.queryParameters['category'];
-          return TrackMyFoodScreen(initialCategory: category);
+          return _mildTransitionPage(
+            state,
+            TrackMyFoodScreen(initialCategory: category),
+          );
         },
       ),
 
@@ -262,16 +271,18 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/app/meals/:date/:slotId',
         builder: (context, state) {
-          final slotId = state.pathParameters['slotId'] ?? 'breakfast';
-          final meal = (state.extra as MealModel?) ??
-              MealModel(
-                mealId: slotId,
-                name: 'Prescribed ${slotId[0].toUpperCase()}${slotId.length > 1 ? slotId.substring(1) : ''} Plate',
-                mealType: slotId,
-                time: '08:30 AM',
-                portion: '1 plate',
-                description: 'Prescribed balanced clinical nutrition plate.',
-              );
+          final rawSlot = state.pathParameters['slotId'] ?? '';
+          final slotId = rawSlot.isNotEmpty ? rawSlot : 'breakfast';
+          final meal = state.extra is MealModel
+              ? state.extra as MealModel
+              : MealModel(
+                  mealId: slotId,
+                  name: 'Prescribed ${slotId[0].toUpperCase()}${slotId.length > 1 ? slotId.substring(1) : ''} Plate',
+                  mealType: slotId,
+                  time: '08:30 AM',
+                  portion: '1 plate',
+                  description: 'Prescribed balanced clinical nutrition plate.',
+                );
           return MealDetailsScreen(meal: meal);
         },
       ),
@@ -280,16 +291,22 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const UserMainScaffold(initialIndex: 2),
       ),
       GoRoute(
-        path: '/app/help',
+        path: '/app/care',
         builder: (context, state) => const UserMainScaffold(initialIndex: 3),
       ),
       GoRoute(
+        path: '/app/help',
+        builder: (context, state) => const UserMainScaffold(initialIndex: 4),
+      ),
+      GoRoute(
         path: '/app/details',
-        builder: (context, state) => const UserDetailsScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const UserProfileSettingsScreen()),
       ),
       GoRoute(
         path: '/app/settings',
-        builder: (context, state) => const UserProfileSettingsScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const UserProfileSettingsScreen()),
       ),
 
       // Standard Focus Plate Dietitian / Care Routes (Lavender Serenity Theme)
@@ -411,15 +428,17 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/help',
-        builder: (context, state) => const UserMainScaffold(initialIndex: 3),
+        builder: (context, state) => const UserMainScaffold(initialIndex: 4),
       ),
       GoRoute(
         path: '/profile',
-        builder: (context, state) => const UserProfileSettingsScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const UserProfileSettingsScreen()),
       ),
       GoRoute(
         path: '/my-details',
-        builder: (context, state) => const UserDetailsScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const UserProfileSettingsScreen()),
       ),
       GoRoute(
         path: '/progress',
@@ -432,15 +451,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/meal-details',
         builder: (context, state) {
-          final meal = (state.extra as MealModel?) ??
-              const MealModel(
-                mealId: 'breakfast',
-                name: 'Prescribed Clinical Meal',
-                mealType: 'breakfast',
-                time: '08:30 AM',
-                portion: '1 plate',
-                description: 'Prescribed balanced clinical nutrition plate.',
-              );
+          final meal = state.extra is MealModel
+              ? state.extra as MealModel
+              : const MealModel(
+                  mealId: 'breakfast',
+                  name: 'Prescribed Clinical Meal',
+                  mealType: 'breakfast',
+                  time: '08:30 AM',
+                  portion: '1 plate',
+                  description: 'Prescribed balanced clinical nutrition plate.',
+                );
           return MealDetailsScreen(meal: meal);
         },
       ),
@@ -474,10 +494,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
-        path: '/admin/questionnaires',
-        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 2)),
-      ),
-      GoRoute(
         path: '/admin/questionnaire-editor',
         builder: (context, state) => _wrapAdminPortal(ref, const AdminQuestionnaireEditorScreen()),
       ),
@@ -488,56 +504,73 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/consult-nutritionist',
-        builder: (context, state) => const ConsultNutritionistScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const ConsultNutritionistScreen()),
       ),
       GoRoute(
         path: '/consult',
-        builder: (context, state) => const ConsultNutritionistScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const ConsultNutritionistScreen()),
       ),
       GoRoute(
         path: '/follow-up-sks',
-        builder: (context, state) => const UserFollowUpSksScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const UserFollowUpSksScreen()),
       ),
       GoRoute(
         path: '/weight',
-        builder: (context, state) => const WeightTrackerScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const WeightTrackerScreen()),
       ),
       GoRoute(
         path: '/water',
-        builder: (context, state) => const WaterTrackerScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const WaterTrackerScreen()),
       ),
       GoRoute(
         path: '/steps',
-        builder: (context, state) => const StepTrackerScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const StepTrackerScreen()),
       ),
       GoRoute(
         path: '/workouts',
-        builder: (context, state) => const WorkoutsScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const WorkoutsScreen()),
       ),
       GoRoute(
         path: '/sleep',
-        builder: (context, state) => const SleepTrackerScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const SleepTrackerScreen()),
       ),
       GoRoute(
         path: '/bgl',
-        builder: (context, state) => const BglTrackerScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const BglTrackerScreen()),
       ),
       GoRoute(
         path: '/medications',
-        builder: (context, state) => const MedicationsScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const MedicationsScreen()),
       ),
       GoRoute(
         path: '/reports',
-        builder: (context, state) => const ReportsScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const ReportsScreen()),
       ),
       GoRoute(
         path: '/recipes',
-        builder: (context, state) => const RecipesScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const RecipesScreen()),
       ),
-      GoRoute(path: '/bill', builder: (context, state) => const BillScreen()),
+      GoRoute(
+        path: '/bill',
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const BillScreen()),
+      ),
       GoRoute(
         path: '/terms',
-        builder: (context, state) => const TermsConditionsScreen(),
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const TermsConditionsScreen()),
       ),
       GoRoute(
         path: '/admin/plan-editor/:userId',
@@ -563,5 +596,31 @@ Widget _wrapAdminPortal(Ref ref, Widget child) {
   return Theme(
     data: AppTheme.adminPortalTheme(fontScale: fontScale),
     child: child,
+  );
+}
+
+Page<void> _mildTransitionPage(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 210),
+    reverseTransitionDuration: const Duration(milliseconds: 180),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.025),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
   );
 }

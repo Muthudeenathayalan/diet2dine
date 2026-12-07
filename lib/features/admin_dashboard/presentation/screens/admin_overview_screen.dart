@@ -125,7 +125,7 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
                               Text(
                                 currentUser?.isSuperAdmin == true
                                     ? 'Clinical Operations Overview'
-                                    : 'Dietitian Care Overview',
+                                    : 'Nutritionist Care Overview',
                                 style: AppTypography.serifHeading(
                                   fontSize: 30,
                                   color: AdminColors.textLight,
@@ -238,7 +238,7 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
                     ),
                     if (currentUser?.isSuperAdmin == true)
                       _buildMetricCard(
-                        title: 'Total Dietitians',
+                        title: 'Total Nutritionists',
                         count: '$totalDietitians',
                         subtitle: 'Clinical staff profiles',
                         icon: Icons.medical_services_rounded,

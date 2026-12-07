@@ -13,6 +13,8 @@ import 'package:nourish/features/diet_plans/controllers/patient_schedule_control
 import 'package:nourish/features/diet_plans/data/food_image_catalog.dart';
 import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
 import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
+import 'package:nourish/features/diet_plans/models/meal_timing_sync_policy.dart';
+import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
 import 'package:nourish/features/meals/controllers/food_tracking_carousel_controller.dart';
 import 'package:nourish/features/meals/controllers/meal_controller.dart';
 import 'package:nourish/features/meals/models/food_combination_model.dart';
@@ -542,7 +544,7 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                                       const Duration(days: 30),
                                     ),
                                   );
-                                  if (picked != null) {
+                                  if (picked != null && mounted) {
                                     ref
                                         .read(selectedTrackingDateProvider
                                             .notifier)
@@ -680,6 +682,8 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
               _buildCircadianScheduleBar(
                 activeCategory: activeCategory,
                 scheduleState: patientSchedule,
+                activePlan: plan,
+                dateMealLogs: dateMealLogs,
                 primaryColor: primaryColor,
                 surfaceColor: surfaceColor,
                 borderColor: borderColor,
@@ -930,6 +934,8 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
   Widget _buildCircadianScheduleBar({
     required String activeCategory,
     required PatientScheduleState scheduleState,
+    DietPlanModel? activePlan,
+    Map<String, MealLogModel> dateMealLogs = const {},
     required Color primaryColor,
     required Color surfaceColor,
     required Color borderColor,
@@ -938,7 +944,28 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     required bool isDark,
   }) {
     final slot = scheduleState.getSlot(activeCategory);
-    final targetTime = slot?.targetTime ?? 'Scheduled';
+    final intake = ref.watch(clinicalIntakeProvider);
+    final targetTime = MealTimingSyncPolicy.resolveDisplayScheduledTime(
+      category: activeCategory,
+      activePlan: activePlan,
+      intake: intake,
+      scheduleState: scheduleState,
+    );
+    final intakePref = MealTimingSyncPolicy.patientPreferredTime(
+      activeCategory,
+      intake: intake,
+    );
+    final matchingLog = dateMealLogs.entries
+        .where(
+          (e) =>
+              _normalizeToTrackingCategory(e.key) == activeCategory &&
+              (e.value.completed || e.value.isPartial),
+        )
+        .map((e) => e.value)
+        .firstOrNull;
+    final actualLoggedText = matchingLog?.completedAt != null
+        ? DateFormat('h:mm a').format(matchingLog!.completedAt!)
+        : null;
     final statusBadge = slot?.getStatusBadge(_currentDateTime) ?? 'UPCOMING';
     final isActiveNow = slot?.isCurrentlyActive(_currentDateTime) ?? false;
 
@@ -1015,13 +1042,26 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Target: $targetTime • Syncs with dietitian',
+                  activePlan != null
+                      ? 'Prescribed: $targetTime${intakePref != null && intakePref != targetTime ? ' • Your intake: $intakePref' : ''}'
+                      : 'Target: $targetTime • Syncs with dietitian',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: textColor,
                   ),
                 ),
+                if (actualLoggedText != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Logged at: $actualLoggedText',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF047857),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1048,7 +1088,7 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                   );
                 },
               );
-              if (picked != null) {
+              if (picked != null && mounted) {
                 await ref
                     .read(patientScheduleProvider.notifier)
                     .updateSlotTime(activeCategory, picked);
@@ -1911,9 +1951,13 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
               children: allItems.map((item) {
                 final isChecked =
                     trackingState.isItemChecked(combo.id, item.id);
-                final itemKcal = item.calories > 0
+                final anyExplicitCal =
+                    combo.itemDetails.any((i) => i.calories > 0);
+                final itemKcal = (item.calories > 0 || anyExplicitCal)
                     ? item.calories
-                    : (combo.calories / allItems.length).round();
+                    : (combo.itemDetails.isNotEmpty
+                        ? (combo.calories / combo.itemDetails.length).round()
+                        : 0);
 
                 return Expanded(
                   child: Padding(
@@ -1954,9 +1998,13 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                 final item = allItems[i];
                 final isChecked =
                     trackingState.isItemChecked(combo.id, item.id);
-                final itemKcal = item.calories > 0
+                final anyExplicitCal =
+                    combo.itemDetails.any((i) => i.calories > 0);
+                final itemKcal = (item.calories > 0 || anyExplicitCal)
                     ? item.calories
-                    : (combo.calories / allItems.length).round();
+                    : (combo.itemDetails.isNotEmpty
+                        ? (combo.calories / combo.itemDetails.length).round()
+                        : 0);
 
                 return _buildCompactSquareItemBox(
                   item: item,
@@ -2640,10 +2688,16 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                               children: allItems.map((item) {
                                 final isItemChecked = trackingState
                                     .isItemChecked(combo.id, item.id);
-                                final itemKcal = item.calories > 0
+                                final anyExplicitCal = combo.itemDetails
+                                    .any((i) => i.calories > 0);
+                                final itemKcal =
+                                    (item.calories > 0 || anyExplicitCal)
                                     ? item.calories
-                                    : (combo.calories / allItems.length)
-                                        .round();
+                                    : (combo.itemDetails.isNotEmpty
+                                          ? (combo.calories /
+                                                combo.itemDetails.length)
+                                              .round()
+                                          : 0);
 
                                 return InkWell(
                                   onTap: () {
@@ -2887,20 +2941,42 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
       return;
     }
     final targetDateStr = dateCheck.targetDateStr;
+    final activePlan = ref
+        .read(
+          userActivePlanProvider(
+            ActivePlanParams(userId: userId, localDate: targetDateStr),
+          ),
+        )
+        .value;
 
-    final isNowTracked = await ref
-        .read(foodTrackingCarouselProvider.notifier)
-        .tickCombination(
-          combination: combo,
-          userId: userId,
-          planId: planId,
-          planVersion: planVersion,
-          status: status,
-          actualQuantity: actualQuantity,
-          skipReason: skipReason,
-          patientNote: patientNote,
-          localDate: targetDateStr,
-        );
+    final bool isNowTracked;
+    try {
+      isNowTracked = await ref
+          .read(foodTrackingCarouselProvider.notifier)
+          .tickCombination(
+            combination: combo,
+            userId: userId,
+            planId: planId,
+            planVersion: planVersion,
+            totalAssignedMeals: activePlan?.meals.length,
+            status: status,
+            actualQuantity: actualQuantity,
+            skipReason: skipReason,
+            patientNote: patientNote,
+            localDate: targetDateStr,
+          );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFFDC2626),
+          content: Text('Could not save meal update: $e'),
+        ),
+      );
+      return;
+    }
 
     if (!mounted) return;
 

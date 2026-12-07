@@ -194,6 +194,7 @@ void main() {
                   required MealComboTemplateModel breakfast,
                   required MealComboTemplateModel lunch,
                   required MealComboTemplateModel dinner,
+                  required Map<String, String> prescribedTimes,
                   required bool isPublish,
                   String? existingDraftId,
                 }) async {
@@ -261,6 +262,7 @@ void main() {
                   required MealComboTemplateModel breakfast,
                   required MealComboTemplateModel lunch,
                   required MealComboTemplateModel dinner,
+                  required Map<String, String> prescribedTimes,
                   required bool isPublish,
                   String? existingDraftId,
                 }) async {},

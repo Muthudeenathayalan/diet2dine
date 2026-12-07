@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/firebase/firebase_config.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../models/food_combination_model.dart';
+import '../models/meal_tracking_date_policy.dart';
 import 'meal_controller.dart';
 
 class FoodTrackingState {
@@ -54,21 +57,35 @@ class FoodTrackingState {
 }
 
 class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
+  String _activeUid = 'guest';
+
   @override
   FoodTrackingState build() {
-    _loadFromPreferences();
+    final uid =
+        ref.watch(currentUserModelProvider.select((u) => u.value?.uid)) ??
+        'guest';
+    _activeUid = uid;
+    _hasLoadedPrefs = false;
+    Future.microtask(() => _loadFromPreferences(uid));
     return const FoodTrackingState();
   }
 
   static const String _prefPrefix = 'tracked_combo_';
   bool _hasLoadedPrefs = false;
 
-  Future<void> _loadFromPreferences() async {
+  String _scopedPrefix(String uid, String todayStr) =>
+      '$_prefPrefix${uid}_${todayStr}_';
+
+  Future<void> _loadFromPreferences(String uid) async {
     if (_hasLoadedPrefs) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_activeUid != uid) return;
       _hasLoadedPrefs = true;
-      final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final todayStr = MealTrackingDatePolicy.formatYmd(
+        MealTrackingDatePolicy.clinicToday(),
+      );
+      final prefix = _scopedPrefix(uid, todayStr);
 
       final newSelected = Map<String, String>.from(state.selectedComboIds);
       final newTracked = Map<String, bool>.from(state.trackedCategories);
@@ -81,11 +98,11 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
         'bed_time',
         'others'
       ]) {
-        final savedComboId = prefs.getString('$_prefPrefix${todayStr}_${cat}_id');
+        final savedComboId = prefs.getString('$prefix${cat}_id');
         if (savedComboId != null && savedComboId.isNotEmpty) {
           newSelected[cat] = savedComboId;
         }
-        final isTracked = prefs.getBool('$_prefPrefix${todayStr}_${cat}_tracked');
+        final isTracked = prefs.getBool('$prefix${cat}_tracked');
         if (isTracked != null) {
           newTracked[cat] = isTracked;
         }
@@ -93,7 +110,7 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
 
       // Restore custom added items
       final Map<String, List<ComboFoodItem>> loadedCustom = {};
-      final customJson = prefs.getString('$_prefPrefix${todayStr}_custom_items');
+      final customJson = prefs.getString('${prefix}custom_items');
       if (customJson != null) {
         try {
           final decoded = jsonDecode(customJson) as Map<String, dynamic>;
@@ -104,12 +121,14 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
                   .toList();
             }
           });
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[FoodTrackingCarouselController] Custom item restore note: $e');
+        }
       }
 
       // Restore unselected item IDs
       final Map<String, Set<String>> loadedUnselected = {};
-      final unselectedJson = prefs.getString('$_prefPrefix${todayStr}_unselected_items');
+      final unselectedJson = prefs.getString('${prefix}unselected_items');
       if (unselectedJson != null) {
         try {
           final decoded = jsonDecode(unselectedJson) as Map<String, dynamic>;
@@ -118,7 +137,9 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
               loadedUnselected[key] = val.map((e) => e.toString()).toSet();
             }
           });
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[FoodTrackingCarouselController] Unselected restore note: $e');
+        }
       }
 
       state = state.copyWith(
@@ -127,13 +148,18 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
         customAddedItems: loadedCustom.isNotEmpty ? loadedCustom : null,
         unselectedItemIds: loadedUnselected.isNotEmpty ? loadedUnselected : null,
       );
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[FoodTrackingCarouselController] _loadFromPreferences note: $e');
+    }
   }
 
   Future<void> _saveItemCustomizations() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final todayStr = MealTrackingDatePolicy.formatYmd(
+        MealTrackingDatePolicy.clinicToday(),
+      );
+      final prefix = _scopedPrefix(_activeUid, todayStr);
 
       // Save custom items
       final customMap = <String, dynamic>{};
@@ -141,7 +167,7 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
         customMap[comboId] = list.map((i) => i.toMap()).toList();
       });
       await prefs.setString(
-        '$_prefPrefix${todayStr}_custom_items',
+        '${prefix}custom_items',
         jsonEncode(customMap),
       );
 
@@ -151,10 +177,12 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
         unselectedMap[comboId] = set.toList();
       });
       await prefs.setString(
-        '$_prefPrefix${todayStr}_unselected_items',
+        '${prefix}unselected_items',
         jsonEncode(unselectedMap),
       );
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[FoodTrackingCarouselController] _saveItemCustomizations note: $e');
+    }
   }
 
   void setActiveCategory(String category) {
@@ -216,19 +244,43 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
     _saveItemCustomizations();
   }
 
+  void removeCustomItem(String comboId, String itemId) {
+    final currentCustom = Map<String, List<ComboFoodItem>>.from(state.customAddedItems);
+    final existing = currentCustom[comboId];
+    if (existing == null || existing.isEmpty) return;
+    final filtered = existing.where((i) => i.id != itemId).toList();
+    if (filtered.isEmpty) {
+      currentCustom.remove(comboId);
+    } else {
+      currentCustom[comboId] = filtered;
+    }
+    state = state.copyWith(customAddedItems: currentCustom);
+    _saveItemCustomizations();
+  }
+
   Future<bool> tickCombination({
     required FoodCombinationModel combination,
     required String userId,
     required String planId,
     required int planVersion,
+    int? totalAssignedMeals,
     String status = 'completed',
     String? actualQuantity,
     String? skipReason,
     String? patientNote,
     String? localDate,
   }) async {
-    final targetDateStr =
-        localDate ?? DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final clinicTodayStr = MealTrackingDatePolicy.formatYmd(
+      MealTrackingDatePolicy.clinicToday(),
+    );
+    final targetDateStr = localDate ?? clinicTodayStr;
+    final dateValidation = MealTrackingDatePolicy.validateString(targetDateStr);
+    if (!dateValidation.canLog) {
+      throw StateError(
+        dateValidation.reasonMessage ?? 'Meal logging is disabled for this date.',
+      );
+    }
+
     final cat = combination.category.toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
     final normStatus = status == 'partial' || status == 'skipped'
         ? status
@@ -245,6 +297,7 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
         ? (isExplicitUpdate ? true : !isAlreadySelectedAndTracked)
         : false;
 
+    final prevState = state;
     final updatedCombos = Map<String, String>.from(state.selectedComboIds);
     updatedCombos[cat] = combination.id;
 
@@ -255,20 +308,6 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
       selectedComboIds: updatedCombos,
       trackedCategories: updatedTracked,
     );
-
-    // Persist to SharedPreferences for today
-    if (localDate == null ||
-        localDate == DateFormat('yyyy-MM-dd').format(DateTime.now())) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(
-            '$_prefPrefix${targetDateStr}_${cat}_id', combination.id);
-        await prefs.setBool(
-          '$_prefPrefix${targetDateStr}_${cat}_tracked',
-          newTrackedState,
-        );
-      } catch (_) {}
-    }
 
     // Calculate dynamic nutrients and list of consumed items for dietitian
     final unselected = state.unselectedItemIds[combination.id] ?? {};
@@ -290,26 +329,45 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
       mealLogName = '${combination.title} (Ate: $names • ${nutrients.totalCalories} kcal)';
     }
 
-    // Synchronize with MealActionController for Today's screen progress & Firestore logs
     try {
-      final mealController = ref.read(mealControllerProvider.notifier);
-      await mealController.toggleMeal(
-        userId: userId,
-        planId: planId.isNotEmpty ? planId : 'diet2dine_plan_standard',
-        planVersion: planVersion > 0 ? planVersion : 1,
-        mealId: cat,
-        mealName: mealLogName,
-        localDate: targetDateStr,
-        completed: normStatus == 'completed' ? newTrackedState : false,
-        status: normStatus,
-        actualQuantity: actualQuantity,
-        skipReason: skipReason,
-        patientNote: patientNote,
-        totalAssignedMeals: 5,
-      );
-    } catch (_) {}
+      if (FirebaseConfig.isFirebaseInitialized) {
+        final mealController = ref.read(mealControllerProvider.notifier);
+        await mealController.toggleMeal(
+          userId: userId,
+          planId: planId.isNotEmpty ? planId : 'diet2dine_plan_standard',
+          planVersion: planVersion > 0 ? planVersion : 1,
+          mealId: cat,
+          mealName: mealLogName,
+          localDate: targetDateStr,
+          completed: normStatus == 'completed' ? newTrackedState : false,
+          status: normStatus,
+          actualQuantity: actualQuantity,
+          skipReason: skipReason,
+          patientNote: patientNote,
+          totalAssignedMeals:
+              totalAssignedMeals != null && totalAssignedMeals > 0
+              ? totalAssignedMeals
+              : 3,
+        );
+      }
 
-    return newTrackedState;
+      // Persist scoped local preference after remote/local check-in succeeds
+      if (targetDateStr == clinicTodayStr) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final prefix = _scopedPrefix(userId.isNotEmpty ? userId : _activeUid, targetDateStr);
+          await prefs.setString('$prefix${cat}_id', combination.id);
+          await prefs.setBool('$prefix${cat}_tracked', newTrackedState);
+        } catch (e) {
+          debugPrint('[FoodTrackingCarouselController] Pref persist note: $e');
+        }
+      }
+      return newTrackedState;
+    } catch (e) {
+      state = prevState;
+      debugPrint('[FoodTrackingCarouselController] tickCombination error: $e');
+      rethrow;
+    }
   }
 }
 

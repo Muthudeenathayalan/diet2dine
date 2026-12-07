@@ -42,7 +42,16 @@ class AccountDeletionService {
     'workout_logs',
     'medical_reports',
     'questionnaire_submissions',
+    'questionnaire_assignments',
+    'vitals_logs',
     'invoices',
+  ];
+
+  static const List<String> _patientMirrorSubcollections = [
+    'circadianSchedule',
+    'clinicalIntakes',
+    'planDays',
+    'careThread',
   ];
 
   static Future<void> _deleteCollectionDocs(
@@ -93,6 +102,18 @@ class AccountDeletionService {
 
     try {
       await db.collection('careAssignments').doc(userId).delete();
+    } catch (_) {}
+
+    final patientDoc = db.collection('patients').doc(userId);
+    for (final sub in _patientMirrorSubcollections) {
+      try {
+        await _deleteCollectionDocs(db, patientDoc.collection(sub));
+      } catch (e) {
+        debugPrint('[AccountDeletionService] Patient mirror $sub skipped: $e');
+      }
+    }
+    try {
+      await patientDoc.delete();
     } catch (_) {}
 
     await userDoc.delete();

@@ -1,25 +1,26 @@
 import 'package:flutter/material.dart';
 
-/// Diet2Dine Warm Cream & Terracotta Healthcare SaaS Palette Tokens
-/// Light-only design system for senior readability and clinical clarity:
-///   Warm cream (background): #FFF8F1
-///   Card surface: #FFFDFA
-///   Peach (selected surface): #FAE8DC
-///   Terracotta (primary): #A63E27
-///   Main text: #3C2E27
-///   Secondary text: #6E5B50
-///   Border: #E8D9CD
+/// Diet2Dine Mineral Ivory & Emerald Pine Healthcare Palette Tokens
+/// Clean, high-contrast botanical design unifying Mobile & Web Portal:
+///   Mineral off-white (background): #F6F8F7
+///   Card surface: #FFFFFF
+///   Mint highlight (selected surface): #EAF5EF
+///   Botanical Pine (primary): #1F5E43
+///   Clinical Emerald (accent): #10B981
+///   Main text: #141D18
+///   Secondary text: #5F6D65
+///   Border: #E3E8E5
 class AppColors {
   // Brand Light Tokens (Canonical Palette)
-  static const Color backgroundLight = Color(0xFFFFF8F1); // Warm cream
-  static const Color surfaceLight = Color(0xFFFFFDFA); // Card surface
-  static const Color textLight = Color(0xFF3C2E27); // Main text
-  static const Color secondaryTextLight = Color(0xFF6E5B50); // Secondary text
-  static const Color borderLight = Color(0xFFE8D9CD); // Warm border
-  static const Color selectedSurfaceLight = Color(0xFFFAE8DC); // Peach highlight
-  static const Color primaryLight = Color(0xFFA63E27); // Terracotta
-  static const Color onPrimaryLight = Color(0xFFFFFDFA); // Cream white on terracotta
-  static const Color decorativeTintLight = Color(0xFFE6B5A3); // Soft terracotta tint
+  static const Color backgroundLight = Color(0xFFF6F8F7); // Mineral off-white
+  static const Color surfaceLight = Color(0xFFFFFFFF); // Pure card surface
+  static const Color textLight = Color(0xFF141D18); // Deep charcoal-green
+  static const Color secondaryTextLight = Color(0xFF5F6D65); // Slate sage
+  static const Color borderLight = Color(0xFFE3E8E5); // Crisp cool border
+  static const Color selectedSurfaceLight = Color(0xFFEAF5EF); // Soft mint highlight
+  static const Color primaryLight = Color(0xFF1F5E43); // Deep botanical pine
+  static const Color onPrimaryLight = Color(0xFFFFFFFF); // Crisp white on pine
+  static const Color decorativeTintLight = Color(0xFFB7DEC9); // Soft botanical tint
 
   // Backwards-compatible aliases (dark theme removed — mapped strictly to light palette)
   static const Color backgroundDark = backgroundLight;
@@ -45,28 +46,28 @@ class AppColors {
   static const Color decorativeTint = decorativeTintLight;
   static const Color peachSurface = selectedSurfaceLight;
   static const Color accentGold = amber;
-  static const Color accentWarm = Color(0xFFC96845);
+  static const Color accentWarm = Color(0xFF10B981);
 
   // Clinical & Status Semantic Accents
-  static const Color success = Color(0xFF2D6A4F); // Clinical sage green
-  static const Color successLight = Color(0xFFE6F4EA);
-  static const Color streakAccent = Color(0xFFA63E27); // Terracotta streak
-  static const Color streakCard = Color(0xFFFAE8DC); // Peach tint
-  static const Color streakCardDark = Color(0xFFFAE8DC);
+  static const Color success = Color(0xFF10B981); // Vibrant clinical emerald
+  static const Color successLight = Color(0xFFECFDF5);
+  static const Color streakAccent = Color(0xFFD97706); // Warm amber streak
+  static const Color streakCard = Color(0xFFECFDF5); // Soft mint tint
+  static const Color streakCardDark = Color(0xFFECFDF5);
   static const Color error = Color(0xFFB3261E); // Accessible crimson
   static const Color errorLight = Color(0xFFFDECEA);
   static const Color amber = Color(0xFFD97706); // Warm amber for tips/alerts
   static const Color amberLight = Color(0xFFFEF3C7);
-  static const Color info = Color(0xFF1D4ED8);
+  static const Color info = Color(0xFF0284C7);
   static const Color infoLight = Color(0xFFEFF6FF);
 
-  // Warm Brown Shadows
-  static const Color shadow = Color(0x123C2E27);
-  static const Color shadowStrong = Color(0x243C2E27);
+  // Clean Charcoal Shadows
+  static const Color shadow = Color(0x0D141D18);
+  static const Color shadowStrong = Color(0x1C141D18);
 
   static const List<BoxShadow> cardShadow = [
     BoxShadow(
-      color: Color(0x0E3C2E27),
+      color: Color(0x0A141D18),
       blurRadius: 16,
       offset: Offset(0, 4),
       spreadRadius: 0,
@@ -75,7 +76,7 @@ class AppColors {
 
   static const List<BoxShadow> plateShadow = [
     BoxShadow(
-      color: Color(0x1C3C2E27),
+      color: Color(0x16141D18),
       blurRadius: 24,
       offset: Offset(0, 8),
       spreadRadius: 2,
@@ -83,6 +84,6 @@ class AppColors {
   ];
 
   static const List<BoxShadow> buttonShadow = [
-    BoxShadow(color: Color(0x24A63E27), blurRadius: 14, offset: Offset(0, 5)),
+    BoxShadow(color: Color(0x221F5E43), blurRadius: 14, offset: Offset(0, 5)),
   ];
 }

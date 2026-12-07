@@ -87,7 +87,7 @@ class UserDetailsScreen extends ConsumerWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -127,6 +127,8 @@ class UserDetailsScreen extends ConsumerWidget {
                                 children: [
                                   Text(
                                     user.displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: AppTypography.title(
                                       fontSize: 19,
                                       fontWeight: FontWeight.bold,
@@ -136,6 +138,8 @@ class UserDetailsScreen extends ConsumerWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     user.email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: AppTypography.caption(
                                       fontSize: 13.5,
                                       color: secondaryTextColor,
@@ -146,6 +150,8 @@ class UserDetailsScreen extends ConsumerWidget {
                                     const SizedBox(height: 2),
                                     Text(
                                       user.phone!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: AppTypography.caption(
                                         fontSize: 12.5,
                                         color: secondaryTextColor,
@@ -155,6 +161,7 @@ class UserDetailsScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -208,55 +215,85 @@ class UserDetailsScreen extends ConsumerWidget {
                           ),
                         ],
                         const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _kpiTile(
-                                'BMI',
-                                intake.bmi.toStringAsFixed(1),
-                                intake.bmiCategory,
-                                primaryColor,
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _kpiTile(
+                                  'BMI',
+                                  intake.bmi.toStringAsFixed(1),
+                                  intake.bmiCategory,
+                                  primaryColor,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _kpiTile(
-                                'Est. BMR',
-                                '${intake.estimatedBmr}',
-                                'kcal/day',
-                                const Color(0xFFEA580C),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _kpiTile(
+                                  'Est. BMR',
+                                  '${intake.estimatedBmr}',
+                                  'kcal/day',
+                                  const Color(0xFFB45309),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _kpiTile(
-                                'Ideal Weight',
-                                intake.idealWeightRange,
-                                'Target range',
-                                const Color(0xFF059669),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _kpiTile(
+                                  'Ideal Weight',
+                                  intake.idealWeightRange,
+                                  'Target range',
+                                  const Color(0xFF059669),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 16),
 
-                  // 2. Personal & Body Metrics Card
+                  // 2. Personal & Body Metrics Card (uniform 2-column aligned grid)
                   _sectionCard(
                     surfaceColor: surfaceColor,
                     borderColor: borderColor,
                     icon: Icons.person_outline_rounded,
                     title: 'Personal & Body Metrics',
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _metricTile('Gender', intake.gender),
-                        _metricTile('Age', '${intake.age} yrs'),
-                        _metricTile('Height', '${intake.heightCm.toStringAsFixed(0)} cm'),
-                        _metricTile('Weight', '${intake.weightKg.toStringAsFixed(1)} kg'),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: _metricTile('Gender', intake.gender)),
+                              const SizedBox(width: 10),
+                              Expanded(child: _metricTile('Age', '${intake.age} yrs')),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _metricTile(
+                                  'Height',
+                                  '${intake.heightCm.toStringAsFixed(0)} cm',
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _metricTile(
+                                  'Weight',
+                                  '${intake.weightKg.toStringAsFixed(1)} kg',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
                         _metricTile(
                           'Primary Goal',
                           intake.primaryGoal.isNotEmpty
@@ -315,20 +352,31 @@ class UserDetailsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
 
-                  // 4. Daily Routine Timings Card
+                  // 4. Daily Routine Timings Card (aligned 2-column grid)
                   _sectionCard(
                     surfaceColor: surfaceColor,
                     borderColor: borderColor,
                     icon: Icons.schedule_rounded,
                     title: 'Daily Routine Schedule',
-                    child: Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _timePill('Wake Up', intake.wakeUpTime),
-                        _timePill('Breakfast', intake.breakfastTime),
-                        _timePill('Lunch', intake.lunchTime),
-                        _timePill('Dinner', intake.dinnerTime),
+                        Row(
+                          children: [
+                            Expanded(child: _timePill('Wake Up', intake.wakeUpTime)),
+                            const SizedBox(width: 10),
+                            Expanded(child: _timePill('Breakfast', intake.breakfastTime)),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(child: _timePill('Lunch', intake.lunchTime)),
+                            const SizedBox(width: 10),
+                            Expanded(child: _timePill('Dinner', intake.dinnerTime)),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
                         _timePill('Bedtime', intake.bedTime),
                       ],
                     ),
@@ -354,7 +402,7 @@ class UserDetailsScreen extends ConsumerWidget {
                           SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              'Your clinical update request is pending dietitian review.',
+                              'Your clinical update request is pending nutritionist review.',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -477,11 +525,15 @@ class UserDetailsScreen extends ConsumerWidget {
             children: [
               Icon(icon, color: AppColors.primaryLight, size: 20),
               const SizedBox(width: 8),
-              Text(
-                title,
-                style: AppTypography.serifHeading(
-                  fontSize: 18,
-                  color: AppColors.textLight,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.serifHeading(
+                    fontSize: 18,
+                    color: AppColors.textLight,
+                  ),
                 ),
               ),
             ],
@@ -495,25 +547,28 @@ class UserDetailsScreen extends ConsumerWidget {
 
   Widget _metricTile(String label, String value) {
     return Container(
-      constraints: const BoxConstraints(minWidth: 135),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
         color: AppColors.backgroundLight,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.borderLight),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 11,
               color: AppColors.secondaryTextLight,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(
             value,
             style: const TextStyle(

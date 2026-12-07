@@ -43,7 +43,8 @@ class WaterTrackerScreen extends ConsumerWidget {
               error: (e, _) => Text('Error: $e'),
               data: (log) {
                 final glasses = log?.glasses ?? 0;
-                final target = log?.targetGlasses ?? 8;
+                final rawTarget = log?.targetGlasses ?? 8;
+                final target = rawTarget > 0 ? rawTarget : 8;
                 final liters = (glasses * 0.25).toStringAsFixed(2);
                 final targetLiters = (target * 0.25).toStringAsFixed(1);
                 final fraction = (glasses / target).clamp(0.0, 1.0);

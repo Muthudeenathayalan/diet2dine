@@ -134,7 +134,7 @@ void main() {
       expect(find.text('Continue to Step 3'), findsOneWidget);
     });
 
-    testWidgets('Navigates through all 3 steps to Circadian Timings and Dr. Kayal Preset',
+    testWidgets('Navigates through all 3 steps with optional phone, Custom primary goal, clean labels, and Circadian Timings',
         (tester) async {
       tester.view.physicalSize = const Size(800, 1800);
       tester.view.devicePixelRatio = 1.0;
@@ -150,20 +150,54 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Step 1 shows optional phone number, program dates, note label, and Custom primary goal
+      expect(find.text('Phone Number (Optional)'), findsOneWidget);
+      expect(find.text('Program Start & End Date'), findsOneWidget);
+      expect(find.text('Start Date'), findsOneWidget);
+      expect(find.text('End Date'), findsOneWidget);
+      expect(find.textContaining('Your Own Words'), findsNothing);
+      expect(
+        find.text('Additional Health & Dietary Notes (Optional)'),
+        findsOneWidget,
+      );
+      expect(find.text('Custom'), findsOneWidget);
+      await tester.ensureVisible(find.text('Custom'));
+      await tester.tap(find.text('Custom'));
+      await tester.pumpAndSettle();
+      expect(find.text('Custom Primary Health Goal'), findsOneWidget);
+
       // Step 1 -> Step 2
       final continueBtn1 = find.text('Continue to Step 2');
+      await tester.ensureVisible(continueBtn1);
       await tester.tap(continueBtn1);
       await tester.pumpAndSettle();
+      expect(find.textContaining('Your Own Words'), findsNothing);
+      expect(
+        find.text('Clinical Safety & Food Notes (Optional)'),
+        findsOneWidget,
+      );
 
       // Step 2 -> Step 3
       final continueBtn2 = find.text('Continue to Step 3');
+      await tester.ensureVisible(continueBtn2);
       await tester.tap(continueBtn2);
       await tester.pumpAndSettle();
 
-      // Verify Step 3 Circadian Timings is active
+      // Verify clean Step 3 Circadian Timings & note field without "Your Own Words"
       expect(find.text('3. Circadian Eating Schedule'), findsOneWidget);
-      expect(find.text('Rumetha 11 AM Preset'), findsOneWidget);
-      expect(find.text('Submit for Dietitian Approval'), findsOneWidget);
+      expect(find.text('Rumetha 11 AM Preset'), findsNothing);
+      expect(find.text('Circadian Fasting Balance'), findsNothing);
+      expect(find.textContaining('Your Own Words'), findsNothing);
+      expect(
+        find.text('Custom Timing Setting (Optional)'),
+        findsOneWidget,
+      );
+      expect(find.text('Custom Timing Name'), findsOneWidget);
+      expect(
+        find.text('Additional Schedule Notes (Optional)'),
+        findsOneWidget,
+      );
+      expect(find.text('Submit for Nutritionist Approval'), findsOneWidget);
     });
   });
 }
