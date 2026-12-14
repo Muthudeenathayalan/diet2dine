@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../questionnaires/controllers/clinical_intake_controller.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 
@@ -77,10 +80,14 @@ final currentUserModelProvider = StreamProvider<UserModel?>((ref) {
             : AppConstants.roleUser;
         return u.copyWith(role: effectiveRole);
       })
-      .handleError((err) {
-        debugPrint('[AuthController] userModelStream fallback: $err');
-        return fallback;
-      });
+      .transform(
+        StreamTransformer<UserModel, UserModel>.fromHandlers(
+          handleError: (err, _, sink) {
+            debugPrint('[AuthController] userModelStream fallback: $err');
+            sink.add(fallback);
+          },
+        ),
+      );
 });
 
 /// Automatically scoped patient list:
@@ -210,6 +217,7 @@ class AuthController extends Notifier<AsyncValue<void>> {
   Future<void> signOut() async {
     state = const AsyncValue.loading();
     try {
+      ClinicalIntakeController.clearMemoryCache();
       await _repository.signOut();
       ref.invalidate(authTokenRoleProvider);
       ref.invalidate(authTokenRoleForUidProvider);

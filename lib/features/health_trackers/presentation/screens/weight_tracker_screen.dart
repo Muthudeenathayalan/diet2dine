@@ -13,98 +13,245 @@ import 'package:nourish/features/health_trackers/repositories/health_tracker_rep
 class WeightTrackerScreen extends ConsumerWidget {
   const WeightTrackerScreen({super.key});
 
-  void _showEditDialog(BuildContext context, WidgetRef ref, String logId, double currentKg) {
-    final controller = TextEditingController(text: currentKg.toStringAsFixed(1));
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text(
-          'Edit Weight Entry',
-          style: AppTypography.serifHeading(fontSize: 20),
-        ),
-        content: NourishTextField(
-          label: 'Updated Weight (kg)',
-          hintText: 'e.g. 67.8',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          controller: controller,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () async {
-              final val = double.tryParse(controller.text.trim());
-              if (val != null && val > 20 && val < 350) {
-                await ref.read(healthTrackerRepositoryProvider).updateWeightLog(logId, val);
-                if (ctx.mounted) Navigator.of(ctx).pop();
-              }
-            },
-            child: const Text('Update', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
+  Future<void> _showEditDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String logId,
+    double currentKg,
+  ) async {
+    final controller = TextEditingController(
+      text: currentKg.toStringAsFixed(1),
     );
+    String? errorText;
+    bool isSaving = false;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setState) => AlertDialog(
+            backgroundColor: AppColors.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            title: Text(
+              'Edit Weight Entry',
+              style: AppTypography.serifHeading(fontSize: 20),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NourishTextField(
+                    label: 'Updated Weight (kg)',
+                    hintText: 'e.g. 67.8',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    controller: controller,
+                    onChanged: (_) => setState(() => errorText = null),
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorText!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                ),
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final val = double.tryParse(controller.text.trim());
+                        if (val == null || val <= 20 || val >= 350) {
+                          setState(() {
+                            errorText =
+                                'Enter a valid weight between 20 and 350 kg.';
+                          });
+                          return;
+                        }
+                        setState(() {
+                          isSaving = true;
+                          errorText = null;
+                        });
+                        try {
+                          await ref
+                              .read(healthTrackerRepositoryProvider)
+                              .updateWeightLog(logId, val);
+                          ref.invalidate(weightLogsProvider);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Updated weight to ${val.toStringAsFixed(1)} kg.',
+                                ),
+                                backgroundColor: AppColors.primary,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setState(() {
+                              isSaving = false;
+                              errorText = 'Could not update weight: $e';
+                            });
+                          }
+                        }
+                      },
+                child: Text(
+                  isSaving ? 'Saving...' : 'Update',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 
-  void _showLogDialog(BuildContext context, WidgetRef ref) {
+  Future<void> _showLogDialog(BuildContext context, WidgetRef ref) async {
     final controller = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Log Today\'s Weight',
-          style: AppTypography.serifHeading(fontSize: 20),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            NourishTextField(
-              label: 'Current Weight (kg)',
-              hintText: 'e.g. 68.5',
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+    String? errorText;
+    bool isSaving = false;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setState) => AlertDialog(
+            backgroundColor: AppColors.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Text(
+              'Log Today\'s Weight',
+              style: AppTypography.serifHeading(fontSize: 20),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NourishTextField(
+                    label: 'Current Weight (kg)',
+                    hintText: 'e.g. 68.5',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    controller: controller,
+                    onChanged: (_) => setState(() => errorText = null),
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorText!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              controller: controller,
             ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                ),
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final val = double.tryParse(controller.text.trim());
+                        if (val == null || val <= 20 || val >= 350) {
+                          setState(() {
+                            errorText =
+                                'Enter a valid weight between 20 and 350 kg.';
+                          });
+                          return;
+                        }
+                        final uid =
+                            ref.read(currentUserModelProvider).value?.uid ??
+                            ref.read(authStateProvider).value?.uid;
+                        if (uid == null || uid.isEmpty) {
+                          setState(() {
+                            errorText =
+                                'Please wait a moment or sign in again to save weight.';
+                          });
+                          return;
+                        }
+                        setState(() {
+                          isSaving = true;
+                          errorText = null;
+                        });
+                        try {
+                          await ref
+                              .read(healthTrackerRepositoryProvider)
+                              .logWeight(uid, val);
+                          ref.invalidate(weightLogsProvider);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Logged ${val.toStringAsFixed(1)} kg.',
+                                ),
+                                backgroundColor: AppColors.primary,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setState(() {
+                              isSaving = false;
+                              errorText = 'Could not save weight: $e';
+                            });
+                          }
+                        }
+                      },
+                child: Text(
+                  isSaving ? 'Saving...' : 'Save Log',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () async {
-              final val = double.tryParse(controller.text.trim());
-              if (val != null) {
-                final user = ref.read(currentUserModelProvider).value;
-                if (user != null) {
-                  await ref
-                      .read(healthTrackerRepositoryProvider)
-                      .logWeight(user.uid, val);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                }
-              }
-            },
-            child: const Text(
-              'Save Log',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 
   @override
@@ -212,22 +359,28 @@ class WeightTrackerScreen extends ConsumerWidget {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.calendar_today,
-                                    size: 18,
-                                    color: AppColors.primary,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    DateFormat(
-                                      'EEE, MMM d, yyyy',
-                                    ).format(log.timestamp),
-                                    style: AppTypography.body(fontSize: 16),
-                                  ),
-                                ],
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.calendar_today,
+                                      size: 18,
+                                      color: AppColors.primary,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Flexible(
+                                      child: Text(
+                                        DateFormat(
+                                          'EEE, MMM d, yyyy',
+                                        ).format(log.timestamp),
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.body(fontSize: 16),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
+                              const SizedBox(width: 8),
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -239,20 +392,21 @@ class WeightTrackerScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.edit_outlined,
-                                      size: 18,
-                                      color: AppColors.textSecondary,
+                                  if (log.userId != 'demo_martha_72')
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 18,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                      tooltip: 'Edit weight entry',
+                                      onPressed: () => _showEditDialog(
+                                        context,
+                                        ref,
+                                        log.id,
+                                        log.weightKg,
+                                      ),
                                     ),
-                                    tooltip: 'Edit weight entry',
-                                    onPressed: () => _showEditDialog(
-                                      context,
-                                      ref,
-                                      log.id,
-                                      log.weightKg,
-                                    ),
-                                  ),
                                 ],
                               ),
                             ],

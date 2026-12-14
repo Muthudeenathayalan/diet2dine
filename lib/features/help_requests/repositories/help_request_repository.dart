@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/firebase/firebase_config.dart';
+import '../../../../core/utils/firestore_stream_helpers.dart';
 import '../models/help_request_model.dart';
 
 class HelpRequestRepository {
@@ -33,22 +34,33 @@ class HelpRequestRepository {
     bool isSuperAdmin = true,
     Set<String> assignedPatientIds = const {},
   }) {
-    if (!isSuperAdmin && assignedPatientIds.isEmpty) {
-      return Stream.value(const []);
+    int sortRequests(HelpRequestModel a, HelpRequestModel b) {
+      if (a.unreadByAdmin != b.unreadByAdmin) {
+        return a.unreadByAdmin ? -1 : 1;
+      }
+      return b.latestActivityAt.compareTo(a.latestActivityAt);
+    }
+
+    if (!isSuperAdmin) {
+      return combinePatientStreams<HelpRequestModel>(
+        patientIds: assignedPatientIds,
+        streamForPatient: (pid) => _firestore
+            .collection('help_requests')
+            .where('userId', isEqualTo: pid)
+            .snapshots()
+            .map(
+              (snapshot) => snapshot.docs
+                  .map((doc) => HelpRequestModel.fromMap(doc.data(), doc.id))
+                  .toList(),
+            ),
+        sortBy: sortRequests,
+      );
     }
     return _firestore.collection('help_requests').snapshots().map((snapshot) {
       final list = snapshot.docs
           .map((doc) => HelpRequestModel.fromMap(doc.data(), doc.id))
-          .where(
-            (req) => isSuperAdmin || assignedPatientIds.contains(req.userId),
-          )
           .toList();
-      list.sort((a, b) {
-        if (a.unreadByAdmin != b.unreadByAdmin) {
-          return a.unreadByAdmin ? -1 : 1;
-        }
-        return b.latestActivityAt.compareTo(a.latestActivityAt);
-      });
+      list.sort(sortRequests);
       return list;
     });
   }
@@ -89,35 +101,23 @@ class HelpRequestRepository {
     if (trimmed.isEmpty) return;
 
     final reqRef = _firestore.collection('help_requests').doc(requestId);
-    await _firestore.runTransaction((tx) async {
-      final snap = await tx.get(reqRef);
-      if (!snap.exists || snap.data() == null) {
-        throw Exception('Conversation thread not found.');
-      }
-      final existing = HelpRequestModel.fromMap(snap.data()!, snap.id);
-      if (existing.userId != userId) {
-        throw Exception('Unauthorized reply target.');
-      }
+    final newMsg = HelpRequestMessage(
+      id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
+      senderId: userId,
+      senderName: userName,
+      senderRole: 'patient',
+      text: trimmed,
+      sentAt: DateTime.now(),
+    );
 
-      final nextThread = List<HelpRequestMessage>.from(existing.effectiveThread)
-        ..add(
-          HelpRequestMessage(
-            id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
-            senderId: userId,
-            senderName: userName,
-            senderRole: 'patient',
-            text: trimmed,
-            sentAt: DateTime.now(),
-          ),
-        );
-
-      tx.update(reqRef, {
-        'messages': nextThread.map((m) => m.toMap()).toList(),
-        'status': 'open',
-        'unreadByAdmin': true,
-        'unreadByPatient': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+    // Offline-safe update: avoid server-dependent runTransaction so queued writes
+    // succeed seamlessly even while disconnected.
+    await reqRef.update({
+      'messages': FieldValue.arrayUnion([newMsg.toMap()]),
+      'status': 'open',
+      'unreadByAdmin': true,
+      'unreadByPatient': false,
+      'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
@@ -150,6 +150,7 @@ class HelpRequestRepository {
           'adminResponse': trimmed,
           'status': 'resolved',
         });
+        return;
       } catch (e) {
         debugPrint('[HelpRequestRepository] Callable note: $e');
         if (FirebaseConfig.hasCloudFunctions) rethrow;

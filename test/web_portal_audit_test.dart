@@ -10,7 +10,6 @@ import 'package:nourish/features/admin_dashboard/presentation/screens/admin_user
 import 'package:nourish/features/admin_dashboard/repositories/admin_portal_repository.dart';
 import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/diet_plans/data/clinical_recipes_data.dart';
 import 'package:nourish/features/diet_plans/models/clinical_recipe_model.dart';
 import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
 import 'package:nourish/features/diet_plans/presentation/screens/admin_food_library_screen.dart';
@@ -225,9 +224,28 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
+            key: const ValueKey('empty_food_lib'),
             overrides: [
-              clinicalRecipesProvider.overrideWith(
-                (ref) => Stream.value([customRecipe, ...ClinicalRecipesData.recipes.take(2)]),
+              cloudCustomRecipesProvider.overrideWith(
+                (ref) => Stream.value(const <ClinicalRecipeModel>[]),
+              ),
+              authStateProvider.overrideWith((ref) => Stream.value(null)),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.adminPortalTheme(),
+              home: const Scaffold(body: AdminFoodLibraryScreen()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('No custom foods created yet.'), findsOneWidget);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('populated_food_lib'),
+            overrides: [
+              cloudCustomRecipesProvider.overrideWith(
+                (ref) => Stream.value([customRecipe]),
               ),
               authStateProvider.overrideWith((ref) => Stream.value(null)),
             ],
@@ -242,7 +260,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Clinical Quinoa Bowl'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Delete custom recipe'));
+        await tester.tap(find.byTooltip('Delete recipe'));
         await tester.pumpAndSettle();
         expect(find.text('Delete Custom Recipe'), findsOneWidget);
 

@@ -66,7 +66,11 @@ class Diet2DineApp extends ConsumerWidget {
                 : AppTheme.lightTheme(fontScale: a11y.fontScaleMultiplier);
             return Theme(
               data: activeTheme,
-              child: child ?? const SizedBox.shrink(),
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                child: child ?? const SizedBox.shrink(),
+              ),
             );
           },
         );

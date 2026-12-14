@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../data/clinical_recipes_data.dart';
 import '../../models/clinical_recipe_model.dart';
+import '../../repositories/recipe_repository.dart';
 import 'clinical_recipe_details_sheet.dart';
 
-/// Interactive Sheet allowing users to browse and search the 46 D2D clinical recipes
-/// and add them directly into their meal combination.
-class ClinicalRecipeSearchSheet extends StatefulWidget {
+/// Interactive Sheet allowing users to browse and search Admin-created clinical
+/// recipes & formulations and add them directly into their meal combination.
+class ClinicalRecipeSearchSheet extends ConsumerStatefulWidget {
   final ValueChanged<ClinicalRecipeModel> onRecipeSelected;
   final String? initialMealSlot;
 
@@ -33,18 +34,20 @@ class ClinicalRecipeSearchSheet extends StatefulWidget {
   }
 
   @override
-  State<ClinicalRecipeSearchSheet> createState() =>
+  ConsumerState<ClinicalRecipeSearchSheet> createState() =>
       _ClinicalRecipeSearchSheetState();
 }
 
-class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
+class _ClinicalRecipeSearchSheetState
+    extends ConsumerState<ClinicalRecipeSearchSheet> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedCategory = 'All';
   String _dietFilter = 'All'; // 'All', 'Veg', 'High Protein'
-  List<ClinicalRecipeModel> _filteredRecipes = [];
 
   final List<String> _categories = [
     'All',
+    'Food Combinations',
+    'Juices & Infusions',
     'Chutneys & Sides',
     'Tiffin Items',
     'Infused & Smoothies',
@@ -56,8 +59,9 @@ class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
   @override
   void initState() {
     super.initState();
-    _filteredRecipes = ClinicalRecipesData.recipes;
-    _searchController.addListener(_applyFilters);
+    _searchController.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -67,69 +71,81 @@ class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
   }
 
   void _applyFilters() {
+    if (mounted) setState(() {});
+  }
+
+  List<ClinicalRecipeModel> _filterList(List<ClinicalRecipeModel> source) {
     final query = _searchController.text.trim().toLowerCase();
-    setState(() {
-      _filteredRecipes = ClinicalRecipesData.recipes.where((r) {
-        // Search query
-        if (query.isNotEmpty) {
-          final matchesName = r.name.toLowerCase().contains(query);
-          final matchesCat = r.category.toLowerCase().contains(query);
-          final matchesSub = r.subCategory.toLowerCase().contains(query);
-          final matchesTag = r.tags.any((t) => t.toLowerCase().contains(query));
-          final matchesIng =
-              r.ingredients.any((i) => i.toLowerCase().contains(query));
-          if (!matchesName &&
-              !matchesCat &&
-              !matchesSub &&
-              !matchesTag &&
-              !matchesIng) {
-            return false;
-          }
+    return source.where((r) {
+      if (query.isNotEmpty) {
+        final matchesName = r.name.toLowerCase().contains(query);
+        final matchesCat = r.category.toLowerCase().contains(query);
+        final matchesSub = r.subCategory.toLowerCase().contains(query);
+        final matchesTag = r.tags.any((t) => t.toLowerCase().contains(query));
+        final matchesIng =
+            r.ingredients.any((i) => i.toLowerCase().contains(query));
+        if (!matchesName &&
+            !matchesCat &&
+            !matchesSub &&
+            !matchesTag &&
+            !matchesIng) {
+          return false;
         }
+      }
 
-        // Category filter
-        if (_selectedCategory != 'All') {
-          final cat = r.category.toLowerCase();
-          final sub = r.subCategory.toLowerCase();
-          if (_selectedCategory == 'Chutneys & Sides' &&
-              !cat.contains('side')) {
-            return false;
-          }
-          if (_selectedCategory == 'Tiffin Items' && !cat.contains('tiffin')) {
-            return false;
-          }
-          if (_selectedCategory == 'Infused & Smoothies' &&
-              !cat.contains('infused') &&
-              !cat.contains('detox')) {
-            return false;
-          }
-          if (_selectedCategory == 'Snacks & Savouries' &&
-              !cat.contains('snack')) {
-            return false;
-          }
-          if (_selectedCategory == 'Rice & Pasta' &&
-              !cat.contains('rice') &&
-              !cat.contains('pasta')) {
-            return false;
-          }
-          if (_selectedCategory == 'Salads' &&
-              !cat.contains('salad') &&
-              !sub.contains('salad')) {
-            return false;
-          }
+      if (_selectedCategory != 'All') {
+        final cat = r.category.toLowerCase();
+        final sub = r.subCategory.toLowerCase();
+        if (_selectedCategory == 'Food Combinations' &&
+            !cat.contains('combination')) {
+          return false;
         }
+        if (_selectedCategory == 'Juices & Infusions' &&
+            !cat.contains('juice') &&
+            !cat.contains('infusion')) {
+          return false;
+        }
+        if (_selectedCategory == 'Chutneys & Sides' &&
+            !cat.contains('side')) {
+          return false;
+        }
+        if (_selectedCategory == 'Tiffin Items' && !cat.contains('tiffin')) {
+          return false;
+        }
+        if (_selectedCategory == 'Infused & Smoothies' &&
+            !cat.contains('infused') &&
+            !cat.contains('detox')) {
+          return false;
+        }
+        if (_selectedCategory == 'Snacks & Savouries' &&
+            !cat.contains('snack')) {
+          return false;
+        }
+        if (_selectedCategory == 'Rice & Pasta' &&
+            !cat.contains('rice') &&
+            !cat.contains('pasta')) {
+          return false;
+        }
+        if (_selectedCategory == 'Salads' &&
+            !cat.contains('salad') &&
+            !sub.contains('salad')) {
+          return false;
+        }
+      }
 
-        // Diet filter
-        if (_dietFilter == 'Veg' && r.dietType != 'Veg') return false;
-        if (_dietFilter == 'High Protein' && r.protein < 10) return false;
+      if (_dietFilter == 'Veg' && r.dietType != 'Veg') return false;
+      if (_dietFilter == 'High Protein' && r.protein < 10) return false;
 
-        return true;
-      }).toList();
-    });
+      return true;
+    }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
+    final allRecipes =
+        ref.watch(cloudCustomRecipesProvider).value ??
+            const <ClinicalRecipeModel>[];
+    final filteredRecipes = _filterList(allRecipes);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor = isDark ? AppColors.surfaceDark : Colors.white;
     final textColor = isDark ? AppColors.textDark : AppColors.textLight;
@@ -180,19 +196,22 @@ class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
                           Icon(Icons.restaurant_menu_rounded,
                               size: 18, color: primaryColor),
                           const SizedBox(width: 6),
-                          Text(
-                            'Diet2Dine Recipe Directory',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: textColor,
+                          Flexible(
+                            child: Text(
+                              'Diet2Dine Recipe Directory',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: textColor,
+                              ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Select from ${ClinicalRecipesData.recipes.length} doctor & dietitian curated recipes',
+                        'Select from ${allRecipes.length} clinic food formulations',
                         style: TextStyle(
                           fontSize: 12,
                           color: secondaryTextColor,
@@ -291,7 +310,7 @@ class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
                 _buildDietFilterPill('High Protein', Colors.amber[800]!),
                 const Spacer(),
                 Text(
-                  '${_filteredRecipes.length} recipes',
+                  '${filteredRecipes.length} recipes',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -307,7 +326,7 @@ class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
 
           // Recipes List
           Expanded(
-            child: _filteredRecipes.isEmpty
+            child: filteredRecipes.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -316,7 +335,7 @@ class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
                             size: 48, color: secondaryTextColor),
                         const SizedBox(height: 10),
                         Text(
-                          'No recipes found matching your filter.',
+                          'No custom recipes found.',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -329,10 +348,10 @@ class _ClinicalRecipeSearchSheetState extends State<ClinicalRecipeSearchSheet> {
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
                     physics: const BouncingScrollPhysics(),
-                    itemCount: _filteredRecipes.length,
+                    itemCount: filteredRecipes.length,
                     separatorBuilder: (_, index) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
-                      final recipe = _filteredRecipes[index];
+                      final recipe = filteredRecipes[index];
                       return _buildRecipeCard(
                         recipe: recipe,
                         primaryColor: primaryColor,

@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getAuth, UserRecord } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp();
 const databaseId = process.env.FIRESTORE_DATABASE_ID || "default";
@@ -430,6 +431,7 @@ export const publishDietPlan = functions.https.onCall(async (data, context) => {
       status: String(m.status || (status === "draft" ? "draft" : "published")),
       version: Number(m.version ?? nextVersion),
       hasVerifiedNutrition: m.hasVerifiedNutrition !== false,
+      customSlotName: m.customSlotName || null,
       order: index,
     };
   });
@@ -674,6 +676,7 @@ export const recordMealCheckIn = functions.https.onCall(async (data, context) =>
   const todayMealsCompleted: string[] = [];
 
   allLogsSnapshot.forEach((doc) => {
+    if (doc.id.includes("_diary_") || doc.id.startsWith("diary_")) return;
     const d = doc.data();
     if (d.localDate) {
       activeDatesSet.add(d.localDate);
@@ -1023,6 +1026,8 @@ export const deletePatientAccount = functions.https.onCall(async (data, context)
     "workout_logs",
     "medical_reports",
     "questionnaire_submissions",
+    "questionnaire_assignments",
+    "vitals_logs",
     "invoices",
   ];
   for (const col of topCollections) {
@@ -1032,8 +1037,39 @@ export const deletePatientAccount = functions.https.onCall(async (data, context)
     }
   }
 
+  const patientRef = db.collection("patients").doc(targetUid);
+  const planDaysSnap = await patientRef.collection("planDays").get().catch(() => null);
+  if (planDaysSnap) {
+    for (const dayDoc of planDaysSnap.docs) {
+      const versionsSnap = await dayDoc.ref.collection("versions").get().catch(() => null);
+      if (versionsSnap) {
+        for (const v of versionsSnap.docs) {
+          await v.ref.delete();
+        }
+      }
+      await dayDoc.ref.delete();
+    }
+  }
+  const patientMirrorSubs = [
+    "circadianSchedule",
+    "clinicalIntakes",
+    "intakes",
+    "careThread",
+    "careMessages",
+  ];
+  for (const sub of patientMirrorSubs) {
+    const subSnap = await patientRef.collection(sub).get().catch(() => null);
+    if (subSnap) {
+      for (const d of subSnap.docs) {
+        await d.ref.delete();
+      }
+    }
+  }
+
+  await getStorage(app).bucket().deleteFiles({ prefix: `users/${targetUid}/` }).catch(() => undefined);
+
   await db.collection("careAssignments").doc(targetUid).delete().catch(() => undefined);
-  await db.collection("patients").doc(targetUid).delete().catch(() => undefined);
+  await patientRef.delete().catch(() => undefined);
   await db.collection("users").doc(targetUid).delete().catch(() => undefined);
 
   try {

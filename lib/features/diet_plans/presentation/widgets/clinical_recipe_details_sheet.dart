@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../data/micronutrients_reference_data.dart';
 import '../../models/clinical_recipe_model.dart';
 
 /// Interactive modal sheet displaying authentic clinical recipe details,
@@ -319,6 +320,74 @@ class ClinicalRecipeDetailsSheet extends StatelessWidget {
                           ),
                       ],
                     ),
+                  ),
+
+                  Builder(
+                    builder: (_) {
+                      final micro = MicronutrientsReferenceData.resolveForFoodName(
+                        '${recipe.name} ${recipe.ingredients.join(' ')}',
+                      );
+                      if (micro == null || micro.nonEmptyBadges.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF047857).withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFF047857).withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Key Micronutrients (${micro.sourceLabel})',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF047857),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: micro.nonEmptyBadges
+                                    .map(
+                                      (b) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(9),
+                                          border: Border.all(
+                                            color: const Color(0xFF047857)
+                                                .withValues(alpha: 0.2),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${b.label}: ${b.value}',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: textColor,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
 
                   // Tags

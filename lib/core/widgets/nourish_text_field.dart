@@ -17,6 +17,9 @@ class NourishTextField extends StatelessWidget {
   final Widget? prefixIcon;
   final Widget? suffixIcon;
   final bool enabled;
+  final Iterable<String>? autofillHints;
+  final bool enableSuggestions;
+  final bool autocorrect;
 
   const NourishTextField({
     super.key,
@@ -34,6 +37,9 @@ class NourishTextField extends StatelessWidget {
     this.prefixIcon,
     this.suffixIcon,
     this.enabled = true,
+    this.autofillHints,
+    this.enableSuggestions = true,
+    this.autocorrect = true,
   });
 
   @override
@@ -60,6 +66,9 @@ class NourishTextField extends StatelessWidget {
           minLines: minLines,
           maxLines: maxLines,
           enabled: enabled,
+          autofillHints: autofillHints,
+          enableSuggestions: enableSuggestions,
+          autocorrect: autocorrect,
           style: AppTypography.bodyText(
             fontSize: 18,
             color: enabled ? AppColors.textMain : AppColors.textSecondary,

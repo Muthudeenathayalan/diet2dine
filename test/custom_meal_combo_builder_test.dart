@@ -133,12 +133,40 @@ void main() {
       expect(tspRes.fatsGrams, closeTo(5.0, 0.05));
     });
 
+    test('supports katori (150 ml) and bowl (250 ml) liquid volume conversions accurately', () {
+      final katoriRes = FoodNutritionCalculator.calculate(
+        selectedQuantity: 1,
+        selectedUnit: 'katori',
+        referenceQuantity: 100,
+        referenceUnit: 'ml',
+        caloriesPerRef: 60,
+        proteinPerRef: 3,
+        carbsPerRef: 5,
+        fatsPerRef: 3,
+      );
+      expect(katoriRes.isVerified, isTrue);
+      expect(katoriRes.calories, 90);
+
+      final bowlRes = FoodNutritionCalculator.calculate(
+        selectedQuantity: 1,
+        selectedUnit: 'bowl',
+        referenceQuantity: 100,
+        referenceUnit: 'ml',
+        caloriesPerRef: 60,
+        proteinPerRef: 3,
+        carbsPerRef: 5,
+        fatsPerRef: 3,
+      );
+      expect(bowlRes.isVerified, isTrue);
+      expect(bowlRes.calories, 150);
+    });
+
     test('refuses unverified unit conversion rather than inventing equivalency', () {
       final res = FoodNutritionCalculator.calculate(
         selectedQuantity: 2,
-        selectedUnit: 'cups',
+        selectedUnit: 'pieces',
         referenceQuantity: 100,
-        referenceUnit: 'ml',
+        referenceUnit: 'g',
         caloriesPerRef: 60,
         proteinPerRef: 3,
         carbsPerRef: 5,

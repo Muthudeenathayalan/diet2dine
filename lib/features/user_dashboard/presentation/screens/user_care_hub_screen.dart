@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/motion_helpers.dart';
 import '../../../auth/controllers/auth_controller.dart';
+import '../../../diet_plans/controllers/diet_plan_controller.dart';
 import '../../../health_trackers/controllers/health_tracker_controllers.dart';
 import '../widgets/health_trackers_care_section.dart';
 
@@ -43,6 +45,17 @@ class UserCareHubScreen extends ConsumerWidget {
     final medsMetricStr =
         meds.isNotEmpty ? '${meds.length} scheduled' : 'None active';
 
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final activePlan = ref
+        .watch(
+          userActivePlanProvider(
+            ActivePlanParams(userId: user.uid, localDate: todayStr),
+          ),
+        )
+        .value;
+    final bool hasPublishedFoodPlan =
+        (activePlan != null && activePlan.meals.isNotEmpty) ||
+            user.hasActivePlan;
     final sksStart = (user.sksPrescription?['start'] as String?)?.trim();
     final sksMetric = (sksStart != null && sksStart.isNotEmpty)
         ? 'Start•Keep•Stop'
@@ -115,6 +128,7 @@ class UserCareHubScreen extends ConsumerWidget {
                       medsMetric: medsMetricStr,
                       followUpMetric: sksMetric,
                       showHeader: false,
+                      showSelfFoodLog: !hasPublishedFoodPlan,
                     ),
                   ),
                 ],

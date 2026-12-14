@@ -16,6 +16,8 @@ class WaterTrackerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final waterAsync = ref.watch(todayWaterProvider);
     final user = ref.watch(currentUserModelProvider).value;
+    final authUid = ref.watch(authStateProvider).value?.uid;
+    final uid = user?.uid ?? authUid;
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
     return Scaffold(
@@ -118,29 +120,75 @@ class WaterTrackerScreen extends ConsumerWidget {
                                   Icons.remove,
                                   color: AppColors.textMain,
                                 ),
-                                onPressed: glasses > 0 && user != null
-                                    ? () => ref
-                                          .read(healthTrackerRepositoryProvider)
-                                          .addWater(
-                                            user.uid,
-                                            todayStr,
-                                            deltaGlasses: -1,
-                                          )
+                                onPressed: glasses > 0 && uid != null && uid.isNotEmpty
+                                    ? () async {
+                                        try {
+                                          await ref
+                                              .read(
+                                                healthTrackerRepositoryProvider,
+                                              )
+                                              .addWater(
+                                                uid,
+                                                todayStr,
+                                                deltaGlasses: -1,
+                                              );
+                                          ref.invalidate(todayWaterProvider);
+                                          ref.invalidate(waterHistoryProvider);
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Unable to update water: $e',
+                                                ),
+                                                backgroundColor:
+                                                    AppColors.error,
+                                              ),
+                                            );
+                                          }
+                                        }
+                                      }
                                     : null,
                               ),
-                              const SizedBox(width: 24),
-                              NourishButton(
-                                text: '+1 Glass (250ml)',
-                                icon: Icons.local_drink_rounded,
-                                onPressed: user != null
-                                    ? () => ref
-                                          .read(healthTrackerRepositoryProvider)
-                                          .addWater(
-                                            user.uid,
-                                            todayStr,
-                                            deltaGlasses: 1,
-                                          )
+                              const SizedBox(width: 16),
+                              Flexible(
+                                child: NourishButton(
+                                  text: '+1 Glass (250ml)',
+                                  icon: Icons.local_drink_rounded,
+                                onPressed: uid != null && uid.isNotEmpty
+                                    ? () async {
+                                        try {
+                                          await ref
+                                              .read(
+                                                healthTrackerRepositoryProvider,
+                                              )
+                                              .addWater(
+                                                uid,
+                                                todayStr,
+                                                deltaGlasses: 1,
+                                              );
+                                          ref.invalidate(todayWaterProvider);
+                                          ref.invalidate(waterHistoryProvider);
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Unable to log water: $e',
+                                                ),
+                                                backgroundColor:
+                                                    AppColors.error,
+                                              ),
+                                            );
+                                          }
+                                        }
+                                      }
                                     : null,
+                                ),
                               ),
                             ],
                           ),

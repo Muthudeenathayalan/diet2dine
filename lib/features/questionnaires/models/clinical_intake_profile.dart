@@ -8,7 +8,8 @@ class ClinicalIntakeProfile {
   final int age;
   final double heightCm;
   final double weightKg;
-  final String primaryGoal; // Predefined goal or exact patient-entered Custom goal
+  final String primaryGoal; // Comma-joined or primary summary goal
+  final List<String> primaryGoals; // Multi-selected primary health goals
   final String? customGoal; // Set when patient selected the Custom primary goal option
   final String dietPreference; // 'Vegetarian', 'Non-Vegetarian', 'Eggetarian', 'Vegan'
   final List<String> allergies; // 'None', 'Lactose', 'Gluten', 'Peanuts', etc.
@@ -43,6 +44,7 @@ class ClinicalIntakeProfile {
     this.heightCm = 160.0,
     this.weightKg = 65.0,
     this.primaryGoal = 'Weight Loss & Caloric Deficit',
+    this.primaryGoals = const [],
     this.customGoal,
     this.dietPreference = 'Non-Vegetarian',
     this.allergies = const ['None'],
@@ -63,7 +65,7 @@ class ClinicalIntakeProfile {
     this.programEndDate,
     this.isCompleted = false,
     this.completedAt,
-    this.status = 'approved',
+    this.status = 'incomplete',
     this.hasPendingApproval = false,
     this.pendingChanges,
     this.reviewedAt,
@@ -90,25 +92,57 @@ class ClinicalIntakeProfile {
 
   /// Calculates estimated ideal weight range based on normal BMI (18.5 - 24.9)
   String get idealWeightRange {
-    if (heightCm <= 0) return '50 - 65 kg';
+    if (heightCm <= 0) return 'Not calculated';
     final heightM = heightCm / 100.0;
     final minW = (18.5 * heightM * heightM).toStringAsFixed(1);
     final maxW = (24.9 * heightM * heightM).toStringAsFixed(1);
     return '$minW - $maxW kg';
   }
 
-  /// Calculates Basal Metabolic Rate (BMR) via Mifflin-St Jeor equation
-  int get estimatedBmr {
-    if (gender.toLowerCase().contains('female')) {
-      // BMR = 10W + 6.25H - 5A - 161
+  /// Effective list of selected primary goals (supports legacy single primaryGoal & new multi-select primaryGoals).
+  List<String> get effectivePrimaryGoals {
+    if (primaryGoals.isNotEmpty) return primaryGoals;
+    if (primaryGoal.trim().isNotEmpty) {
+      return primaryGoal
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    return const [];
+  }
+
+  /// True only when real height, weight, and age have been entered.
+  bool get hasValidBiometrics => heightCm > 90 && weightKg > 25 && age > 5;
+
+  /// Shared Mifflin-St Jeor BMR formula used across App & Admin Portal.
+  static int computeBmr({
+    required double weightKg,
+    required double heightCm,
+    required int age,
+    required String gender,
+  }) {
+    if (heightCm <= 0 || weightKg <= 0 || age <= 0) return 0;
+    final lower = gender.toLowerCase();
+    if (lower.contains('female')) {
       final bmr = (10 * weightKg) + (6.25 * heightCm) - (5 * age) - 161;
       return bmr.round().clamp(1000, 3000);
-    } else {
-      // BMR = 10W + 6.25H - 5A + 5
+    } else if (lower == 'male') {
       final bmr = (10 * weightKg) + (6.25 * heightCm) - (5 * age) + 5;
       return bmr.round().clamp(1200, 3500);
+    } else {
+      final bmr = (10 * weightKg) + (6.25 * heightCm) - (5 * age) - 78;
+      return bmr.round().clamp(1000, 3500);
     }
   }
+
+  /// Calculates Basal Metabolic Rate (BMR) via Mifflin-St Jeor equation
+  int get estimatedBmr => computeBmr(
+    weightKg: weightKg,
+    heightCm: heightCm,
+    age: age,
+    gender: gender,
+  );
 
   ClinicalIntakeProfile copyWith({
     String? userId,
@@ -117,6 +151,7 @@ class ClinicalIntakeProfile {
     double? heightCm,
     double? weightKg,
     String? primaryGoal,
+    List<String>? primaryGoals,
     String? customGoal,
     String? dietPreference,
     List<String>? allergies,
@@ -151,6 +186,7 @@ class ClinicalIntakeProfile {
       heightCm: heightCm ?? this.heightCm,
       weightKg: weightKg ?? this.weightKg,
       primaryGoal: primaryGoal ?? this.primaryGoal,
+      primaryGoals: primaryGoals ?? this.primaryGoals,
       customGoal: customGoal ?? this.customGoal,
       dietPreference: dietPreference ?? this.dietPreference,
       allergies: allergies ?? this.allergies,
@@ -191,6 +227,7 @@ class ClinicalIntakeProfile {
       'weightKg': weightKg,
       'bmi': bmi,
       'primaryGoal': primaryGoal,
+      if (effectivePrimaryGoals.isNotEmpty) 'primaryGoals': effectivePrimaryGoals,
       if (customGoal != null && customGoal!.trim().isNotEmpty)
         'customGoal': customGoal!.trim(),
       'dietPreference': dietPreference,
@@ -279,15 +316,29 @@ class ClinicalIntakeProfile {
   }
 
   factory ClinicalIntakeProfile.fromMap(Map<String, dynamic> map, String id) {
+    final rawPrimaryGoal = (map['primaryGoal'] as String? ?? '').trim();
+    final parsedGoals = (map['primaryGoals'] as List?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        rawPrimaryGoal
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+
     return ClinicalIntakeProfile(
       userId: id,
-      gender: map['gender'] as String? ?? 'Female',
-      age: (map['age'] as num?)?.toInt() ?? 30,
-      heightCm: (map['heightCm'] as num?)?.toDouble() ?? 160.0,
-      weightKg: (map['weightKg'] as num?)?.toDouble() ?? 65.0,
-      primaryGoal: map['primaryGoal'] as String? ?? 'Weight Loss & Caloric Deficit',
+      gender: map['gender'] as String? ?? '',
+      age: (map['age'] as num?)?.toInt() ?? 0,
+      heightCm: (map['heightCm'] as num?)?.toDouble() ?? 0.0,
+      weightKg: (map['weightKg'] as num?)?.toDouble() ?? 0.0,
+      primaryGoal: rawPrimaryGoal.isNotEmpty
+          ? rawPrimaryGoal
+          : parsedGoals.join(', '),
+      primaryGoals: parsedGoals,
       customGoal: map['customGoal'] as String?,
-      dietPreference: map['dietPreference'] as String? ?? 'Non-Vegetarian',
+      dietPreference: map['dietPreference'] as String? ?? '',
       allergies: List<String>.from(map['allergies'] as List? ?? ['None']),
       dislikes: List<String>.from(map['dislikes'] as List? ?? []),
       medicalConditions: List<String>.from(map['medicalConditions'] as List? ?? ['None']),

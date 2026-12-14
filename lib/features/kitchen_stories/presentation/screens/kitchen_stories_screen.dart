@@ -631,15 +631,19 @@ class _KitchenStoriesScreenState extends ConsumerState<KitchenStoriesScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '${meal.mealType.toUpperCase()} • ${meal.time}',
-                style: AppTypography.caption(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: primaryColor,
-                  letterSpacing: 1.2,
+              Expanded(
+                child: Text(
+                  '${meal.mealType.toUpperCase()} • ${meal.time}',
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.caption(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: primaryColor,
+                    letterSpacing: 1.2,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: () => _openMealDetails(meal, planId, version, isCompleted),
                 child: Row(

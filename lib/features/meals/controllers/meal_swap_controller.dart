@@ -27,19 +27,22 @@ class MealSwapController extends Notifier<Map<String, ClinicalMealSwapModel>> {
   }
 
   String _normalizeSlotId(String slotId) {
-    final s = slotId.toLowerCase().trim();
+    final s = slotId.toLowerCase().trim().replaceAll('-', '_').replaceAll(' ', '_');
     if (s.contains('breakfast')) return 'breakfast';
+    if (s.contains('lunch')) return 'lunch';
     if (s.contains('dinner')) return 'dinner';
     if (s.contains('snack') || s.contains('workout') || s.contains('tea')) {
       return 'pre_workout';
     }
     if (s.contains('bed') || s.contains('night')) return 'bed_time';
-    return 'lunch';
+    if (s.startsWith('custom_')) return s;
+    return 'others';
   }
 
   Future<void> _loadPersistedSwaps(String uid) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted) return;
       final raw = prefs.getString('$_prefKeyPrefix$uid');
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -129,6 +132,8 @@ class MealSwapController extends Notifier<Map<String, ClinicalMealSwapModel>> {
         final swapDocId = '${uid}_${normalized}_$today';
         await FirebaseConfig.firestore.collection('meal_swaps').doc(swapDocId).delete();
         await FirebaseConfig.firestore.collection('daily_logs').doc('${uid}_$today').set({
+          'userId': uid,
+          'date': today,
           'swappedSlots': {
             normalized: FieldValue.delete(),
           },

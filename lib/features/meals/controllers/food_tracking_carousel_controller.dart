@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,15 +60,29 @@ class FoodTrackingState {
 
 class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
   String _activeUid = 'guest';
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _cloudSub;
 
   @override
   FoodTrackingState build() {
+    var disposed = false;
+    _cloudSub?.cancel();
+    _cloudSub = null;
+    ref.onDispose(() {
+      disposed = true;
+      _cloudSub?.cancel();
+      _cloudSub = null;
+    });
+
     final uid =
         ref.watch(currentUserModelProvider.select((u) => u.value?.uid)) ??
         'guest';
     _activeUid = uid;
     _hasLoadedPrefs = false;
-    Future.microtask(() => _loadFromPreferences(uid));
+    Future.microtask(() async {
+      await _loadFromPreferences(uid);
+      if (disposed || _activeUid != uid) return;
+      _listenToCloudCustomizations(uid, isDisposed: () => disposed);
+    });
     return const FoodTrackingState();
   }
 
@@ -142,6 +158,7 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
         }
       }
 
+      if (!ref.mounted) return;
       state = state.copyWith(
         selectedComboIds: newSelected,
         trackedCategories: newTracked,
@@ -155,15 +172,23 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
 
   Future<void> _saveItemCustomizations() async {
     try {
+      final uidSnapshot = _activeUid;
+      final customSnapshot = Map<String, List<ComboFoodItem>>.from(
+        state.customAddedItems,
+      );
+      final unselectedSnapshot = Map<String, Set<String>>.from(
+        state.unselectedItemIds,
+      );
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted) return;
       final todayStr = MealTrackingDatePolicy.formatYmd(
         MealTrackingDatePolicy.clinicToday(),
       );
-      final prefix = _scopedPrefix(_activeUid, todayStr);
+      final prefix = _scopedPrefix(uidSnapshot, todayStr);
 
       // Save custom items
       final customMap = <String, dynamic>{};
-      state.customAddedItems.forEach((comboId, list) {
+      customSnapshot.forEach((comboId, list) {
         customMap[comboId] = list.map((i) => i.toMap()).toList();
       });
       await prefs.setString(
@@ -173,7 +198,160 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
 
       // Save unselected items
       final unselectedMap = <String, dynamic>{};
-      state.unselectedItemIds.forEach((comboId, set) {
+      unselectedSnapshot.forEach((comboId, set) {
+        unselectedMap[comboId] = set.toList();
+      });
+      await prefs.setString(
+        '${prefix}unselected_items',
+        jsonEncode(unselectedMap),
+      );
+
+      if (FirebaseConfig.isFirebaseInitialized &&
+          uidSnapshot.isNotEmpty &&
+          uidSnapshot != 'guest') {
+        await FirebaseConfig.firestore
+            .collection('users')
+            .doc(uidSnapshot)
+            .collection('daily_logs')
+            .doc(todayStr)
+            .set({
+              'userId': uidSnapshot,
+              'date': todayStr,
+              'comboCustomAdded': customMap,
+              'comboUnselectedIds': unselectedMap,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+      }
+    } catch (e) {
+      debugPrint('[FoodTrackingCarouselController] _saveItemCustomizations note: $e');
+    }
+  }
+
+  void _listenToCloudCustomizations(
+    String uid, {
+    required bool Function() isDisposed,
+  }) {
+    if (!FirebaseConfig.isFirebaseInitialized ||
+        uid.isEmpty ||
+        uid == 'guest') {
+      return;
+    }
+    try {
+      final todayStr = MealTrackingDatePolicy.formatYmd(
+        MealTrackingDatePolicy.clinicToday(),
+      );
+      _cloudSub?.cancel();
+      _cloudSub = FirebaseConfig.firestore
+          .collection('users')
+          .doc(uid)
+          .collection('daily_logs')
+          .doc(todayStr)
+          .snapshots()
+          .listen(
+            (doc) {
+              if (isDisposed() || _activeUid != uid) return;
+              final data = doc.data();
+              if (data == null) return;
+              unawaited(_applyCloudCustomizations(uid, todayStr, data));
+            },
+            onError: (Object e) {
+              debugPrint(
+                '[FoodTrackingCarouselController] cloud stream note: $e',
+              );
+            },
+          );
+    } catch (e) {
+      debugPrint('[FoodTrackingCarouselController] cloud subscribe note: $e');
+    }
+  }
+
+  Future<void> _applyCloudCustomizations(
+    String uid,
+    String todayStr,
+    Map<String, dynamic> data,
+  ) async {
+    try {
+      var changed = false;
+      final newSelected = Map<String, String>.from(state.selectedComboIds);
+      final newTracked = Map<String, bool>.from(state.trackedCategories);
+      var newCustom = state.customAddedItems;
+      var newUnselected = state.unselectedItemIds;
+
+      final rawSelected = data['comboSelectedIds'];
+      if (rawSelected is Map) {
+        rawSelected.forEach((k, v) {
+          if (v is String && v.isNotEmpty) {
+            newSelected[k.toString()] = v;
+            changed = true;
+          }
+        });
+      }
+
+      final rawTracked = data['comboTrackedCategories'];
+      if (rawTracked is Map) {
+        rawTracked.forEach((k, v) {
+          if (v is bool) {
+            newTracked[k.toString()] = v;
+            changed = true;
+          }
+        });
+      }
+
+      if (data.containsKey('comboCustomAdded') &&
+          data['comboCustomAdded'] is Map) {
+        final parsedCustom = <String, List<ComboFoodItem>>{};
+        (data['comboCustomAdded'] as Map).forEach((key, val) {
+          if (val is List) {
+            final items = val
+                .whereType<Map>()
+                .map((m) => ComboFoodItem.fromMap(Map<String, dynamic>.from(m)))
+                .toList();
+            if (items.isNotEmpty) {
+              parsedCustom[key.toString()] = items;
+            }
+          }
+        });
+        newCustom = parsedCustom;
+        changed = true;
+      }
+
+      if (data.containsKey('comboUnselectedIds') &&
+          data['comboUnselectedIds'] is Map) {
+        final parsedUnselected = <String, Set<String>>{};
+        (data['comboUnselectedIds'] as Map).forEach((key, val) {
+          if (val is List) {
+            parsedUnselected[key.toString()] =
+                val.map((e) => e.toString()).toSet();
+          }
+        });
+        newUnselected = parsedUnselected;
+        changed = true;
+      }
+
+      if (!changed) return;
+
+      state = state.copyWith(
+        selectedComboIds: newSelected,
+        trackedCategories: newTracked,
+        customAddedItems: newCustom,
+        unselectedItemIds: newUnselected,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      final prefix = _scopedPrefix(uid, todayStr);
+      for (final entry in newSelected.entries) {
+        await prefs.setString('$prefix${entry.key}_id', entry.value);
+      }
+      for (final entry in newTracked.entries) {
+        await prefs.setBool('$prefix${entry.key}_tracked', entry.value);
+      }
+      final customMap = <String, dynamic>{};
+      newCustom.forEach((comboId, list) {
+        customMap[comboId] = list.map((i) => i.toMap()).toList();
+      });
+      await prefs.setString('${prefix}custom_items', jsonEncode(customMap));
+      final unselectedMap = <String, dynamic>{};
+      newUnselected.forEach((comboId, set) {
         unselectedMap[comboId] = set.toList();
       });
       await prefs.setString(
@@ -181,7 +359,7 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
         jsonEncode(unselectedMap),
       );
     } catch (e) {
-      debugPrint('[FoodTrackingCarouselController] _saveItemCustomizations note: $e');
+      debugPrint('[FoodTrackingCarouselController] cloud apply note: $e');
     }
   }
 
@@ -354,17 +532,38 @@ class FoodTrackingCarouselController extends Notifier<FoodTrackingState> {
       // Persist scoped local preference after remote/local check-in succeeds
       if (targetDateStr == clinicTodayStr) {
         try {
+          final effectiveUid = userId.isNotEmpty ? userId : _activeUid;
           final prefs = await SharedPreferences.getInstance();
-          final prefix = _scopedPrefix(userId.isNotEmpty ? userId : _activeUid, targetDateStr);
+          final prefix = _scopedPrefix(effectiveUid, targetDateStr);
           await prefs.setString('$prefix${cat}_id', combination.id);
           await prefs.setBool('$prefix${cat}_tracked', newTrackedState);
+
+          if (ref.mounted &&
+              FirebaseConfig.isFirebaseInitialized &&
+              effectiveUid.isNotEmpty &&
+              effectiveUid != 'guest') {
+            await FirebaseConfig.firestore
+                .collection('users')
+                .doc(effectiveUid)
+                .collection('daily_logs')
+                .doc(targetDateStr)
+                .set({
+                  'userId': effectiveUid,
+                  'date': targetDateStr,
+                  'comboSelectedIds': state.selectedComboIds,
+                  'comboTrackedCategories': state.trackedCategories,
+                  'updatedAt': FieldValue.serverTimestamp(),
+                }, SetOptions(merge: true));
+          }
         } catch (e) {
           debugPrint('[FoodTrackingCarouselController] Pref persist note: $e');
         }
       }
       return newTrackedState;
     } catch (e) {
-      state = prevState;
+      if (ref.mounted) {
+        state = prevState;
+      }
       debugPrint('[FoodTrackingCarouselController] tickCombination error: $e');
       rethrow;
     }

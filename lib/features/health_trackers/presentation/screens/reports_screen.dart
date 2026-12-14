@@ -6,6 +6,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:nourish/core/firebase/firebase_config.dart';
 import 'package:nourish/core/theme/app_colors.dart';
 import 'package:nourish/core/theme/app_typography.dart';
 import 'package:nourish/core/widgets/nourish_button.dart';
@@ -151,23 +152,34 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         String storagePath =
                             'users/$userId/reports/${DateTime.now().millisecondsSinceEpoch}_${pickedFile!.name}';
                         String url = '';
-                        try {
-                          final refStorage =
-                              FirebaseStorage.instance.ref().child(storagePath);
-                          await refStorage.putData(
-                            bytes,
-                            SettableMetadata(contentType: mimeType),
-                          );
-                          url = await refStorage.getDownloadURL();
-                        } catch (storageErr) {
-                          if (bytes.length <= 600 * 1024) {
-                            storagePath = 'inline_firestore';
-                            url =
-                                'data:$mimeType;base64,${base64Encode(bytes)}';
-                          } else {
-                            rethrow;
+                        if (FirebaseConfig.canUseCloudStorage) {
+                          try {
+                            final refStorage =
+                                FirebaseStorage.instance.ref().child(storagePath);
+                            await refStorage.putData(
+                              bytes,
+                              SettableMetadata(contentType: mimeType),
+                            );
+                            url = await refStorage.getDownloadURL();
+                          } catch (_) {
+                            if (bytes.length <= 600 * 1024) {
+                              storagePath = 'inline_firestore';
+                              url =
+                                  'data:$mimeType;base64,${base64Encode(bytes)}';
+                            } else {
+                              rethrow;
+                            }
                           }
+                        } else if (bytes.length <= 600 * 1024) {
+                          storagePath = 'inline_firestore';
+                          url = 'data:$mimeType;base64,${base64Encode(bytes)}';
+                        } else {
+                          throw Exception(
+                            'File exceeds 600 KB inline limit while Cloud Storage is disabled.',
+                          );
                         }
+                        final uploaderName =
+                            ref.read(currentUserModelProvider).value?.displayName;
                         await ref
                             .read(healthTrackerRepositoryProvider)
                             .createMedicalReport(
@@ -180,7 +192,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                 fileUrl: url,
                                 storagePath: storagePath,
                                 uploadedBy: userId,
-                                status: 'Submitted',
+                                uploadedByName: uploaderName,
+                                patientName: uploaderName,
+                                status: 'Pending Review',
                                 createdAt: DateTime.now(),
                               ),
                             );
@@ -210,7 +224,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ],
         ),
       ),
-    );
+    ).then((_) => titleController.dispose());
   }
 
   void _showReportPreview(BuildContext context, MedicalReportItem report) {
@@ -230,10 +244,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(report.title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Text('${report.category} • ${report.status}'),
             if (report.clinicalNotes != null && report.clinicalNotes!.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -273,7 +288,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 report.fileUrl,
                 style: const TextStyle(fontSize: 12, color: AppColors.primary),
               ),
-          ],
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -285,17 +301,103 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     );
   }
 
+  Future<void> _confirmAndDeleteReport(
+    BuildContext context,
+    MedicalReportItem report,
+    String currentUid,
+  ) async {
+    final isAuthorized =
+        currentUid.isNotEmpty &&
+        (report.userId == currentUid || report.uploadedBy == currentUid);
+    if (!isAuthorized) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('You are not authorized to delete this report.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Delete Medical Report?',
+          style: AppTypography.serifHeading(fontSize: 20),
+        ),
+        content: Text(
+          'Are you sure you want to permanently delete "${report.title}"? This action cannot be undone.',
+          style: AppTypography.body(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+            label: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await ref
+          .read(healthTrackerRepositoryProvider)
+          .deleteMedicalReport(
+            reportId: report.id,
+            storagePath: report.storagePath,
+          );
+      ref.invalidate(_userReportsProvider(currentUid));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Deleted "${report.title}".'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Unable to delete report: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserModelProvider).value;
-    if (user == null) {
+    final authUid = ref.watch(authStateProvider).value?.uid;
+    final currentUid = user?.uid ?? authUid;
+    if (currentUid == null || currentUid.isEmpty) {
       return const Scaffold(
         backgroundColor: AppColors.background,
         body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
       );
     }
 
-    final reportsAsync = ref.watch(_userReportsProvider(user.uid));
+    final reportsAsync = ref.watch(_userReportsProvider(currentUid));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -359,7 +461,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 NourishButton(
                   text: 'Upload New Report',
                   icon: Icons.upload_file,
-                  onPressed: () => _showUploadDialog(context, user.uid),
+                  onPressed: () => _showUploadDialog(context, currentUid),
                 ),
                 const SizedBox(height: 28),
                 Text(
@@ -460,6 +562,22 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                     Icons.visibility_outlined,
                                     color: AppColors.primary,
                                   ),
+                                  if (rep.userId == currentUid ||
+                                      rep.uploadedBy == currentUid) ...[
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      tooltip: 'Delete Report',
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: AppColors.error,
+                                      ),
+                                      onPressed: () => _confirmAndDeleteReport(
+                                        context,
+                                        rep,
+                                        currentUid,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

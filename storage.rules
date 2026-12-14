@@ -41,11 +41,7 @@ service firebase.storage {
           (firestore.exists(/databases/(default)/documents/careAssignments/$(userId)) &&
            firestore.get(/databases/(default)/documents/careAssignments/$(userId)).data.dietitianId == request.auth.uid) ||
           (firestore.exists(/databases/(default)/documents/users/$(userId)) &&
-           firestore.get(/databases/(default)/documents/users/$(userId)).data.get('assignedAdminId', '') == request.auth.uid) ||
-          (firestore.exists(/databases/default/documents/careAssignments/$(userId)) &&
-           firestore.get(/databases/default/documents/careAssignments/$(userId)).data.dietitianId == request.auth.uid) ||
-          (firestore.exists(/databases/default/documents/users/$(userId)) &&
-           firestore.get(/databases/default/documents/users/$(userId)).data.get('assignedAdminId', '') == request.auth.uid)
+           firestore.get(/databases/(default)/documents/users/$(userId)).data.get('assignedAdminId', '') == request.auth.uid)
         )
       );
     }
@@ -71,7 +67,7 @@ service firebase.storage {
     match /users/{userId}/reports/{fileName} {
       allow read: if isOwner(userId) || isAssignedDietitian(userId);
       allow write: if (isOwner(userId) || isAssignedDietitian(userId)) && isAllowedReportType();
-      allow delete: if isOwner(userId) || isSuperAdmin();
+      allow delete: if isOwner(userId) || isAssignedDietitian(userId);
     }
 
     // Patient meal submission food photos (Images only, max 10MB)
@@ -79,7 +75,7 @@ service firebase.storage {
     match /users/{userId}/meal_photos/{fileName} {
       allow read: if isOwner(userId) || isAssignedDietitian(userId);
       allow write: if (isOwner(userId) || isAssignedDietitian(userId)) && isAllowedImageUpload();
-      allow delete: if isOwner(userId) || isSuperAdmin();
+      allow delete: if isOwner(userId) || isAssignedDietitian(userId);
     }
 
     // Food / recipe images managed by portal staff

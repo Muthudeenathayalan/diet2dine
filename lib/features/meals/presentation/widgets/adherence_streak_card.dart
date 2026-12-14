@@ -12,6 +12,7 @@ class AdherenceStreakCard extends StatelessWidget {
   final int todayCompletedMeals;
   final int totalAssignedMeals;
   final VoidCallback? onViewDetails;
+  final bool showTierBadge;
 
   const AdherenceStreakCard({
     super.key,
@@ -21,6 +22,7 @@ class AdherenceStreakCard extends StatelessWidget {
     this.todayCompletedMeals = 3,
     this.totalAssignedMeals = 3,
     this.onViewDetails,
+    this.showTierBadge = true,
   });
 
   String get _tierTitle {
@@ -109,16 +111,17 @@ class AdherenceStreakCard extends StatelessWidget {
                               color: textColor,
                             ),
                           ),
-                          Text(
-                            '$_tierTitle Tier',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: _tierColor,
+                          if (showTierBadge)
+                            Text(
+                              '$_tierTitle Tier',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: _tierColor,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),

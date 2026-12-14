@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:nourish/core/utils/firestore_stream_helpers.dart';
 import '../../../../core/firebase/firebase_config.dart';
 import '../models/questionnaire_model.dart';
 import '../models/submission_model.dart';
@@ -39,12 +40,10 @@ class QuestionnaireRepository {
   }
 
   Future<void> saveQuestionnaireTemplate(QuestionnaireTemplate template) async {
-    try {
-      await _firestore.collection('questionnaires').doc(template.id).set({
-        ...template.toMap(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } catch (_) {}
+    await _firestore.collection('questionnaires').doc(template.id).set({
+      ...template.toMap(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   Future<void> assignQuestionnaireToUser({
@@ -106,7 +105,28 @@ class QuestionnaireRepository {
         });
   }
 
-  Stream<List<QuestionnaireSubmission>> getPendingSubmissionsStream() {
+  Stream<List<QuestionnaireSubmission>> getPendingSubmissionsStream({
+    bool isSuperAdmin = true,
+    Set<String> assignedPatientIds = const {},
+  }) {
+    if (!isSuperAdmin) {
+      return combinePatientStreams<QuestionnaireSubmission>(
+        patientIds: assignedPatientIds,
+        streamForPatient: (pid) => _firestore
+            .collection('questionnaire_submissions')
+            .where('userId', isEqualTo: pid)
+            .where('status', whereIn: ['submitted', 'needs-information'])
+            .snapshots()
+            .map(
+              (snapshot) => snapshot.docs
+                  .map((doc) => QuestionnaireSubmission.fromMap(doc.data(), doc.id))
+                  .toList(),
+            ),
+        sortBy: (a, b) => (b.submittedAt ?? DateTime(2000)).compareTo(
+          a.submittedAt ?? DateTime(2000),
+        ),
+      );
+    }
     return _firestore
         .collection('questionnaire_submissions')
         .where('status', whereIn: ['submitted', 'needs-information'])

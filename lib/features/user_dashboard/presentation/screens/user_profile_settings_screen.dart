@@ -13,6 +13,7 @@ import '../../../diet_plans/controllers/diet_plan_controller.dart';
 import '../../../diet_plans/controllers/patient_schedule_controller.dart';
 import '../../../diet_plans/models/meal_model.dart';
 import '../../../diet_plans/presentation/widgets/printable_diet_sheet_modal.dart';
+import '../../../diet_plans/presentation/widgets/serving_measurements_chart_sheet.dart';
 import '../../../diet_plans/presentation/widgets/smart_grocery_list_modal.dart';
 import '../../../health_trackers/controllers/health_tracker_controllers.dart';
 import '../../../questionnaires/controllers/clinical_intake_controller.dart';
@@ -588,8 +589,19 @@ class UserProfileSettingsScreen extends ConsumerWidget {
                           color: borderColor.withValues(alpha: 0.75),
                         ),
                         _buildAlignedToolRow(
-                          icon: Icons.support_agent_rounded,
-                          title: 'Ask Your Nutritionist',
+                          icon: Icons.straighten_rounded,
+                          title: 'Serving Measurements Chart',
+                          onTap: () => ServingMeasurementsChartSheet.show(context),
+                        ),
+                        Divider(
+                          height: 1,
+                          indent: 72,
+                          endIndent: 18,
+                          color: borderColor.withValues(alpha: 0.75),
+                        ),
+                        _buildAlignedToolRow(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          title: 'Chat with Nutritionist',
                           borderRadius: const BorderRadius.vertical(
                             bottom: Radius.circular(20),
                           ),
@@ -633,31 +645,35 @@ class UserProfileSettingsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  // 7. Permanent Account & Data Deletion
-                  SizedBox(
-                    height: 50,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.error,
-                        backgroundColor: AppColors.error.withValues(alpha: 0.08),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                  // 7. Permanent Account & Data Deletion (hidden for guest mode)
+                  if (user != null)
+                    SizedBox(
+                      height: 50,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          backgroundColor: AppColors.error.withValues(alpha: 0.08),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
-                      ),
-                      onPressed: () =>
-                          _confirmAndDeleteAccount(context, ref, effectiveUser.uid),
-                      icon: const Icon(Icons.delete_forever_rounded, size: 20),
-                      label: const Text(
-                        'Delete Account & All Data',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
+                        onPressed: () => _confirmAndDeleteAccount(
+                          context,
+                          ref,
+                          effectiveUser.uid,
+                        ),
+                        icon: const Icon(Icons.delete_forever_rounded, size: 20),
+                        label: const Text(
+                          'Delete Account & All Data',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                   if (effectiveUser.isStaff) ...[
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
@@ -887,14 +903,79 @@ class UserProfileSettingsScreen extends ConsumerWidget {
 
     if (confirmed != true || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    final authNotifier = ref.read(authControllerProvider.notifier);
+
+    Future<bool> handleReauth(List<String> providerIds) async {
+      if (!context.mounted) return false;
+      if (providerIds.contains('password')) {
+        final pwdCtrl = TextEditingController();
+        try {
+          final entered = await showDialog<String?>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Confirm Your Password'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'For your security, please re-enter your password to permanently delete your account.',
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: pwdCtrl,
+                    obscureText: true,
+                    autofillHints: const [],
+                    decoration: const InputDecoration(
+                      labelText: 'Password',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(null),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.error,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.of(ctx).pop(pwdCtrl.text),
+                  child: const Text('Verify & Delete'),
+                ),
+              ],
+            ),
+          );
+          if (entered == null || entered.isEmpty) return false;
+          await AccountDeletionService.reauthenticateWithPassword(entered);
+          return true;
+        } finally {
+          pwdCtrl.dispose();
+        }
+      }
+      if (providerIds.contains('google.com')) {
+        await AccountDeletionService.reauthenticateWithGoogle();
+        return true;
+      }
+      return false;
+    }
+
     try {
-      await AccountDeletionService.deleteCurrentUserAccount(userId: uid);
-      await ref.read(authControllerProvider.notifier).signOut();
+      await AccountDeletionService.deleteCurrentUserAccount(
+        userId: uid,
+        onRequiresRecentLogin: handleReauth,
+      );
+      try {
+        await authNotifier.signOut();
+      } catch (_) {}
       if (context.mounted) {
         context.go('/login');
         messenger.showSnackBar(
           const SnackBar(
-            content: Text('Your account and all associated data have been deleted.'),
+            content: Text('Your account deleted successfully in diet2dine'),
           ),
         );
       }

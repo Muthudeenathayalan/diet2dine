@@ -2,13 +2,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/firebase/firebase_config.dart';
 import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../auth/models/user_model.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
-import '../../../diet_plans/controllers/patient_schedule_controller.dart';
+import '../../../diet_plans/models/diet_plan_model.dart';
+import '../../../diet_plans/models/meal_schedule_slot.dart';
 import '../../../diet_plans/presentation/widgets/admin_document_upload_sheet.dart';
 import '../../../diet_plans/services/clinical_document_parser_service.dart';
 
@@ -98,10 +100,80 @@ class _AdminPatientQuickDrawerState
   final _nudgeTextController = TextEditingController();
   bool _isSendingNudge = false;
 
-  // Meal swap simulation state
-  String _selectedBreakfast = '2 Dosa + Chutney + 1 Boiled Egg';
-  String _selectedLunch = 'Rice (1 cup) + Dal + Veggies + Curd';
-  String _selectedDinner = '2 Phulkas + Paneer Bhurji / Sabzi';
+  // Target patient schedule state (never mutates the logged-in admin's own schedule)
+  late List<MealScheduleSlot> _patientSlots;
+
+  // Meal swap selection state (populated dynamically from patient's active plan)
+  String _selectedBreakfast = 'Not assigned';
+  String _selectedLunch = 'Not assigned';
+  String _selectedDinner = 'Not assigned';
+
+  @override
+  void initState() {
+    super.initState();
+    _patientSlots = _initialPatientSlots();
+  }
+
+  List<MealScheduleSlot> _initialPatientSlots() {
+    final intake = widget.patient.clinicalIntake ?? const <String, dynamic>{};
+    final intakeTimes = <String, String>{
+      if ((intake['breakfastTime']?.toString() ?? '').isNotEmpty)
+        'breakfast': intake['breakfastTime'].toString(),
+      if ((intake['lunchTime']?.toString() ?? '').isNotEmpty)
+        'lunch': intake['lunchTime'].toString(),
+      if ((intake['dinnerTime']?.toString() ?? '').isNotEmpty)
+        'dinner': intake['dinnerTime'].toString(),
+      if ((intake['bedTime']?.toString() ?? '').isNotEmpty)
+        'bed_time': intake['bedTime'].toString(),
+    };
+    return MealScheduleSlot.standardSchedule.map((slot) {
+      final norm = slot.slotId.toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+      final t = intakeTimes[norm];
+      return (t != null && t.isNotEmpty) ? slot.copyWith(targetTime: t) : slot;
+    }).toList();
+  }
+
+  String _formatTimeOfDay(TimeOfDay time) {
+    final now = DateTime.now();
+    final dt = DateTime(now.year, now.month, now.day, time.hour, time.minute);
+    return DateFormat('hh:mm a').format(dt);
+  }
+
+  Future<void> _persistTargetPatientSchedule(List<MealScheduleSlot> slots) async {
+    setState(() => _patientSlots = slots);
+    if (!FirebaseConfig.isFirebaseInitialized) return;
+    final circadianUpdates = <String, String>{
+      for (final s in slots) s.slotId: s.targetTime,
+    };
+    try {
+      await FirebaseConfig.firestore
+          .collection('patients')
+          .doc(widget.patient.uid)
+          .set({
+        'circadianSchedule': circadianUpdates,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      final bf = circadianUpdates['breakfast'];
+      final ln = circadianUpdates['lunch'];
+      final dn = circadianUpdates['dinner'];
+      final bd = circadianUpdates['bed_time'];
+      await FirebaseConfig.firestore
+          .collection('users')
+          .doc(widget.patient.uid)
+          .set({
+        'clinicalIntake': {
+          'breakfastTime': ?bf,
+          'lunchTime': ?ln,
+          'dinnerTime': ?dn,
+          'bedTime': ?bd,
+        },
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('[QuickDrawer] Schedule sync error: $e');
+    }
+  }
 
   @override
   void dispose() {
@@ -109,17 +181,32 @@ class _AdminPatientQuickDrawerState
     super.dispose();
   }
 
-  void _sendNudge(String message) {
-    if (message.trim().isEmpty) return;
+  Future<void> _sendNudge(String message) async {
+    final trimmed = message.trim();
+    if (trimmed.isEmpty) return;
     setState(() => _isSendingNudge = true);
 
-    Future.delayed(const Duration(milliseconds: 500), () {
+    try {
+      final adminName =
+          ref.read(currentUserModelProvider).value?.displayName ?? 'Your Nutritionist';
+      if (FirebaseConfig.isFirebaseInitialized) {
+        await FirebaseConfig.firestore
+            .collection('users')
+            .doc(widget.patient.uid)
+            .collection('notifications')
+            .add({
+          'title': 'Care Team Note',
+          'message': trimmed,
+          'senderName': adminName,
+          'read': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
       if (!mounted) return;
       setState(() {
         _isSendingNudge = false;
         _nudgeTextController.clear();
       });
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
@@ -128,7 +215,7 @@ class _AdminPatientQuickDrawerState
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Clinical nudge sent to ${widget.patient.displayName}: "$message"',
+                  'Clinical nudge sent to ${widget.patient.displayName}: "$trimmed"',
                 ),
               ),
             ],
@@ -137,11 +224,29 @@ class _AdminPatientQuickDrawerState
           behavior: SnackBarBehavior.floating,
         ),
       );
-    });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSendingNudge = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to send nudge: $e'),
+          backgroundColor: AdminColors.error,
+        ),
+      );
+    }
   }
 
-  void _shiftSchedule(int deltaMinutes) {
-    ref.read(patientScheduleProvider.notifier).shiftAllSlots(deltaMinutes);
+  Future<void> _shiftSchedule(int deltaMinutes) async {
+    final shifted = _patientSlots.map((slot) {
+      final tod = slot.toTimeOfDay();
+      final totalMins = (tod.hour * 60 + tod.minute + deltaMinutes) % (24 * 60);
+      final wrapped = totalMins < 0 ? totalMins + 24 * 60 : totalMins;
+      final newTod = TimeOfDay(hour: wrapped ~/ 60, minute: wrapped % 60);
+      return slot.copyWith(targetTime: _formatTimeOfDay(newTod));
+    }).toList();
+
+    await _persistTargetPatientSchedule(shifted);
+    if (!mounted) return;
     final sign = deltaMinutes > 0 ? '+$deltaMinutes' : '$deltaMinutes';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -159,12 +264,18 @@ class _AdminPatientQuickDrawerState
     AdminDocumentUploadSheet.show(
       context,
       onPlanParsedAndApproved: (ParsedClinicalPlan plan) async {
-        // 1. Update circadian slots in local state
-        for (final slot in plan.circadianSlots) {
-          ref.read(patientScheduleProvider.notifier).updateSlotTime(
-                slot.slotId,
-                slot.toTimeOfDay(),
+        // 1. Update target patient's circadian slots in Firestore & drawer state
+        if (plan.circadianSlots.isNotEmpty) {
+          final byId = {for (final s in _patientSlots) s.slotId: s};
+          for (final slot in plan.circadianSlots) {
+            final existing = byId[slot.slotId];
+            if (existing != null) {
+              byId[slot.slotId] = existing.copyWith(
+                targetTime: _formatTimeOfDay(slot.toTimeOfDay()),
               );
+            }
+          }
+          await _persistTargetPatientSchedule(byId.values.toList());
         }
 
         // 2. Persist Diet Plan & activate patient in Firestore
@@ -208,27 +319,45 @@ class _AdminPatientQuickDrawerState
     );
   }
 
-  Future<void> _updateMealSwap(String mealType, String newMealName) async {
-    final planDocId = 'plan_${widget.patient.uid}';
+  Future<void> _updateMealSwap(
+    String mealType,
+    String newMealName, {
+    DietPlanModel? activePlan,
+  }) async {
+    final planDocId =
+        activePlan?.planId ??
+        widget.patient.currentPlanId ??
+        'plan_${widget.patient.uid}';
     try {
       final docRef = FirebaseConfig.firestore.collection('diet_plans').doc(planDocId);
       final docSnap = await docRef.get();
-      if (docSnap.exists && docSnap.data() != null) {
-        final planData = docSnap.data()!;
-        final rawMeals = (planData['meals'] as List<dynamic>?) ?? [];
-        final updatedMeals = rawMeals.map((m) {
-          final map = Map<String, dynamic>.from(m as Map);
-          if ((map['mealType'] as String?)?.toLowerCase() == mealType.toLowerCase()) {
-            map['name'] = newMealName;
-          }
-          return map;
-        }).toList();
-
-        await docRef.set({
-          'meals': updatedMeals,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+      if (!docSnap.exists || docSnap.data() == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'No active diet plan found to swap $mealType for ${widget.patient.displayName}.',
+              ),
+              backgroundColor: AdminColors.error,
+            ),
+          );
+        }
+        return;
       }
+      final planData = docSnap.data()!;
+      final rawMeals = (planData['meals'] as List<dynamic>?) ?? [];
+      final updatedMeals = rawMeals.map((m) {
+        final map = Map<String, dynamic>.from(m as Map);
+        if ((map['mealType'] as String?)?.toLowerCase() == mealType.toLowerCase()) {
+          map['name'] = newMealName;
+        }
+        return map;
+      }).toList();
+
+      await docRef.set({
+        'meals': updatedMeals,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -241,12 +370,78 @@ class _AdminPatientQuickDrawerState
           ),
         );
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to update meal swap: $e'),
+            backgroundColor: AdminColors.error,
+          ),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheduleSlots = ref.watch(patientScheduleProvider).slots;
+    final scheduleSlots = _patientSlots;
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final activePlan = ref
+        .watch(
+          userActivePlanProvider(
+            ActivePlanParams(userId: widget.patient.uid, localDate: todayStr),
+          ),
+        )
+        .value;
+    final intake = widget.patient.clinicalIntake ?? const <String, dynamic>{};
+    final realAge = widget.patient.age ?? (intake['age'] as num?)?.toInt();
+    final rawGender = (intake['gender']?.toString() ?? '').trim();
+    final realWeight = (intake['weightKg'] as num?)?.toDouble();
+    final realTarget = (intake['targetWeightKg'] as num?)?.toDouble();
+    final realHeight = (intake['heightCm'] as num?)?.toDouble();
+    final double? realBmi = (realWeight != null &&
+            realWeight > 0 &&
+            realHeight != null &&
+            realHeight > 0)
+        ? double.parse(
+            (realWeight / ((realHeight / 100) * (realHeight / 100)))
+                .toStringAsFixed(1),
+          )
+        : null;
+    final bmiCat = realBmi == null
+        ? 'Not calculated'
+        : realBmi < 18.5
+            ? 'Underweight'
+            : realBmi < 25.0
+                ? 'Healthy'
+                : realBmi < 30.0
+                    ? 'Overweight'
+                    : 'Obese';
+    final rawAllergies = intake['allergies'] ?? intake['foodDislikes'];
+    final dislikesText = rawAllergies is List
+        ? rawAllergies.where((e) => e.toString().trim().isNotEmpty && e.toString().toLowerCase() != 'none').join(', ')
+        : (rawAllergies?.toString().trim() ?? '');
+
+    String mealFor(String type, String current) {
+      if (activePlan == null) return current;
+      for (final m in activePlan.meals) {
+        if (m.mealType.toLowerCase().contains(type)) {
+          return m.name;
+        }
+      }
+      return current;
+    }
+
+    final displayBreakfast = _selectedBreakfast != 'Not assigned'
+        ? _selectedBreakfast
+        : mealFor('breakfast', 'Not assigned');
+    final displayLunch = _selectedLunch != 'Not assigned'
+        ? _selectedLunch
+        : mealFor('lunch', 'Not assigned');
+    final displayDinner = _selectedDinner != 'Not assigned'
+        ? _selectedDinner
+        : mealFor('dinner', 'Not assigned');
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final bgColor = isDark ? const Color(0xFF141923) : Colors.white;
@@ -336,48 +531,55 @@ class _AdminPatientQuickDrawerState
                         children: [
                           _buildMetricItem(
                             label: 'AGE',
-                            value: widget.patient.age != null
-                                ? '${widget.patient.age} yrs'
-                                : '37 yrs',
-                            subtext: 'Female',
+                            value: realAge != null ? '$realAge yrs' : 'Not set',
+                            subtext: rawGender.isNotEmpty ? rawGender : '—',
                             color: AdminColors.primary,
                           ),
                           Container(width: 1, height: 32, color: borderColor),
                           _buildMetricItem(
                             label: 'CURRENT WT',
-                            value: '65.0 kg',
-                            subtext: 'Target 58kg',
+                            value: realWeight != null
+                                ? '${realWeight.toStringAsFixed(1)} kg'
+                                : 'Not logged',
+                            subtext: realTarget != null
+                                ? 'Target ${realTarget.toStringAsFixed(0)}kg'
+                                : 'Target not set',
                             color: const Color(0xFF2E7D32),
                           ),
                           Container(width: 1, height: 32, color: borderColor),
                           _buildMetricItem(
                             label: 'BMI',
-                            value: '27.4',
-                            subtext: 'Overweight',
+                            value: realBmi != null
+                                ? realBmi.toStringAsFixed(1)
+                                : '—',
+                            subtext: bmiCat,
                             color: const Color(0xFFD97706),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      const Divider(height: 1),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          const Icon(Icons.warning_amber_rounded,
-                              size: 16, color: Color(0xFFDC2626)),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Dislikes: Plain milk, cheese, paneer, butter, ghee',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: subtextColor,
+                      if (dislikesText.isNotEmpty &&
+                          dislikesText.toLowerCase() != 'none') ...[
+                        const SizedBox(height: 12),
+                        const Divider(height: 1),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Icon(Icons.warning_amber_rounded,
+                                size: 16, color: Color(0xFFDC2626)),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Allergies / Avoid: $dislikesText',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: subtextColor,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -429,14 +631,17 @@ class _AdminPatientQuickDrawerState
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () {
-                          ref
-                              .read(patientScheduleProvider.notifier)
-                              .loadRumethaPreset();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Loaded Rumetha 11 AM Preset!'),
-                              duration: Duration(seconds: 1),
+                        onPressed: () async {
+                          await _persistTargetPatientSchedule(
+                            MealScheduleSlot.rumethaSchedule,
+                          );
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Loaded Rumetha 11 AM Preset for ${widget.patient.displayName}!',
+                              ),
+                              duration: const Duration(seconds: 1),
                             ),
                           );
                         },
@@ -483,10 +688,16 @@ class _AdminPatientQuickDrawerState
                               context: context,
                               initialTime: tod,
                             );
-                            if (newTime != null && context.mounted) {
-                              ref
-                                  .read(patientScheduleProvider.notifier)
-                                  .updateSlotTime(slot.slotId, newTime);
+                            if (newTime != null && mounted) {
+                              final formatted = _formatTimeOfDay(newTime);
+                              final nextSlots = _patientSlots
+                                  .map(
+                                    (s) => s.slotId == slot.slotId
+                                        ? s.copyWith(targetTime: formatted)
+                                        : s,
+                                  )
+                                  .toList();
+                              await _persistTargetPatientSchedule(nextSlots);
                             }
                           },
                           borderRadius: BorderRadius.circular(8),
@@ -546,17 +757,18 @@ class _AdminPatientQuickDrawerState
                 const SizedBox(height: 12),
 
                 _buildMealSwapTile(
-                  slotName: 'Breakfast (11:00 AM)',
-                  currentMeal: _selectedBreakfast,
-                  options: [
+                  slotName: 'Breakfast',
+                  currentMeal: displayBreakfast,
+                  options: <String>{
+                    if (displayBreakfast != 'Not assigned') displayBreakfast,
                     '2 Dosa + Chutney + 1 Boiled Egg',
                     '3 Steamed Idlis + Veg Sambhar',
                     'Oats Vegetable Pongal + Mint Chutney',
                     'Onion Carrot Uthapam (2 small)',
-                  ],
+                  }.toList(),
                   onSelected: (val) {
                     setState(() => _selectedBreakfast = val);
-                    _updateMealSwap('breakfast', val);
+                    _updateMealSwap('breakfast', val, activePlan: activePlan);
                   },
                   surfaceColor: surfaceColor,
                   borderColor: borderColor,
@@ -566,16 +778,17 @@ class _AdminPatientQuickDrawerState
                 const SizedBox(height: 8),
 
                 _buildMealSwapTile(
-                  slotName: 'Lunch (03:00 PM)',
-                  currentMeal: _selectedLunch,
-                  options: [
+                  slotName: 'Lunch',
+                  currentMeal: displayLunch,
+                  options: <String>{
+                    if (displayLunch != 'Not assigned') displayLunch,
                     'Rice (1 cup) + Dal + Veggies + Curd',
                     'Quinoa Vegetable Pulao + Cucumber Raita',
                     '2 Multigrain Chapatis + Soya Chunk Curry',
-                  ],
+                  }.toList(),
                   onSelected: (val) {
                     setState(() => _selectedLunch = val);
-                    _updateMealSwap('lunch', val);
+                    _updateMealSwap('lunch', val, activePlan: activePlan);
                   },
                   surfaceColor: surfaceColor,
                   borderColor: borderColor,
@@ -585,16 +798,17 @@ class _AdminPatientQuickDrawerState
                 const SizedBox(height: 8),
 
                 _buildMealSwapTile(
-                  slotName: 'Dinner (08:30 PM)',
-                  currentMeal: _selectedDinner,
-                  options: [
+                  slotName: 'Dinner',
+                  currentMeal: displayDinner,
+                  options: <String>{
+                    if (displayDinner != 'Not assigned') displayDinner,
                     '2 Phulkas + Paneer Bhurji / Sabzi',
                     'Warm Vegetable Clear Soup + Grilled Tofu',
                     'Millet Upma with Mixed Vegetables',
-                  ],
+                  }.toList(),
                   onSelected: (val) {
                     setState(() => _selectedDinner = val);
-                    _updateMealSwap('dinner', val);
+                    _updateMealSwap('dinner', val, activePlan: activePlan);
                   },
                   surfaceColor: surfaceColor,
                   borderColor: borderColor,

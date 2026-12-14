@@ -33,7 +33,12 @@ class DietPlanRepository {
               await _firestore.collection('diet_plans').doc('plan_$userId').get();
           if (directDoc.exists && directDoc.data() != null) {
             final directPlan = DietPlanModel.fromMap(directDoc.data()!, directDoc.id);
-            if (directPlan.status == 'published') {
+            final startOk = directPlan.effectiveStartDate.isEmpty ||
+                directPlan.effectiveStartDate.compareTo(localDate) <= 0;
+            final endOk = directPlan.effectiveEndDate == null ||
+                directPlan.effectiveEndDate!.isEmpty ||
+                directPlan.effectiveEndDate!.compareTo(localDate) >= 0;
+            if (directPlan.status == 'published' && startOk && endOk) {
               yield directPlan;
               continue;
             }
@@ -68,8 +73,15 @@ class DietPlanRepository {
       }).toList();
 
       if (applicable.isEmpty) {
-        allPlans.sort((a, b) => b.version.compareTo(a.version));
-        yield allPlans.first;
+        // Also surface upcoming published plans cleanly so future-start plans appear right after publishing
+        final upcoming = allPlans
+            .where((p) => p.effectiveStartDate.compareTo(localDate) > 0)
+            .toList()
+          ..sort((a, b) {
+            final cmp = a.effectiveStartDate.compareTo(b.effectiveStartDate);
+            return cmp != 0 ? cmp : b.version.compareTo(a.version);
+          });
+        yield upcoming.isNotEmpty ? upcoming.first : null;
       } else {
         applicable.sort((a, b) => b.version.compareTo(a.version));
         yield applicable.first;
@@ -397,6 +409,10 @@ class DietPlanRepository {
       'dietitianApproved': true,
       'hasPendingApproval': false,
       'status': 'active',
+      'clinicalIntake': {
+        'status': 'approved',
+        'hasPendingApproval': false,
+      },
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 

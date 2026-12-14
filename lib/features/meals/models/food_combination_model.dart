@@ -11,6 +11,12 @@ class ComboFoodItem {
   final double proteinGrams;
   final double carbsGrams;
   final double fatsGrams;
+  final double fibreGrams;
+  final double ironMg;
+  final double calciumMg;
+  final double vitaminCMg;
+  final double potassiumMg;
+  final double folateMcg;
   final String? foodId;
   final String? imageUrl;
 
@@ -27,6 +33,12 @@ class ComboFoodItem {
     this.proteinGrams = 0.0,
     this.carbsGrams = 0.0,
     this.fatsGrams = 0.0,
+    this.fibreGrams = 0.0,
+    this.ironMg = 0.0,
+    this.calciumMg = 0.0,
+    this.vitaminCMg = 0.0,
+    this.potassiumMg = 0.0,
+    this.folateMcg = 0.0,
     this.foodId,
     this.imageUrl,
   });
@@ -58,6 +70,12 @@ class ComboFoodItem {
     double? proteinGrams,
     double? carbsGrams,
     double? fatsGrams,
+    double? fibreGrams,
+    double? ironMg,
+    double? calciumMg,
+    double? vitaminCMg,
+    double? potassiumMg,
+    double? folateMcg,
     String? foodId,
     String? imageUrl,
   }) {
@@ -74,6 +92,12 @@ class ComboFoodItem {
       proteinGrams: proteinGrams ?? this.proteinGrams,
       carbsGrams: carbsGrams ?? this.carbsGrams,
       fatsGrams: fatsGrams ?? this.fatsGrams,
+      fibreGrams: fibreGrams ?? this.fibreGrams,
+      ironMg: ironMg ?? this.ironMg,
+      calciumMg: calciumMg ?? this.calciumMg,
+      vitaminCMg: vitaminCMg ?? this.vitaminCMg,
+      potassiumMg: potassiumMg ?? this.potassiumMg,
+      folateMcg: folateMcg ?? this.folateMcg,
       foodId: foodId ?? this.foodId,
       imageUrl: imageUrl ?? this.imageUrl,
     );
@@ -93,6 +117,12 @@ class ComboFoodItem {
       'proteinGrams': proteinGrams,
       if (carbsGrams > 0) 'carbsGrams': carbsGrams,
       if (fatsGrams > 0) 'fatsGrams': fatsGrams,
+      if (fibreGrams > 0) 'fibreGrams': fibreGrams,
+      if (ironMg > 0) 'ironMg': ironMg,
+      if (calciumMg > 0) 'calciumMg': calciumMg,
+      if (vitaminCMg > 0) 'vitaminCMg': vitaminCMg,
+      if (potassiumMg > 0) 'potassiumMg': potassiumMg,
+      if (folateMcg > 0) 'folateMcg': folateMcg,
       if (foodId != null && foodId!.isNotEmpty) 'foodId': foodId,
       if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
     };
@@ -112,6 +142,12 @@ class ComboFoodItem {
       proteinGrams: (map['proteinGrams'] as num?)?.toDouble() ?? 0.0,
       carbsGrams: (map['carbsGrams'] as num?)?.toDouble() ?? 0.0,
       fatsGrams: (map['fatsGrams'] as num?)?.toDouble() ?? 0.0,
+      fibreGrams: (map['fibreGrams'] as num?)?.toDouble() ?? 0.0,
+      ironMg: (map['ironMg'] as num?)?.toDouble() ?? 0.0,
+      calciumMg: (map['calciumMg'] as num?)?.toDouble() ?? 0.0,
+      vitaminCMg: (map['vitaminCMg'] as num?)?.toDouble() ?? 0.0,
+      potassiumMg: (map['potassiumMg'] as num?)?.toDouble() ?? 0.0,
+      folateMcg: (map['folateMcg'] as num?)?.toDouble() ?? 0.0,
       foodId: map['foodId'] as String?,
       imageUrl: map['imageUrl'] as String?,
     );
@@ -123,6 +159,12 @@ class ComboNutrientTotal {
   final double totalProtein;
   final double totalCarbs;
   final double totalFats;
+  final double totalFiber;
+  final double totalIronMg;
+  final double totalCalciumMg;
+  final double totalVitaminCMg;
+  final double totalPotassiumMg;
+  final double totalFolateMcg;
   final int selectedCount;
   final int totalCount;
 
@@ -131,6 +173,12 @@ class ComboNutrientTotal {
     required this.totalProtein,
     this.totalCarbs = 0.0,
     this.totalFats = 0.0,
+    this.totalFiber = 0.0,
+    this.totalIronMg = 0.0,
+    this.totalCalciumMg = 0.0,
+    this.totalVitaminCMg = 0.0,
+    this.totalPotassiumMg = 0.0,
+    this.totalFolateMcg = 0.0,
     required this.selectedCount,
     required this.totalCount,
   });
@@ -187,12 +235,19 @@ class FoodCombinationModel {
     double pro = 0.0;
     double carbs = 0.0;
     double fats = 0.0;
+    double fiber = 0.0;
+    double ironMg = 0.0;
+    double calciumMg = 0.0;
+    double vitaminCMg = 0.0;
+    double potassiumMg = 0.0;
+    double folateMcg = 0.0;
     int selected = 0;
 
     final anyExplicitCal = itemDetails.any((i) => i.calories > 0);
     final anyExplicitPro = itemDetails.any((i) => i.proteinGrams > 0);
     final anyExplicitCarbs = itemDetails.any((i) => i.carbsGrams > 0);
     final anyExplicitFats = itemDetails.any((i) => i.fatsGrams > 0);
+    final anyExplicitFiber = itemDetails.any((i) => i.fibreGrams > 0);
     final defaultItemCal = !anyExplicitCal && itemDetails.isNotEmpty
         ? (calories / itemDetails.length).round()
         : 0;
@@ -205,21 +260,33 @@ class FoodCombinationModel {
     final defaultItemFats = !anyExplicitFats && itemDetails.isNotEmpty
         ? (fatsGrams / itemDetails.length)
         : 0.0;
+    final defaultItemFiber = !anyExplicitFiber && itemDetails.isNotEmpty
+        ? (fibreGrams / itemDetails.length)
+        : 0.0;
 
     for (final item in allItems) {
       if (!unselectedItemIds.contains(item.id)) {
-        cal += (item.calories > 0 || anyExplicitCal)
+        final useFallback = !item.isAddOn;
+        cal += (item.calories > 0 || anyExplicitCal || !useFallback)
             ? item.calories
             : defaultItemCal;
-        pro += (item.proteinGrams > 0 || anyExplicitPro)
+        pro += (item.proteinGrams > 0 || anyExplicitPro || !useFallback)
             ? item.proteinGrams
             : defaultItemPro;
-        carbs += (item.carbsGrams > 0 || anyExplicitCarbs)
+        carbs += (item.carbsGrams > 0 || anyExplicitCarbs || !useFallback)
             ? item.carbsGrams
             : defaultItemCarbs;
-        fats += (item.fatsGrams > 0 || anyExplicitFats)
+        fats += (item.fatsGrams > 0 || anyExplicitFats || !useFallback)
             ? item.fatsGrams
             : defaultItemFats;
+        fiber += (item.fibreGrams > 0 || anyExplicitFiber || !useFallback)
+            ? item.fibreGrams
+            : defaultItemFiber;
+        ironMg += item.ironMg;
+        calciumMg += item.calciumMg;
+        vitaminCMg += item.vitaminCMg;
+        potassiumMg += item.potassiumMg;
+        folateMcg += item.folateMcg;
         selected++;
       }
     }
@@ -229,6 +296,12 @@ class FoodCombinationModel {
       totalProtein: pro,
       totalCarbs: carbs,
       totalFats: fats,
+      totalFiber: fiber,
+      totalIronMg: ironMg,
+      totalCalciumMg: calciumMg,
+      totalVitaminCMg: vitaminCMg,
+      totalPotassiumMg: potassiumMg,
+      totalFolateMcg: folateMcg,
       selectedCount: selected,
       totalCount: allItems.length,
     );
@@ -287,11 +360,11 @@ class FoodCombinationModel {
 
     return FoodCombinationModel(
       id: map['id'] as String? ?? '',
-      comboNumber: map['comboNumber'] as int? ?? 1,
+      comboNumber: (map['comboNumber'] as num?)?.toInt() ?? 1,
       category: map['category'] as String? ?? 'breakfast',
       title: map['title'] as String? ?? '',
       portion: map['portion'] as String? ?? '',
-      calories: map['calories'] as int? ?? 0,
+      calories: (map['calories'] as num?)?.toInt() ?? 0,
       proteinGrams: (map['proteinGrams'] as num?)?.toDouble() ?? 0.0,
       carbsGrams: (map['carbsGrams'] as num?)?.toDouble() ?? 0.0,
       fatsGrams: (map['fatsGrams'] as num?)?.toDouble() ?? 0.0,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -61,14 +62,30 @@ class SelfFoodDiaryBoard extends ConsumerWidget {
     double totalProtein = 0;
     double totalCarbs = 0;
     double totalFats = 0;
+    double totalFiber = 0;
+    double totalIron = 0;
+    double totalCalcium = 0;
+    double totalVitC = 0;
+    double totalPotassium = 0;
+    double totalFolate = 0;
     for (final list in slotsMap.values) {
       for (final item in list) {
         totalCalories += item.calories;
         totalProtein += item.proteinGrams;
         totalCarbs += item.carbsGrams;
         totalFats += item.fatsGrams;
+        totalFiber += item.fibreGrams;
+        totalIron += item.ironMg;
+        totalCalcium += item.calciumMg;
+        totalVitC += item.vitaminCMg;
+        totalPotassium += item.potassiumMg;
+        totalFolate += item.folateMcg;
       }
     }
+
+    final isVerifiedDay = diaryState.isVerifiedForDate(selectedDateStr);
+    final verifiedByName = diaryState.verifiedByForDate(selectedDateStr);
+    final verificationNote = diaryState.verificationNoteForDate(selectedDateStr);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -76,6 +93,53 @@ class SelfFoodDiaryBoard extends ConsumerWidget {
         if (topBanner != null) ...[
           topBanner!,
           const SizedBox(height: 12),
+        ],
+        if (isVerifiedDay) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.verified_rounded,
+                  size: 18,
+                  color: Color(0xFF059669),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        verifiedByName != null && verifiedByName.isNotEmpty
+                            ? 'Day Log Verified by $verifiedByName'
+                            : 'Day Log Verified by Nutritionist',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF065F46),
+                        ),
+                      ),
+                      if (verificationNote != null &&
+                          verificationNote.isNotEmpty)
+                        Text(
+                          verificationNote,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF047857),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
         DailyMacroRingsStrip(
           consumedCalories: totalCalories,
@@ -86,7 +150,9 @@ class SelfFoodDiaryBoard extends ConsumerWidget {
           targetCarbs: targets.carbsGrams,
           consumedFats: totalFats,
           targetFats: targets.fatsGrams,
+          hasTargets: targets.calories > 0,
           goalContextLabel: targets.contextSummary,
+          onCompleteIntake: () => context.push('/mandatory-intake'),
           onEditTarget: () => _openNutritionGoalCustomizer(
             context,
             ref,
@@ -95,6 +161,60 @@ class SelfFoodDiaryBoard extends ConsumerWidget {
             currentTargets: targets,
           ),
         ),
+        if (totalFiber > 0 ||
+            totalIron > 0 ||
+            totalCalcium > 0 ||
+            totalVitC > 0 ||
+            totalPotassium > 0 ||
+            totalFolate > 0) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: surfaceColor,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor.withValues(alpha: 0.7)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '1-Day Fiber & Micronutrients Logged',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: primaryColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (totalFiber > 0)
+                      _buildMicroPill('Fiber ${totalFiber.toStringAsFixed(1)}g',
+                          const Color(0xFF059669)),
+                    if (totalIron > 0)
+                      _buildMicroPill('Iron ${totalIron.toStringAsFixed(1)}mg',
+                          const Color(0xFFB45309)),
+                    if (totalCalcium > 0)
+                      _buildMicroPill('Calcium ${totalCalcium.round()}mg',
+                          const Color(0xFF0284C7)),
+                    if (totalVitC > 0)
+                      _buildMicroPill('Vit C ${totalVitC.toStringAsFixed(1)}mg',
+                          const Color(0xFFEA580C)),
+                    if (totalPotassium > 0)
+                      _buildMicroPill('Potassium ${totalPotassium.round()}mg',
+                          const Color(0xFF7C3AED)),
+                    if (totalFolate > 0)
+                      _buildMicroPill('Folate ${totalFolate.round()}mcg',
+                          const Color(0xFF0D9488)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
         ...selfFoodDiarySlots.map((slot) {
           final items = slotsMap[slot.id] ?? const <ComboFoodItem>[];
           final dummyCombo = FoodCombinationModel(
@@ -406,7 +526,9 @@ class SelfFoodDiaryBoard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Auto-calculated from Height (${intake.heightCm.toStringAsFixed(0)} cm), Weight (${effWeight.toStringAsFixed(1)} kg), Age (${intake.age}) & BMI (${intake.bmi})',
+                    intake.hasValidBiometrics
+                        ? 'Auto-calculated from Height (${intake.heightCm.toStringAsFixed(0)} cm), Weight (${effWeight.toStringAsFixed(1)} kg), Age (${intake.age}) & BMI (${intake.bmi})'
+                        : 'Complete the Clinical Health Form (Height, Weight & Age) to auto-calculate your daily targets, or set a custom kcal goal below.',
                     style: AppTypography.caption(
                       fontSize: 12,
                       color: AppColors.secondaryTextLight,
@@ -612,5 +734,24 @@ class SelfFoodDiaryBoard extends ConsumerWidget {
     } finally {
       calController.dispose();
     }
+  }
+
+  Widget _buildMicroPill(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
   }
 }

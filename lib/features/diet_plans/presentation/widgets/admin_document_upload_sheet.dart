@@ -62,9 +62,10 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
     try {
       final file = await FilePicker.pickFile(
         type: FileType.custom,
-        allowedExtensions: ['docx', 'pdf', 'txt', 'json', 'csv', 'md', 'doc'],
+        allowedExtensions: ['docx', 'txt', 'json', 'csv', 'md'],
       );
 
+      if (!mounted) return;
       if (file == null) {
         setState(() {
           _isLoading = false;
@@ -83,12 +84,14 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
         fileName: file.name,
       );
 
+      if (!mounted) return;
       setState(() {
         _parsedResult = parsed;
         _isLoading = false;
         _statusMessage = null;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _statusMessage = 'Error reading file: $e';
@@ -103,6 +106,7 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
     });
 
     Future.delayed(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
       final parsed = ClinicalDocumentParserService.getRumethaClinicalSample();
       setState(() {
         _parsedResult = parsed;
@@ -596,37 +600,43 @@ class _AdminDocumentUploadSheetState extends State<AdminDocumentUploadSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor:
-                            primaryColor.withValues(alpha: 0.15),
-                        foregroundColor: primaryColor,
-                        radius: 18,
-                        child: const Icon(Icons.person, size: 20),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            plan.patientName,
-                            style: AppTypography.title(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: textColor,
-                            ),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor:
+                              primaryColor.withValues(alpha: 0.15),
+                          foregroundColor: primaryColor,
+                          radius: 18,
+                          child: const Icon(Icons.person, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                plan.patientName,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.title(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: textColor,
+                                ),
+                              ),
+                              Text(
+                                '${plan.gender ?? "Female"} • ${plan.age ?? 37} Years',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: secondaryTextColor,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            '${plan.gender ?? "Female"} • ${plan.age ?? 37} Years',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: secondaryTextColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                   if (plan.bmi != null)
                     Container(

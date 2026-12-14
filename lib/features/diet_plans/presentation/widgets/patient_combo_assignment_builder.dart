@@ -21,6 +21,10 @@ class PatientComboAssignmentBuilder extends StatefulWidget {
   final List<MealComboTemplateModel> templates;
   final List<ClinicalRecipeModel> foods;
   final Map<String, String> patientPreferredTimes;
+  final PatientStep3Schedule patientStep3Schedule;
+  final void Function(DateTime startDate, int durationDays)? onApplyStep3Dates;
+  final Future<void> Function(Map<String, String> updatedSchedule)?
+      onUpdateCircadianTimes;
   final DietPlanModel? activePublishedPlan;
   final DietPlanModel? latestDraftPlan;
   final DateTime startDate;
@@ -31,6 +35,7 @@ class PatientComboAssignmentBuilder extends StatefulWidget {
   final VoidCallback? onOpenComboLibrary;
   final Future<void> Function(MealComboTemplateModel template)?
       onCreateScratchCombo;
+  final Future<void> Function(String templateId)? onDeleteComboTemplate;
   final Future<void> Function(ClinicalRecipeModel newFood)? onCreateCustomFood;
   final Future<void> Function({
     required String title,
@@ -42,6 +47,17 @@ class PatientComboAssignmentBuilder extends StatefulWidget {
     required bool isPublish,
     String? existingDraftId,
   }) onSaveOrPublish;
+  final Future<void> Function({
+    required String title,
+    required String notes,
+    MealComboTemplateModel? breakfast,
+    MealComboTemplateModel? lunch,
+    MealComboTemplateModel? dinner,
+    required Map<String, String> prescribedTimes,
+    required List<CustomMealSlotAssignment> customMeals,
+    required bool isPublish,
+    String? existingDraftId,
+  })? onSaveOrPublishWithCustom;
 
   const PatientComboAssignmentBuilder({
     super.key,
@@ -51,6 +67,9 @@ class PatientComboAssignmentBuilder extends StatefulWidget {
     required this.templates,
     this.foods = const [],
     this.patientPreferredTimes = const {},
+    this.patientStep3Schedule = const PatientStep3Schedule(),
+    this.onApplyStep3Dates,
+    this.onUpdateCircadianTimes,
     required this.activePublishedPlan,
     required this.latestDraftPlan,
     required this.startDate,
@@ -60,13 +79,29 @@ class PatientComboAssignmentBuilder extends StatefulWidget {
     required this.isSaving,
     this.onOpenComboLibrary,
     this.onCreateScratchCombo,
+    this.onDeleteComboTemplate,
     this.onCreateCustomFood,
     required this.onSaveOrPublish,
+    this.onSaveOrPublishWithCustom,
   });
 
   @override
   State<PatientComboAssignmentBuilder> createState() =>
       _PatientComboAssignmentBuilderState();
+}
+
+class _CustomSlotTabDef {
+  final String tabId;
+  String slotLabel;
+  String categoryKey;
+  String targetTime;
+
+  _CustomSlotTabDef({
+    required this.tabId,
+    required this.slotLabel,
+    required this.categoryKey,
+    required this.targetTime,
+  });
 }
 
 class _PatientComboAssignmentBuilderState
@@ -77,12 +112,14 @@ class _PatientComboAssignmentBuilderState
 
   String _patientQuery = '';
   String _activeSlotCategory = MealCategories.breakfast;
-  String? _selectedBreakfastId;
-  String? _selectedLunchId;
-  String? _selectedDinnerId;
+  final Map<String, List<String>> _selectedComboIdsByCategory = {};
   String? _syncedPatientId;
   String? _editingDraftId;
   final Map<String, MealComboTemplateModel> _localScratchCombos = {};
+  final List<_CustomSlotTabDef> _customSlotDefs = [];
+  List<CustomMealSlotAssignment> _customSlots = [];
+  String? _editedWakeUpTime;
+  String? _editedBedTime;
   Map<String, String> _prescribedTimes = Map<String, String>.from(
     MealTimingSyncPolicy.defaultMealTimes,
   );
@@ -103,6 +140,8 @@ class _PatientComboAssignmentBuilderState
             widget.activePublishedPlan?.userId ||
         oldWidget.latestDraftPlan?.planId != widget.latestDraftPlan?.planId ||
         oldWidget.latestDraftPlan?.userId != widget.latestDraftPlan?.userId ||
+        oldWidget.patientStep3Schedule.signature() !=
+            widget.patientStep3Schedule.signature() ||
         (oldWidget.templates.isEmpty && widget.templates.isNotEmpty)) {
       _syncFromProps(
         force: oldWidget.selectedUserId != widget.selectedUserId ||
@@ -121,6 +160,98 @@ class _PatientComboAssignmentBuilderState
     super.dispose();
   }
 
+  String _slugify(String raw) {
+    final cleaned = raw
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    return cleaned.isEmpty ? 'slot' : cleaned;
+  }
+
+  String _customTabIdForLabel(String label) => 'custom_tab_${_slugify(label)}';
+
+  String _inferCategoryFromLabel(String label) {
+    final lower = label.trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+    if (lower.contains('early') && lower.contains('morning')) {
+      return MealCategories.earlyMorning;
+    }
+    if (lower.contains('pre') && lower.contains('workout')) {
+      return MealCategories.preWorkout;
+    }
+    if (lower.contains('bed') && lower.contains('time')) {
+      return MealCategories.bedtime;
+    }
+    if (lower == 'bedtime') return MealCategories.bedtime;
+    if (lower.startsWith('breakfast')) return MealCategories.breakfast;
+    if (lower.startsWith('lunch')) return MealCategories.lunch;
+    if (lower.startsWith('dinner')) return MealCategories.dinner;
+    return MealCategories.others;
+  }
+
+  int _minutesOfDay(String rawTime) {
+    final tod = MealTimingSyncPolicy.parseOrFallback(
+      rawTime,
+      const TimeOfDay(hour: 12, minute: 0),
+    );
+    return tod.hour * 60 + tod.minute;
+  }
+
+  bool _isRealCombo(CustomMealSlotAssignment c) {
+    if (c.template.foodItems.isNotEmpty) return true;
+    return c.template.description !=
+        'Patient Step 3 circadian slot — add food items when building plan.';
+  }
+
+  _CustomSlotTabDef _ensureCustomTabDef({
+    required String slotLabel,
+    required String categoryKey,
+    required String targetTime,
+    String? preferredTabId,
+  }) {
+    final cleanLabel = slotLabel.trim().isNotEmpty
+        ? slotLabel.trim()
+        : MealCategories.label(categoryKey);
+    final normLabel = cleanLabel.toLowerCase();
+    final existingIdx = _customSlotDefs.indexWhere(
+      (d) =>
+          (preferredTabId != null && d.tabId == preferredTabId) ||
+          d.slotLabel.toLowerCase() == normLabel,
+    );
+    if (existingIdx >= 0) {
+      return _customSlotDefs[existingIdx];
+    }
+    final baseId = preferredTabId ?? _customTabIdForLabel(cleanLabel);
+    var uniqueId = baseId;
+    var suffix = 2;
+    while (_customSlotDefs.any((d) => d.tabId == uniqueId)) {
+      uniqueId = '${baseId}_$suffix';
+      suffix++;
+    }
+    final created = _CustomSlotTabDef(
+      tabId: uniqueId,
+      slotLabel: cleanLabel,
+      categoryKey: MealCategories.normalize(categoryKey),
+      targetTime: targetTime.trim().isNotEmpty
+          ? targetTime.trim()
+          : MealCategories.defaultTime(categoryKey),
+    );
+    _customSlotDefs.add(created);
+    return created;
+  }
+
+  List<CustomMealSlotAssignment> _assignmentsForCustomTab(_CustomSlotTabDef tab) {
+    return _customSlots
+        .where(
+          (c) =>
+              _isRealCombo(c) &&
+              (c.slotKey == tab.tabId ||
+                  c.slotLabel.trim().toLowerCase() ==
+                      tab.slotLabel.trim().toLowerCase()),
+        )
+        .toList();
+  }
+
   void _syncFromProps({bool force = false}) {
     final rawSeed = widget.latestDraftPlan ?? widget.activePublishedPlan;
     final seedPlan =
@@ -137,6 +268,12 @@ class _PatientComboAssignmentBuilderState
 
     if (force || patientChanged) {
       _syncedPatientId = widget.selectedUserId;
+      _localScratchCombos.removeWhere(
+        (_, tpl) => !tpl.isVisibleForPatient(
+          widget.selectedUserId,
+          patientName: patientName,
+        ),
+      );
       _editingDraftId = seedPlan != null && seedPlan.isDraft
           ? seedPlan.planId
           : null;
@@ -145,67 +282,148 @@ class _PatientComboAssignmentBuilderState
           : '${widget.durationDays}-Day Nutrition Plan — $patientName';
       _notesCtrl.text = (seedPlan?.notes.isNotEmpty ?? false)
           ? seedPlan!.notes
-          : 'Follow the prescribed Breakfast, Lunch, and Dinner combos daily for the full plan period.';
-      _selectedBreakfastId = null;
-      _selectedLunchId = null;
-      _selectedDinnerId = null;
+          : 'Follow the prescribed meal combos daily for the full plan period.';
+      _selectedComboIdsByCategory.clear();
+      _customSlotDefs.clear();
       _prescribedTimes = MealTimingSyncPolicy.resolveBuilderPrescribedTimes(
         seedPlan: seedPlan,
         patientPreferredTimes: widget.patientPreferredTimes,
       );
-    }
+      _editedWakeUpTime = widget.patientStep3Schedule.wakeUpTime;
+      _editedBedTime = widget.patientStep3Schedule.bedTime;
+      _customSlots = [];
 
-    _selectedBreakfastId ??= _resolveInitialTemplateId(
-      category: MealCategories.breakfast,
-      seedPlan: seedPlan,
-    );
-    _selectedLunchId ??= _resolveInitialTemplateId(
-      category: MealCategories.lunch,
-      seedPlan: seedPlan,
-    );
-    _selectedDinnerId ??= _resolveInitialTemplateId(
-      category: MealCategories.dinner,
-      seedPlan: seedPlan,
-    );
-  }
+      if (seedPlan != null) {
+        for (final m in seedPlan.meals) {
+          final norm = MealCategories.normalize(m.mealType);
+          final rawCustomName = m.customSlotName?.trim() ?? '';
+          final isStandardMainCat = norm == MealCategories.breakfast ||
+              norm == MealCategories.lunch ||
+              norm == MealCategories.dinner;
+          final isStandardSlotLabel = rawCustomName.isEmpty ||
+              rawCustomName.toLowerCase() ==
+                  MealCategories.label(norm).toLowerCase();
 
-  String? _resolveInitialTemplateId({
-    required String category,
-    DietPlanModel? seedPlan,
-  }) {
-    final catTemplates = _templatesFor(category);
-    if (catTemplates.isEmpty) return null;
+          if (isStandardMainCat && isStandardSlotLabel) {
+            final catTemplates = _templatesFor(norm);
+            final mappedId = (!m.mealId.startsWith('custom_'))
+                ? seedPlan.selectedComboIds[norm]
+                : null;
+            MealComboTemplateModel? matched;
+            if (mappedId != null) {
+              matched = catTemplates
+                  .where((t) => t.templateId == mappedId)
+                  .firstOrNull;
+            }
+            matched ??= catTemplates
+                .where((t) => t.name.toLowerCase() == m.name.toLowerCase())
+                .firstOrNull;
+            if (matched == null) {
+              matched = MealComboTemplateModel(
+                templateId: 'seed_${m.mealId}',
+                category: norm,
+                name: m.name,
+                description: m.description,
+                foodItems: m.foodItems,
+                targetUserId: widget.selectedUserId,
+                targetUserName: patientName,
+              );
+              _localScratchCombos[matched.templateId] = matched;
+            }
+            final list = _selectedComboIdsByCategory.putIfAbsent(norm, () => []);
+            if (!list.contains(matched.templateId)) {
+              list.add(matched.templateId);
+            }
+            continue;
+          }
 
-    final mappedId = seedPlan?.selectedComboIds[category];
-    if (mappedId != null &&
-        catTemplates.any((t) => t.templateId == mappedId)) {
-      return mappedId;
-    }
-
-    if (seedPlan != null) {
-      for (final meal in seedPlan.meals) {
-        if (MealCategories.normalize(meal.mealType) == category) {
-          final matchByName = catTemplates.where(
-            (t) => t.name.toLowerCase() == meal.name.toLowerCase(),
+          final effectiveLabel = rawCustomName.isNotEmpty
+              ? rawCustomName
+              : MealCategories.label(norm);
+          final tab = _ensureCustomTabDef(
+            slotLabel: effectiveLabel,
+            categoryKey: norm,
+            targetTime: m.time,
           );
-          if (matchByName.isNotEmpty) return matchByName.first.templateId;
+          final tpl = MealComboTemplateModel(
+            templateId: 'seed_${m.mealId}',
+            category: norm,
+            name: m.name,
+            description: m.description,
+            foodItems: m.foodItems,
+            targetUserId: widget.selectedUserId,
+            targetUserName: patientName,
+          );
+          _customSlots.add(
+            CustomMealSlotAssignment(
+              slotKey: tab.tabId,
+              slotLabel: tab.slotLabel,
+              categoryKey: norm,
+              targetTime: m.time,
+              template: tpl,
+            ),
+          );
+        }
+      } else {
+        // Seed any custom timing from patient Step 3 intake as a named slot tab
+        // (without adding an empty/unset combo into the summary or published plan).
+        final step3CustomName =
+            widget.patientStep3Schedule.customSlotName?.trim() ?? '';
+        final step3CustomTime =
+            widget.patientStep3Schedule.customSlotTime?.trim() ?? '';
+        if (step3CustomName.isNotEmpty || step3CustomTime.isNotEmpty) {
+          final slotLabel =
+              step3CustomName.isNotEmpty ? step3CustomName : 'Afternoon Slot';
+          final slotTime =
+              step3CustomTime.isNotEmpty ? step3CustomTime : '04:30 PM';
+          final inferredCat = _inferCategoryFromLabel(slotLabel);
+          _ensureCustomTabDef(
+            slotLabel: slotLabel,
+            categoryKey: inferredCat,
+            targetTime: slotTime,
+            preferredTabId: 'step3_custom',
+          );
         }
       }
     }
 
-    return catTemplates.first.templateId;
+    if (seedPlan == null) {
+      // Keep unsaved new-plan timings aligned with latest Step 3 circadian schedule
+      for (final entry in widget.patientPreferredTimes.entries) {
+        if (entry.value.trim().isNotEmpty) {
+          _prescribedTimes[entry.key] = entry.value.trim();
+        }
+      }
+      if ((widget.patientStep3Schedule.wakeUpTime ?? '').trim().isNotEmpty) {
+        _editedWakeUpTime = widget.patientStep3Schedule.wakeUpTime!.trim();
+      }
+      if ((widget.patientStep3Schedule.bedTime ?? '').trim().isNotEmpty) {
+        _editedBedTime = widget.patientStep3Schedule.bedTime!.trim();
+      }
+    }
   }
+
+  String get _currentPatientName =>
+      widget.patients
+          .firstWhere(
+            (p) => p['id'] == widget.selectedUserId,
+            orElse: () => {'name': 'Patient'},
+          )['name'] ??
+      'Patient';
 
   List<MealComboTemplateModel> _templatesFor(String category) {
     final norm = MealCategories.normalize(category);
+    final patientName = _currentPatientName;
     final byId = <String, MealComboTemplateModel>{};
     for (final t in widget.templates) {
-      if (MealCategories.normalize(t.category) == norm) {
+      if (MealCategories.normalize(t.category) == norm &&
+          t.isVisibleForPatient(widget.selectedUserId, patientName: patientName)) {
         byId[t.templateId] = t;
       }
     }
     for (final t in _localScratchCombos.values) {
-      if (MealCategories.normalize(t.category) == norm) {
+      if (MealCategories.normalize(t.category) == norm &&
+          t.isVisibleForPatient(widget.selectedUserId, patientName: patientName)) {
         byId[t.templateId] = t;
       }
     }
@@ -214,29 +432,46 @@ class _PatientComboAssignmentBuilderState
     return list;
   }
 
-  MealComboTemplateModel? _selectedFor(String category) {
-    final list = _templatesFor(category);
-    if (list.isEmpty) return null;
-    final targetId = switch (MealCategories.normalize(category)) {
-      MealCategories.breakfast => _selectedBreakfastId,
-      MealCategories.lunch => _selectedLunchId,
-      _ => _selectedDinnerId,
-    };
-    if (targetId == null) return null;
-    final found = list.where((t) => t.templateId == targetId);
-    return found.isNotEmpty ? found.first : list.first;
+  List<MealComboTemplateModel> _selectedCombosFor(String category) {
+    final norm = MealCategories.normalize(category);
+    final list = _templatesFor(norm);
+    if (list.isEmpty) return const [];
+    final targetIds = _selectedComboIdsByCategory[norm] ?? const <String>[];
+    if (targetIds.isEmpty) return const [];
+    final result = <MealComboTemplateModel>[];
+    for (final id in targetIds) {
+      final found = list.where((t) => t.templateId == id).firstOrNull;
+      if (found != null) result.add(found);
+    }
+    return result;
   }
 
-  void _setSelected(String category, String templateId) {
+  MealComboTemplateModel? _selectedFor(String category) =>
+      _selectedCombosFor(category).firstOrNull;
+
+  void _toggleSelectedCombo(String category, String templateId) {
+    final norm = MealCategories.normalize(category);
     setState(() {
-      switch (MealCategories.normalize(category)) {
-        case MealCategories.breakfast:
-          _selectedBreakfastId = templateId;
-        case MealCategories.lunch:
-          _selectedLunchId = templateId;
-        default:
-          _selectedDinnerId = templateId;
+      final current =
+          List<String>.from(_selectedComboIdsByCategory[norm] ?? const []);
+      if (current.contains(templateId)) {
+        current.remove(templateId);
+      } else {
+        current.add(templateId);
       }
+      _selectedComboIdsByCategory[norm] = current;
+    });
+  }
+
+  void _addSelectedCombo(String category, String templateId) {
+    final norm = MealCategories.normalize(category);
+    setState(() {
+      final current =
+          List<String>.from(_selectedComboIdsByCategory[norm] ?? const []);
+      if (!current.contains(templateId)) {
+        current.add(templateId);
+      }
+      _selectedComboIdsByCategory[norm] = current;
     });
   }
 
@@ -246,13 +481,19 @@ class _PatientComboAssignmentBuilderState
     final startFmt = DateFormat('dd MMM yyyy').format(widget.startDate);
     final endFmt = DateFormat('dd MMM yyyy').format(endDate);
 
-    final breakfast = _selectedFor(MealCategories.breakfast);
-    final lunch = _selectedFor(MealCategories.lunch);
-    final dinner = _selectedFor(MealCategories.dinner);
+    final breakfastList = _selectedCombosFor(MealCategories.breakfast);
+    final lunchList = _selectedCombosFor(MealCategories.lunch);
+    final dinnerList = _selectedCombosFor(MealCategories.dinner);
+    final breakfast = breakfastList.firstOrNull;
+    final lunch = lunchList.firstOrNull;
+    final dinner = dinnerList.firstOrNull;
 
-    final selectedCombos = [breakfast, lunch, dinner]
-        .whereType<MealComboTemplateModel>()
-        .toList();
+    final selectedCombos = [
+      ...breakfastList,
+      ...lunchList,
+      ...dinnerList,
+      ..._customSlots.where(_isRealCombo).map((c) => c.template),
+    ];
     final dailyCalories =
         selectedCombos.fold<int>(0, (sum, c) => sum + c.totalCalories);
     final dailyProtein =
@@ -512,6 +753,9 @@ class _PatientComboAssignmentBuilderState
 
         const SizedBox(height: 16),
 
+        if (widget.patientStep3Schedule.hasAnyData)
+          _buildStep3IntakeScheduleCard(context),
+
         if (widget.activePublishedPlan == null &&
             widget.latestDraftPlan == null)
           Container(
@@ -612,10 +856,50 @@ class _PatientComboAssignmentBuilderState
       initialTime: initial,
     );
     if (picked != null && mounted) {
+      final formatted = MealTimingSyncPolicy.formatTod(picked);
       setState(() {
-        _prescribedTimes[norm] = MealTimingSyncPolicy.formatTod(picked);
+        _prescribedTimes[norm] = formatted;
       });
+      await _notifyCircadianScheduleUpdated();
     }
+  }
+
+  Future<void> _notifyCircadianScheduleUpdated() async {
+    final cb = widget.onUpdateCircadianTimes;
+    if (cb == null) return;
+    final map = <String, String>{
+      if ((_editedWakeUpTime ?? '').trim().isNotEmpty)
+        'wake_up': _editedWakeUpTime!.trim(),
+      'breakfast':
+          _prescribedTimes[MealCategories.breakfast] ?? '08:30 AM',
+      'lunch': _prescribedTimes[MealCategories.lunch] ?? '01:00 PM',
+      'dinner': _prescribedTimes[MealCategories.dinner] ?? '08:00 PM',
+      if ((_editedBedTime ?? '').trim().isNotEmpty)
+        'bed_time': _editedBedTime!.trim(),
+      for (final tab in _customSlotDefs)
+        if (tab.targetTime.trim().isNotEmpty) tab.categoryKey: tab.targetTime.trim(),
+    };
+    await cb(map);
+  }
+
+  Future<void> _pickStep3ChipTime({
+    required String label,
+    required String currentTime,
+    required ValueChanged<String> onPicked,
+  }) async {
+    final initial = MealTimingSyncPolicy.parseOrFallback(
+      currentTime,
+      const TimeOfDay(hour: 8, minute: 30),
+    );
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: 'Edit $label Time',
+    );
+    if (picked == null || !mounted) return;
+    final fmt = MealTimingSyncPolicy.formatTod(picked);
+    onPicked(fmt);
+    await _notifyCircadianScheduleUpdated();
   }
 
   Widget _buildActiveSlotStudio({
@@ -627,21 +911,59 @@ class _PatientComboAssignmentBuilderState
     final bfTime = _prescribedTimes[MealCategories.breakfast] ?? '08:30 AM';
     final lnTime = _prescribedTimes[MealCategories.lunch] ?? '01:00 PM';
     final dnTime = _prescribedTimes[MealCategories.dinner] ?? '08:00 PM';
-    final slotMeta = <(String cat, String label, String time, MealComboTemplateModel? sel)>[
-      (MealCategories.breakfast, '1. Breakfast', bfTime, breakfast),
-      (MealCategories.lunch, '2. Lunch', lnTime, lunch),
-      (MealCategories.dinner, '3. Dinner', dnTime, dinner),
-    ];
 
-    final activeEntry = slotMeta.firstWhere(
-      (s) => s.$1 == _activeSlotCategory,
-      orElse: () => slotMeta.first,
+    final tabs = <({
+      String key,
+      String label,
+      String time,
+      int minutes,
+      List<MealComboTemplateModel> combos,
+      _CustomSlotTabDef? customTab,
+    })>[
+      (
+        key: MealCategories.breakfast,
+        label: 'Breakfast',
+        time: bfTime,
+        minutes: _minutesOfDay(bfTime),
+        combos: _selectedCombosFor(MealCategories.breakfast),
+        customTab: null,
+      ),
+      (
+        key: MealCategories.lunch,
+        label: 'Lunch',
+        time: lnTime,
+        minutes: _minutesOfDay(lnTime),
+        combos: _selectedCombosFor(MealCategories.lunch),
+        customTab: null,
+      ),
+      (
+        key: MealCategories.dinner,
+        label: 'Dinner',
+        time: dnTime,
+        minutes: _minutesOfDay(dnTime),
+        combos: _selectedCombosFor(MealCategories.dinner),
+        customTab: null,
+      ),
+      for (final tab in _customSlotDefs)
+        (
+          key: tab.tabId,
+          label: tab.slotLabel,
+          time: tab.targetTime,
+          minutes: _minutesOfDay(tab.targetTime),
+          combos: _assignmentsForCustomTab(tab).map((c) => c.template).toList(),
+          customTab: tab,
+        ),
+    ]..sort((a, b) => a.minutes.compareTo(b.minutes));
+
+    final activeEntry = tabs.firstWhere(
+      (s) => s.key == _activeSlotCategory,
+      orElse: () => tabs.first,
     );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Stepper Tabs for Breakfast / Lunch / Dinner (Zero multi-screen scrolling)
+        // Chronological Slot Tabs (Breakfast, Lunch, Dinner & Named Slots) + '+' Button
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -650,99 +972,152 @@ class _PatientComboAssignmentBuilderState
             border: Border.all(color: AdminColors.borderLight),
           ),
           child: Row(
-            children: slotMeta.map((slot) {
-              final isCurrent = slot.$1 == _activeSlotCategory;
-              final sel = slot.$4;
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => setState(() => _activeSlotCategory = slot.$1),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isCurrent
-                            ? AdminColors.primary
-                            : (sel != null
-                                ? AdminColors.secondarySoft
-                                : AdminColors.background),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isCurrent
-                              ? AdminColors.primary
-                              : AdminColors.borderLight,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            sel != null
-                                ? Icons.check_circle_rounded
-                                : Icons.radio_button_unchecked_rounded,
-                            size: 16,
-                            color: isCurrent
-                                ? Colors.white
-                                : (sel != null
-                                    ? AdminColors.primary
-                                    : AdminColors.secondaryText),
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: tabs.map((slot) {
+                      final isCurrent = slot.key == activeEntry.key;
+                      final hasCombos = slot.combos.isNotEmpty;
+                      final totalKcal = slot.combos.fold<int>(
+                        0,
+                        (sum, c) => sum + c.totalCalories,
+                      );
+                      final subText = hasCombos
+                          ? '${slot.time} • ${slot.combos.length} combo${slot.combos.length == 1 ? '' : 's'} ($totalKcal kcal)'
+                          : slot.time;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 132,
+                            maxWidth: 210,
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  slot.$2,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w800,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () =>
+                                setState(() => _activeSlotCategory = slot.key),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isCurrent
+                                    ? AdminColors.primary
+                                    : (hasCombos
+                                        ? AdminColors.secondarySoft
+                                        : AdminColors.background),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isCurrent
+                                      ? AdminColors.primary
+                                      : AdminColors.borderLight,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    hasCombos
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    size: 16,
                                     color: isCurrent
                                         ? Colors.white
-                                        : AdminColors.text,
+                                        : (hasCombos
+                                            ? AdminColors.primary
+                                            : AdminColors.secondaryText),
                                   ),
-                                ),
-                                Text(
-                                  sel != null
-                                      ? '${sel.totalCalories} kcal'
-                                      : slot.$3,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: isCurrent
-                                        ? Colors.white.withValues(alpha: 0.88)
-                                        : AdminColors.secondaryText,
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          slot.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: isCurrent
+                                                ? Colors.white
+                                                : AdminColors.text,
+                                          ),
+                                        ),
+                                        Text(
+                                          subText,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            color: isCurrent
+                                                ? Colors.white
+                                                    .withValues(alpha: 0.88)
+                                                : AdminColors.secondaryText,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Add new custom meal slot & food combos',
+                child: InkWell(
+                  key: const ValueKey('add_custom_slot_plus_btn'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _openAddNamedSlotDialog(context),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AdminColors.secondarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AdminColors.primary.withValues(alpha: 0.45),
                       ),
+                    ),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      size: 20,
+                      color: AdminColors.primary,
                     ),
                   ),
                 ),
-              );
-            }).toList(),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
 
-        _buildCategorySection(
-          context: context,
-          category: activeEntry.$1,
-          heading: MealCategories.label(activeEntry.$1).toUpperCase(),
-          timeHint: '${activeEntry.$3} Daily',
-          selected: activeEntry.$4,
-          showCreateButton: false,
-        ),
+        if (activeEntry.customTab != null)
+          _buildNamedCustomSlotSection(context, activeEntry.customTab!)
+        else
+          _buildCategorySection(
+            context: context,
+            category: activeEntry.key,
+            heading: activeEntry.label.toUpperCase(),
+            timeHint: '${activeEntry.time} Daily',
+            selectedList: activeEntry.combos,
+            showCreateButton: true,
+          ),
       ],
     );
   }
@@ -764,11 +1139,62 @@ class _PatientComboAssignmentBuilderState
     final bfTime = _prescribedTimes[MealCategories.breakfast] ?? '08:30 AM';
     final lnTime = _prescribedTimes[MealCategories.lunch] ?? '01:00 PM';
     final dnTime = _prescribedTimes[MealCategories.dinner] ?? '08:00 PM';
-    final slotRows = <(String cat, String heading, String time, MealComboTemplateModel? sel)>[
-      (MealCategories.breakfast, 'BREAKFAST', bfTime, breakfast),
-      (MealCategories.lunch, 'LUNCH', lnTime, lunch),
-      (MealCategories.dinner, 'DINNER', dnTime, dinner),
-    ];
+
+    final bfCombos = _selectedCombosFor(MealCategories.breakfast);
+    final lnCombos = _selectedCombosFor(MealCategories.lunch);
+    final dnCombos = _selectedCombosFor(MealCategories.dinner);
+
+    final activeSummarySlots = <({
+      String slotKey,
+      String heading,
+      String time,
+      int minutes,
+      String? intakePreferred,
+      List<MealComboTemplateModel> combos,
+      _CustomSlotTabDef? customTab,
+    })>[
+      if (bfCombos.isNotEmpty)
+        (
+          slotKey: MealCategories.breakfast,
+          heading: 'BREAKFAST',
+          time: bfTime,
+          minutes: _minutesOfDay(bfTime),
+          intakePreferred: widget.patientPreferredTimes[MealCategories.breakfast],
+          combos: bfCombos,
+          customTab: null,
+        ),
+      if (lnCombos.isNotEmpty)
+        (
+          slotKey: MealCategories.lunch,
+          heading: 'LUNCH',
+          time: lnTime,
+          minutes: _minutesOfDay(lnTime),
+          intakePreferred: widget.patientPreferredTimes[MealCategories.lunch],
+          combos: lnCombos,
+          customTab: null,
+        ),
+      if (dnCombos.isNotEmpty)
+        (
+          slotKey: MealCategories.dinner,
+          heading: 'DINNER',
+          time: dnTime,
+          minutes: _minutesOfDay(dnTime),
+          intakePreferred: widget.patientPreferredTimes[MealCategories.dinner],
+          combos: dnCombos,
+          customTab: null,
+        ),
+      for (final tab in _customSlotDefs)
+        if (_assignmentsForCustomTab(tab).isNotEmpty)
+          (
+            slotKey: tab.tabId,
+            heading: tab.slotLabel.toUpperCase(),
+            time: tab.targetTime,
+            minutes: _minutesOfDay(tab.targetTime),
+            intakePreferred: widget.patientPreferredTimes[tab.categoryKey],
+            combos: _assignmentsForCustomTab(tab).map((c) => c.template).toList(),
+            customTab: tab,
+          ),
+    ]..sort((a, b) => a.minutes.compareTo(b.minutes));
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -825,14 +1251,12 @@ class _PatientComboAssignmentBuilderState
                   ],
                 ),
               ),
-              if (breakfast != null && lunch != null && dinner != null) ...[
+              if (selectedCombos.isNotEmpty) ...[
                 IconButton(
                   tooltip: 'Preview Daily Plan',
                   onPressed: () => _showFullPlanPreview(
                     context,
-                    breakfast: breakfast,
-                    lunch: lunch,
-                    dinner: dinner,
+                    combos: selectedCombos,
                     startFmt: startFmt,
                     endFmt: endFmt,
                     totalKcal: dailyCalories,
@@ -846,9 +1270,7 @@ class _PatientComboAssignmentBuilderState
                 TextButton.icon(
                   onPressed: () => _handleDownloadPlan(
                     context,
-                    breakfast: breakfast,
-                    lunch: lunch,
-                    dinner: dinner,
+                    combos: selectedCombos,
                     startFmt: startFmt,
                     endFmt: endFmt,
                     totalKcal: dailyCalories,
@@ -864,189 +1286,244 @@ class _PatientComboAssignmentBuilderState
           ),
           const SizedBox(height: 12),
 
-          // 3 Always-Visible Meal Slot Cards
-          for (final slot in slotRows) ...[
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => setState(() => _activeSlotCategory = slot.$1),
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: _activeSlotCategory == slot.$1
-                      ? AdminColors.secondarySoft
-                      : AdminColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: _activeSlotCategory == slot.$1
-                        ? AdminColors.primary
-                        : AdminColors.borderLight,
-                    width: _activeSlotCategory == slot.$1 ? 1.5 : 1,
-                  ),
+          // Chronological Meal Slots (Only Admin-Set Combos Shown)
+          if (activeSummarySlots.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AdminColors.background,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AdminColors.borderLight),
+              ),
+              child: const Text(
+                'No combos selected yet — pick combos on the left or click "+" to create a custom meal slot.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AdminColors.secondaryText,
+                  fontWeight: FontWeight.w600,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AdminColors.primary
-                                      .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  slot.$2,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: AdminColors.primary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: InkWell(
-                                  onTap: () => _editPrescribedTime(slot.$1),
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 2,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.schedule_rounded,
-                                          size: 12,
-                                          color: AdminColors.primary,
-                                        ),
-                                        const SizedBox(width: 3),
-                                        Flexible(
-                                          child: Text(
-                                            widget.patientPreferredTimes[slot.$1] !=
-                                                        null &&
-                                                    widget.patientPreferredTimes[
-                                                            slot.$1] !=
-                                                        slot.$3
-                                                ? '${slot.$3} (Intake: ${widget.patientPreferredTimes[slot.$1]})'
-                                                : slot.$3,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: AdminColors.primaryDeep,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 28),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 3),
-                            backgroundColor: AdminColors.card,
-                          ),
-                          onPressed: () {
-                            setState(() => _activeSlotCategory = slot.$1);
-                            _showScratchComboDialog(context, category: slot.$1);
-                          },
-                          icon: const Icon(Icons.add_rounded, size: 14),
-                          label: const Text(
-                            '+ Create From Scratch',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
+              ),
+            )
+          else
+            for (final slot in activeSummarySlots) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => _activeSlotCategory = slot.slotKey),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _activeSlotCategory == slot.slotKey
+                        ? AdminColors.secondarySoft
+                        : AdminColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _activeSlotCategory == slot.slotKey
+                          ? AdminColors.primary
+                          : AdminColors.borderLight,
+                      width: _activeSlotCategory == slot.slotKey ? 1.5 : 1,
                     ),
-                    const SizedBox(height: 6),
-                    if (slot.$4 == null)
-                      const Text(
-                        'No combo selected — click "+ Create From Scratch" or pick a saved combo on the left.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: AdminColors.secondaryText,
-                        ),
-                      )
-                    else
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Row(
                         children: [
-                          if (slot.$4!.foodItems.isNotEmpty) ...[
-                            FoodImageAvatar(
-                              imageUrl: FoodImageCatalog.resolve(
-                                foodId: slot.$4!.foodItems.first.foodId,
-                                explicitImageUrl:
-                                    slot.$4!.foodItems.first.imageUrl,
-                                foodName: slot.$4!.foodItems.first.name,
-                              ),
-                              foodName: slot.$4!.foodItems.first.name,
-                              size: 32,
-                              borderRadius: 7,
-                            ),
-                            const SizedBox(width: 8),
-                          ],
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Row(
                               children: [
-                                Text(
-                                  slot.$4!.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AdminColors.text,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AdminColors.primary
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    slot.heading,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: AdminColors.primary,
+                                    ),
                                   ),
                                 ),
-                                Text(
-                                  slot.$4!.summaryPortion,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AdminColors.secondaryText,
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: InkWell(
+                                    onTap: () => slot.customTab != null
+                                        ? _editCustomSlotTabTime(slot.customTab!)
+                                        : _editPrescribedTime(slot.slotKey),
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 2,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.schedule_rounded,
+                                            size: 12,
+                                            color: AdminColors.primary,
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Flexible(
+                                            child: Text(
+                                              slot.intakePreferred != null &&
+                                                      slot.intakePreferred !=
+                                                          slot.time
+                                                  ? '${slot.time} (Intake: ${slot.intakePreferred})'
+                                                  : slot.time,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: AdminColors.primaryDeep,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${slot.$4!.totalCalories} kcal',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: AdminColors.primaryDeep,
+                          const SizedBox(width: 4),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 28),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 3),
+                              backgroundColor: AdminColors.card,
+                            ),
+                            onPressed: () {
+                              setState(() => _activeSlotCategory = slot.slotKey);
+                              if (slot.customTab != null) {
+                                _createComboForNamedSlot(
+                                  context,
+                                  tab: slot.customTab!,
+                                );
+                              } else {
+                                _showScratchComboDialog(
+                                  context,
+                                  category: slot.slotKey,
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.add_rounded, size: 14),
+                            label: const Text(
+                              '+ Add Combo',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                  ],
+                      const SizedBox(height: 6),
+                      for (int ci = 0; ci < slot.combos.length; ci++) ...[
+                        if (ci > 0)
+                          const Divider(height: 10, color: AdminColors.borderLight),
+                        Row(
+                          children: [
+                            if (slot.combos[ci].foodItems.isNotEmpty) ...[
+                              FoodImageAvatar(
+                                imageUrl: FoodImageCatalog.resolve(
+                                  foodId: slot.combos[ci].foodItems.first.foodId,
+                                  explicitImageUrl:
+                                      slot.combos[ci].foodItems.first.imageUrl,
+                                  foodName: slot.combos[ci].foodItems.first.name,
+                                ),
+                                foodName: slot.combos[ci].foodItems.first.name,
+                                size: 32,
+                                borderRadius: 7,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    slot.combos[ci].name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AdminColors.text,
+                                    ),
+                                  ),
+                                  Text(
+                                    slot.combos[ci].summaryPortion,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AdminColors.secondaryText,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${slot.combos[ci].totalCalories} kcal',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: AdminColors.primaryDeep,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            IconButton(
+                              tooltip: 'Remove combo from slot',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 24,
+                                minHeight: 24,
+                              ),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                size: 15,
+                                color: AdminColors.textSecondary,
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  if (slot.customTab != null) {
+                                    final idx = _customSlots.indexWhere(
+                                      (c) =>
+                                          c.template.templateId ==
+                                              slot.combos[ci].templateId &&
+                                          (c.slotKey == slot.customTab!.tabId ||
+                                              c.slotLabel.toLowerCase() ==
+                                                  slot.customTab!.slotLabel
+                                                      .toLowerCase()),
+                                    );
+                                    if (idx >= 0) _customSlots.removeAt(idx);
+                                  } else {
+                                    _selectedComboIdsByCategory[slot.slotKey]
+                                        ?.remove(slot.combos[ci].templateId);
+                                  }
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
-
+            ],
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
@@ -1091,7 +1568,7 @@ class _PatientComboAssignmentBuilderState
               _SummaryMetricCard(
                 label: 'Selected Meals',
                 value:
-                    '${selectedCombos.length} / 3 (${widget.durationDays}d)',
+                    '${selectedCombos.length} (${widget.durationDays}d)',
                 color: AdminColors.textLight,
               ),
             ],
@@ -1127,21 +1604,17 @@ class _PatientComboAssignmentBuilderState
             children: [
               OutlinedButton.icon(
                 onPressed: widget.isSaving ||
-                        breakfast == null ||
-                        lunch == null ||
-                        dinner == null
+                        (widget.onSaveOrPublishWithCustom != null
+                            ? selectedCombos.isEmpty
+                            : (breakfast == null ||
+                                lunch == null ||
+                                dinner == null))
                     ? null
-                    : () => widget.onSaveOrPublish(
-                          title: _titleCtrl.text.trim(),
-                          notes: _notesCtrl.text.trim(),
+                    : () => _submitPlanSaveOrPublish(
                           breakfast: breakfast,
                           lunch: lunch,
                           dinner: dinner,
-                          prescribedTimes: Map<String, String>.from(
-                            _prescribedTimes,
-                          ),
                           isPublish: false,
-                          existingDraftId: _editingDraftId,
                         ),
                 icon: const Icon(Icons.save_outlined, size: 17),
                 label: const Text('Save Draft'),
@@ -1156,13 +1629,16 @@ class _PatientComboAssignmentBuilderState
                   ),
                 ),
                 onPressed: widget.isSaving ||
-                        breakfast == null ||
-                        lunch == null ||
-                        dinner == null ||
-                        !allVerified
+                        (widget.onSaveOrPublishWithCustom != null
+                            ? selectedCombos.isEmpty
+                            : (breakfast == null ||
+                                lunch == null ||
+                                dinner == null ||
+                                !allVerified))
                     ? null
                     : () => _confirmAndPublish(
                           context,
+                          combos: selectedCombos,
                           breakfast: breakfast,
                           lunch: lunch,
                           dinner: dinner,
@@ -1185,7 +1661,7 @@ class _PatientComboAssignmentBuilderState
                     : const Icon(Icons.publish_rounded, size: 18),
                 label: Text(
                   widget.activePublishedPlan != null
-                      ? 'Publish New Version (14-Day Sync)'
+                      ? 'Publish New Version (${widget.durationDays}-Day Sync)'
                       : 'Publish ${widget.durationDays}-Day Plan',
                 ),
               ),
@@ -1201,10 +1677,11 @@ class _PatientComboAssignmentBuilderState
     required String category,
     required String heading,
     required String timeHint,
-    required MealComboTemplateModel? selected,
+    required List<MealComboTemplateModel> selectedList,
     bool showCreateButton = true,
   }) {
     final items = _templatesFor(category);
+    final selectedIds = selectedList.map((e) => e.templateId).toSet();
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1245,7 +1722,7 @@ class _PatientComboAssignmentBuilderState
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      '$timeHint • Select 1 combo (${items.length} available)',
+                      '$timeHint • Select 1 or more combos (${items.length} available • ${selectedList.length} selected)',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AdminColors.textSecondary,
@@ -1259,29 +1736,28 @@ class _PatientComboAssignmentBuilderState
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (showCreateButton)
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: AdminColors.secondarySoft,
-                        foregroundColor: AdminColors.primaryDeep,
-                        side: BorderSide(
-                          color: AdminColors.primary.withValues(alpha: 0.4),
-                        ),
-                        minimumSize: const Size(0, 36),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AdminColors.secondarySoft,
+                      foregroundColor: AdminColors.primaryDeep,
+                      side: BorderSide(
+                        color: AdminColors.primary.withValues(alpha: 0.4),
                       ),
-                      onPressed: () =>
-                          _showScratchComboDialog(context, category: category),
-                      icon: const Icon(Icons.add_rounded, size: 16),
-                      label: const Text(
-                        '+ Create From Scratch',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                    ),
+                    onPressed: () =>
+                        _showScratchComboDialog(context, category: category),
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: Text(
+                      'Create Food Combo ${selectedList.length + 1}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                  ),
                   if (widget.onOpenComboLibrary != null)
                     TextButton.icon(
                       style: TextButton.styleFrom(
@@ -1298,7 +1774,7 @@ class _PatientComboAssignmentBuilderState
             ],
           ),
           const SizedBox(height: 12),
-          if (items.isEmpty)
+          if (items.isEmpty) ...[
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -1306,17 +1782,17 @@ class _PatientComboAssignmentBuilderState
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: AdminColors.borderLight),
               ),
-              child: Row(
+              child: const Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.restaurant_menu_rounded,
                     color: AdminColors.primary,
                     size: 22,
                   ),
-                  const SizedBox(width: 12),
-                  const Expanded(
+                  SizedBox(width: 12),
+                  Expanded(
                     child: Text(
-                      'No saved combos here yet. Use "+ Create From Scratch" in the right panel to build this meal custom for the patient.',
+                      'No combos added here yet. Click "Create Food Combo" below to build Food Combo 1, 2, 3, 4, 5+ for this patient.',
                       style: TextStyle(
                         color: AdminColors.text,
                         fontSize: 12.5,
@@ -1326,8 +1802,15 @@ class _PatientComboAssignmentBuilderState
                   ),
                 ],
               ),
-            )
-          else
+            ),
+            const SizedBox(height: 10),
+            _buildCustomComboOptionCard(
+              context,
+              category: category,
+              cardWidth: 320,
+              nextComboNumber: selectedList.length + 1,
+            ),
+          ] else
             LayoutBuilder(
               builder: (context, bounds) {
                 const spacing = 10.0;
@@ -1337,136 +1820,498 @@ class _PatientComboAssignmentBuilderState
                 return Wrap(
                   spacing: spacing,
                   runSpacing: spacing,
-                  children: items.map((tpl) {
-                    final isSelected = selected?.templateId == tpl.templateId;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => _setSelected(category, tpl.templateId),
-                      child: Container(
-                        width: cardWidth,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AdminColors.secondarySoft
-                              : AdminColors.background,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
+                  children: <Widget>[
+                    ...items.map((tpl) {
+                      final isSelected = selectedIds.contains(tpl.templateId);
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () =>
+                            _toggleSelectedCombo(category, tpl.templateId),
+                        child: Container(
+                          width: cardWidth,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
                             color: isSelected
-                                ? AdminColors.primary
-                                : AdminColors.borderLight,
-                            width: isSelected ? 2 : 1,
+                                ? AdminColors.secondarySoft
+                                : AdminColors.background,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isSelected
+                                  ? AdminColors.primary
+                                  : AdminColors.borderLight,
+                              width: isSelected ? 2 : 1,
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 1),
-                                  child: Icon(
-                                    isSelected
-                                        ? Icons.check_circle_rounded
-                                        : Icons.radio_button_unchecked_rounded,
-                                    size: 18,
-                                    color: isSelected
-                                        ? AdminColors.primary
-                                        : AdminColors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    tpl.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 1),
+                                    child: Icon(
+                                      isSelected
+                                          ? Icons.check_box_rounded
+                                          : Icons.check_box_outline_blank_rounded,
+                                      size: 18,
                                       color: isSelected
-                                          ? AdminColors.primaryDeep
-                                          : AdminColors.textLight,
+                                          ? AdminColors.primary
+                                          : AdminColors.textSecondary,
                                     ),
                                   ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Preview combo',
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 26,
-                                    minHeight: 26,
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      tpl.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: isSelected
+                                            ? AdminColors.primaryDeep
+                                            : AdminColors.textLight,
+                                      ),
+                                    ),
                                   ),
-                                  icon: const Icon(Icons.visibility_outlined,
-                                      size: 16),
-                                  onPressed: () => _showSingleComboModal(
-                                    context,
-                                    tpl,
+                                  IconButton(
+                                    tooltip: 'Rename / Edit combo foods',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 26,
+                                      minHeight: 26,
+                                    ),
+                                    icon: const Icon(Icons.edit_rounded,
+                                        size: 16, color: AdminColors.primary),
+                                    onPressed: () => _editComboTemplate(
+                                      context,
+                                      tpl,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Preview combo',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 26,
+                                      minHeight: 26,
+                                    ),
+                                    icon: const Icon(Icons.visibility_outlined,
+                                        size: 16),
+                                    onPressed: () => _showSingleComboModal(
+                                      context,
+                                      tpl,
+                                    ),
+                                  ),
+                                  if (widget.onDeleteComboTemplate != null)
+                                    IconButton(
+                                      tooltip: 'Delete combo from library',
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 26,
+                                        minHeight: 26,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 16,
+                                        color: AdminColors.error,
+                                      ),
+                                      onPressed: () async {
+                                        await widget.onDeleteComboTemplate!(
+                                          tpl.templateId,
+                                        );
+                                      },
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                tpl.summaryPortion,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AdminColors.textSecondary,
+                                ),
+                              ),
+                              if (tpl.foodItems.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                SizedBox(
+                                  height: 26,
+                                  child: ListView.separated(
+                                    scrollDirection: Axis.horizontal,
+                                    itemCount: tpl.foodItems.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(width: 4),
+                                    itemBuilder: (_, idx) {
+                                      final fi = tpl.foodItems[idx];
+                                      return Tooltip(
+                                        message: fi.summaryLine,
+                                        child: FoodImageAvatar(
+                                          imageUrl: FoodImageCatalog.resolve(
+                                            foodId: fi.foodId,
+                                            explicitImageUrl: fi.imageUrl,
+                                            foodName: fi.name,
+                                          ),
+                                          foodName: fi.name,
+                                          size: 24,
+                                          borderRadius: 6,
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
                               ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              tpl.summaryPortion,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AdminColors.textSecondary,
-                              ),
-                            ),
-                            if (tpl.foodItems.isNotEmpty) ...[
-                              const SizedBox(height: 6),
-                              SizedBox(
-                                height: 26,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: tpl.foodItems.length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(width: 4),
-                                  itemBuilder: (_, idx) {
-                                    final fi = tpl.foodItems[idx];
-                                    return Tooltip(
-                                      message: fi.summaryLine,
-                                      child: FoodImageAvatar(
-                                        imageUrl: FoodImageCatalog.resolve(
-                                          foodId: fi.foodId,
-                                          explicitImageUrl: fi.imageUrl,
-                                          foodName: fi.name,
-                                        ),
-                                        foodName: fi.name,
-                                        size: 24,
-                                        borderRadius: 6,
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  _MacroChip('${tpl.totalCalories} kcal'),
+                                  _MacroChip(
+                                      'P ${tpl.totalProtein.toStringAsFixed(1)}g'),
+                                  _MacroChip(
+                                      'C ${tpl.totalCarbs.toStringAsFixed(1)}g'),
+                                  _MacroChip(
+                                      'F ${tpl.totalFats.toStringAsFixed(1)}g'),
+                                  if (tpl.isPatientSpecific)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
                                       ),
-                                    );
-                                  },
-                                ),
+                                      decoration: BoxDecoration(
+                                        color: AdminColors.primary
+                                            .withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        'Custom • $_currentPatientName',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: AdminColors.primaryDeep,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ],
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                _MacroChip('${tpl.totalCalories} kcal'),
-                                _MacroChip(
-                                    'P ${tpl.totalProtein.toStringAsFixed(1)}g'),
-                                _MacroChip(
-                                    'C ${tpl.totalCarbs.toStringAsFixed(1)}g'),
-                                _MacroChip(
-                                    'F ${tpl.totalFats.toStringAsFixed(1)}g'),
-                              ],
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    );
-                  }).toList(),
+                      );
+                    }),
+                    _buildCustomComboOptionCard(
+                      context,
+                      category: category,
+                      cardWidth: cardWidth,
+                      nextComboNumber: selectedList.length + 1,
+                    ),
+                  ],
                 );
               },
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildNamedCustomSlotSection(
+    BuildContext context,
+    _CustomSlotTabDef tab,
+  ) {
+    final attached = _assignmentsForCustomTab(tab);
+    final libraryCombos = _templatesFor(tab.categoryKey);
+    final attachedIds = attached.map((a) => a.template.templateId).toSet();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AdminColors.surfaceLight,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AdminColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AdminColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      tab.slotLabel.toUpperCase(),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        letterSpacing: 0.6,
+                        color: AdminColors.primary,
+                      ),
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.schedule_rounded,
+                        size: 14, color: AdminColors.primary),
+                    label: Text(tab.targetTime),
+                    onPressed: () => _editCustomSlotTabTime(tab),
+                  ),
+                  IconButton(
+                    tooltip: 'Rename slot',
+                    icon: const Icon(Icons.edit_rounded,
+                        size: 17, color: AdminColors.primary),
+                    onPressed: () => _editCustomSlotTabMeta(tab),
+                  ),
+                  IconButton(
+                    tooltip: 'Delete slot',
+                    icon: const Icon(Icons.delete_outline_rounded,
+                        size: 18, color: AdminColors.error),
+                    onPressed: () => _deleteCustomSlotTab(tab),
+                  ),
+                ],
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AdminColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => _createComboForNamedSlot(context, tab: tab),
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: Text('Create Food Combo ${attached.length + 1}'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (attached.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AdminColors.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AdminColors.borderLight),
+              ),
+              child: Text(
+                'No food combos added for "${tab.slotLabel}" yet. Click "Create Food Combo 1" above or pick from saved ${MealCategories.label(tab.categoryKey)} combos below.',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AdminColors.textSecondary,
+                ),
+              ),
+            )
+          else ...[
+            for (final item in attached)
+              () {
+                final rawIdx = _customSlots.indexOf(item);
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AdminColors.secondarySoft.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AdminColors.primary.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (item.template.foodItems.isNotEmpty) ...[
+                            FoodImageAvatar(
+                              imageUrl: FoodImageCatalog.resolve(
+                                foodId: item.template.foodItems.first.foodId,
+                                explicitImageUrl:
+                                    item.template.foodItems.first.imageUrl,
+                                foodName: item.template.foodItems.first.name,
+                              ),
+                              foodName: item.template.foodItems.first.name,
+                              size: 32,
+                              borderRadius: 7,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.template.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                Text(
+                                  item.template.summaryPortion,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AdminColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (rawIdx >= 0) ...[
+                            IconButton(
+                              tooltip: 'Edit foods in combo',
+                              icon: const Icon(Icons.restaurant_menu_rounded,
+                                  color: AdminColors.primary, size: 19),
+                              onPressed: () => _editCustomSlotFoods(rawIdx),
+                            ),
+                            IconButton(
+                              tooltip: 'Remove combo from slot',
+                              icon: const Icon(Icons.delete_outline_rounded,
+                                  color: AdminColors.error, size: 19),
+                              onPressed: () =>
+                                  setState(() => _customSlots.removeAt(rawIdx)),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          _MacroChip('${item.template.totalCalories} kcal'),
+                          _MacroChip(
+                              'P ${item.template.totalProtein.toStringAsFixed(1)}g'),
+                          _MacroChip(
+                              'C ${item.template.totalCarbs.toStringAsFixed(1)}g'),
+                          _MacroChip(
+                              'F ${item.template.totalFats.toStringAsFixed(1)}g'),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }(),
+          ],
+          if (libraryCombos.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Select Saved ${MealCategories.label(tab.categoryKey)} Library Combos (Add 1, 2, 3, 4, 5+):',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: AdminColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: libraryCombos.map((tpl) {
+                final isAdded = attachedIds.contains(tpl.templateId) ||
+                    attached.any(
+                      (a) =>
+                          a.template.name.toLowerCase() ==
+                          tpl.name.toLowerCase(),
+                    );
+                return FilterChip(
+                  selected: isAdded,
+                  selectedColor: AdminColors.secondarySoft,
+                  label: Text('${tpl.name} (${tpl.totalCalories} kcal)'),
+                  onSelected: (_) {
+                    setState(() {
+                      if (isAdded) {
+                        _customSlots.removeWhere(
+                          (c) =>
+                              (c.slotKey == tab.tabId ||
+                                  c.slotLabel.toLowerCase() ==
+                                      tab.slotLabel.toLowerCase()) &&
+                              (c.template.templateId == tpl.templateId ||
+                                  c.template.name.toLowerCase() ==
+                                      tpl.name.toLowerCase()),
+                        );
+                      } else {
+                        _customSlots.add(
+                          CustomMealSlotAssignment(
+                            slotKey: tab.tabId,
+                            slotLabel: tab.slotLabel,
+                            categoryKey: tab.categoryKey,
+                            targetTime: tab.targetTime,
+                            template: tpl,
+                          ),
+                        );
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCustomComboOptionCard(
+    BuildContext context, {
+    required String category,
+    required double cardWidth,
+    int nextComboNumber = 1,
+  }) {
+    final label = MealCategories.label(category);
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _showScratchComboDialog(context, category: category),
+      child: Container(
+        width: cardWidth,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AdminColors.secondarySoft.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: AdminColors.primary.withValues(alpha: 0.45),
+            width: 1.4,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.add_circle_outline_rounded,
+                  size: 19,
+                  color: AdminColors.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Create $label Combo $nextComboNumber',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                      color: AdminColors.primaryDeep,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Build a custom $label food combo ($nextComboNumber+) from scratch and sync directly to $_currentPatientName.',
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AdminColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1550,9 +2395,7 @@ class _PatientComboAssignmentBuilderState
 
   void _showFullPlanPreview(
     BuildContext context, {
-    required MealComboTemplateModel breakfast,
-    required MealComboTemplateModel lunch,
-    required MealComboTemplateModel dinner,
+    required List<MealComboTemplateModel> combos,
     required String startFmt,
     required String endFmt,
     required int totalKcal,
@@ -1560,7 +2403,6 @@ class _PatientComboAssignmentBuilderState
     required double totalC,
     required double totalF,
   }) {
-    final combos = [breakfast, lunch, dinner];
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1618,9 +2460,10 @@ class _PatientComboAssignmentBuilderState
 
   Future<void> _confirmAndPublish(
     BuildContext context, {
-    required MealComboTemplateModel breakfast,
-    required MealComboTemplateModel lunch,
-    required MealComboTemplateModel dinner,
+    required List<MealComboTemplateModel> combos,
+    MealComboTemplateModel? breakfast,
+    MealComboTemplateModel? lunch,
+    MealComboTemplateModel? dinner,
     required String startFmt,
     required String endFmt,
     required int totalKcal,
@@ -1677,7 +2520,7 @@ class _PatientComboAssignmentBuilderState
                   ),
                 ],
                 const SizedBox(height: 12),
-                for (final c in [breakfast, lunch, dinner])
+                for (final c in combos)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Text(
@@ -1713,24 +2556,599 @@ class _PatientComboAssignmentBuilderState
     );
 
     if (confirmed == true) {
-      await widget.onSaveOrPublish(
-        title: _titleCtrl.text.trim(),
-        notes: _notesCtrl.text.trim(),
+      await _submitPlanSaveOrPublish(
         breakfast: breakfast,
         lunch: lunch,
         dinner: dinner,
-        prescribedTimes: Map<String, String>.from(_prescribedTimes),
         isPublish: true,
+      );
+    }
+  }
+
+  Future<void> _submitPlanSaveOrPublish({
+    MealComboTemplateModel? breakfast,
+    MealComboTemplateModel? lunch,
+    MealComboTemplateModel? dinner,
+    required bool isPublish,
+  }) async {
+    final bfTime = _prescribedTimes[MealCategories.breakfast] ?? '08:30 AM';
+    final lnTime = _prescribedTimes[MealCategories.lunch] ?? '01:00 PM';
+    final dnTime = _prescribedTimes[MealCategories.dinner] ?? '08:00 PM';
+
+    final bfList = _selectedCombosFor(MealCategories.breakfast);
+    final lnList = _selectedCombosFor(MealCategories.lunch);
+    final dnList = _selectedCombosFor(MealCategories.dinner);
+
+    final effectiveBf = breakfast ?? bfList.firstOrNull;
+    final effectiveLn = lunch ?? lnList.firstOrNull;
+    final effectiveDn = dinner ?? dnList.firstOrNull;
+
+    final allCustomMeals = <CustomMealSlotAssignment>[
+      for (int i = 1; i < bfList.length; i++)
+        CustomMealSlotAssignment(
+          slotKey: 'breakfast_extra_$i',
+          slotLabel: 'Breakfast',
+          categoryKey: MealCategories.breakfast,
+          targetTime: bfTime,
+          template: bfList[i],
+        ),
+      for (int i = 1; i < lnList.length; i++)
+        CustomMealSlotAssignment(
+          slotKey: 'lunch_extra_$i',
+          slotLabel: 'Lunch',
+          categoryKey: MealCategories.lunch,
+          targetTime: lnTime,
+          template: lnList[i],
+        ),
+      for (int i = 1; i < dnList.length; i++)
+        CustomMealSlotAssignment(
+          slotKey: 'dinner_extra_$i',
+          slotLabel: 'Dinner',
+          categoryKey: MealCategories.dinner,
+          targetTime: dnTime,
+          template: dnList[i],
+        ),
+      ..._customSlots.where(_isRealCombo),
+    ];
+
+    if (widget.onSaveOrPublishWithCustom != null) {
+      await widget.onSaveOrPublishWithCustom!(
+        title: _titleCtrl.text.trim(),
+        notes: _notesCtrl.text.trim(),
+        breakfast: effectiveBf,
+        lunch: effectiveLn,
+        dinner: effectiveDn,
+        prescribedTimes: Map<String, String>.from(_prescribedTimes),
+        customMeals: allCustomMeals,
+        isPublish: isPublish,
+        existingDraftId: _editingDraftId,
+      );
+    } else if (effectiveBf != null &&
+        effectiveLn != null &&
+        effectiveDn != null) {
+      await widget.onSaveOrPublish(
+        title: _titleCtrl.text.trim(),
+        notes: _notesCtrl.text.trim(),
+        breakfast: effectiveBf,
+        lunch: effectiveLn,
+        dinner: effectiveDn,
+        prescribedTimes: Map<String, String>.from(_prescribedTimes),
+        isPublish: isPublish,
         existingDraftId: _editingDraftId,
       );
     }
   }
 
+  Future<void> _editCustomSlotFoods(int index) async {
+    if (index < 0 || index >= _customSlots.length) return;
+    final slot = _customSlots[index];
+    final slotLabelCtrl = TextEditingController(text: slot.slotLabel);
+    String selectedCat = slot.categoryKey;
+    String selectedTime = slot.targetTime;
+
+    final result = await showDialog<
+        ({MealComboTemplateModel template, bool applyImmediately})>(
+      context: context,
+      builder: (_) => _ScratchComboDialog(
+        category: selectedCat,
+        targetUserId: widget.selectedUserId,
+        patientName: _currentPatientName,
+        foods: widget.foods,
+        initialTemplate: slot.template,
+        onSaveRemote: widget.onCreateScratchCombo,
+        onCreateCustomFood: widget.onCreateCustomFood,
+        customSlotLabelController: slotLabelCtrl,
+        initialCustomSlotTime: selectedTime,
+        onCustomSlotCategoryChanged: (v) => selectedCat = v,
+        onCustomSlotTimeChanged: (t) => selectedTime = t,
+      ),
+    );
+    final labelText = slotLabelCtrl.text.trim().isNotEmpty
+        ? slotLabelCtrl.text.trim()
+        : slot.slotLabel;
+    slotLabelCtrl.dispose();
+
+    if (result != null && mounted) {
+      final created = result.template;
+      setState(() {
+        _localScratchCombos[created.templateId] = created;
+        _customSlots[index] = slot.copyWith(
+          slotLabel: labelText,
+          categoryKey: MealCategories.normalize(selectedCat),
+          targetTime: selectedTime,
+          template: created,
+        );
+      });
+      await _notifyCircadianScheduleUpdated();
+    }
+  }
+
+  Future<void> _editComboTemplate(
+    BuildContext context,
+    MealComboTemplateModel tpl,
+  ) async {
+    final result = await showDialog<
+        ({MealComboTemplateModel template, bool applyImmediately})>(
+      context: context,
+      builder: (_) => _ScratchComboDialog(
+        category: tpl.category,
+        targetUserId: widget.selectedUserId,
+        patientName: _currentPatientName,
+        foods: widget.foods,
+        initialTemplate: tpl,
+        onSaveRemote: widget.onCreateScratchCombo,
+        onCreateCustomFood: widget.onCreateCustomFood,
+      ),
+    );
+    if (result != null && mounted) {
+      final updated = result.template;
+      setState(() {
+        _localScratchCombos[updated.templateId] = updated;
+        for (int i = 0; i < _customSlots.length; i++) {
+          if (_customSlots[i].template.templateId == tpl.templateId) {
+            _customSlots[i] = _customSlots[i].copyWith(
+              slotLabel: updated.name,
+              template: updated,
+            );
+          }
+        }
+      });
+    }
+  }
+
+  Future<void> _editCustomSlotTabTime(_CustomSlotTabDef tab) async {
+    final initial = MealTimingSyncPolicy.parseOrFallback(
+      tab.targetTime,
+      const TimeOfDay(hour: 16, minute: 30),
+    );
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked != null && mounted) {
+      final formatted = MealTimingSyncPolicy.formatTod(picked);
+      setState(() {
+        final oldLabelLower = tab.slotLabel.toLowerCase();
+        tab.targetTime = formatted;
+        for (int i = 0; i < _customSlots.length; i++) {
+          final c = _customSlots[i];
+          if (c.slotKey == tab.tabId ||
+              c.slotLabel.toLowerCase() == oldLabelLower) {
+            _customSlots[i] = c.copyWith(targetTime: formatted);
+          }
+        }
+      });
+      await _notifyCircadianScheduleUpdated();
+    }
+  }
+
+  Future<void> _editCustomSlotTabMeta(_CustomSlotTabDef tab) async {
+    final oldLabelLower = tab.slotLabel.toLowerCase();
+    final updated = await showDialog<
+        ({String slotLabel, String categoryKey, String targetTime, String action})>(
+      context: context,
+      builder: (_) => _SlotMetaDialog(
+        title: 'Rename / Edit Meal Slot',
+        initialName: tab.slotLabel,
+        initialCategory: MealCategories.normalize(tab.categoryKey),
+        initialTime: tab.targetTime,
+        showPresets: false,
+        showCategoryDropdown: true,
+        inferCategoryFromName: _inferCategoryFromLabel,
+      ),
+    );
+
+    if (updated != null && updated.slotLabel.isNotEmpty && mounted) {
+      setState(() {
+        tab.slotLabel = updated.slotLabel;
+        tab.categoryKey = MealCategories.normalize(updated.categoryKey);
+        tab.targetTime = updated.targetTime;
+        for (int i = 0; i < _customSlots.length; i++) {
+          final c = _customSlots[i];
+          if (c.slotKey == tab.tabId ||
+              c.slotLabel.toLowerCase() == oldLabelLower) {
+            _customSlots[i] = c.copyWith(
+              slotLabel: tab.slotLabel,
+              categoryKey: tab.categoryKey,
+              targetTime: tab.targetTime,
+            );
+          }
+        }
+      });
+      await _notifyCircadianScheduleUpdated();
+    }
+  }
+
+  void _deleteCustomSlotTab(_CustomSlotTabDef tab) {
+    final labelLower = tab.slotLabel.toLowerCase();
+    setState(() {
+      _customSlots.removeWhere(
+        (c) => c.slotKey == tab.tabId || c.slotLabel.toLowerCase() == labelLower,
+      );
+      _customSlotDefs.removeWhere((d) => d.tabId == tab.tabId);
+      if (_activeSlotCategory == tab.tabId) {
+        _activeSlotCategory = MealCategories.breakfast;
+      }
+    });
+    _notifyCircadianScheduleUpdated();
+  }
+
+  Widget _buildStep3IntakeScheduleCard(BuildContext context) {
+    final s = widget.patientStep3Schedule;
+    final wakeVal = _editedWakeUpTime ?? s.wakeUpTime ?? '06:30 AM';
+    final bfVal = _prescribedTimes[MealCategories.breakfast] ??
+        s.breakfastTime ??
+        '08:30 AM';
+    final lnVal =
+        _prescribedTimes[MealCategories.lunch] ?? s.lunchTime ?? '01:00 PM';
+    final dnVal =
+        _prescribedTimes[MealCategories.dinner] ?? s.dinnerTime ?? '08:00 PM';
+    final bedVal = _editedBedTime ?? s.bedTime ?? '10:30 PM';
+
+    final scheduleEntries = <({
+      IconData icon,
+      String label,
+      String value,
+      int minutes,
+      VoidCallback onTap,
+    })>[
+      (
+        icon: Icons.wb_twilight_rounded,
+        label: 'Wake-Up',
+        value: wakeVal,
+        minutes: _minutesOfDay(wakeVal),
+        onTap: () => _pickStep3ChipTime(
+          label: 'Wake-Up',
+          currentTime: wakeVal,
+          onPicked: (t) => setState(() => _editedWakeUpTime = t),
+        ),
+      ),
+      (
+        icon: Icons.breakfast_dining_rounded,
+        label: 'Breakfast',
+        value: bfVal,
+        minutes: _minutesOfDay(bfVal),
+        onTap: () => _pickStep3ChipTime(
+          label: 'Breakfast',
+          currentTime: bfVal,
+          onPicked: (t) =>
+              setState(() => _prescribedTimes[MealCategories.breakfast] = t),
+        ),
+      ),
+      (
+        icon: Icons.lunch_dining_rounded,
+        label: 'Lunch',
+        value: lnVal,
+        minutes: _minutesOfDay(lnVal),
+        onTap: () => _pickStep3ChipTime(
+          label: 'Lunch',
+          currentTime: lnVal,
+          onPicked: (t) =>
+              setState(() => _prescribedTimes[MealCategories.lunch] = t),
+        ),
+      ),
+      (
+        icon: Icons.dinner_dining_rounded,
+        label: 'Dinner',
+        value: dnVal,
+        minutes: _minutesOfDay(dnVal),
+        onTap: () => _pickStep3ChipTime(
+          label: 'Dinner',
+          currentTime: dnVal,
+          onPicked: (t) =>
+              setState(() => _prescribedTimes[MealCategories.dinner] = t),
+        ),
+      ),
+      for (final tab in _customSlotDefs)
+        (
+          icon: Icons.add_alarm_rounded,
+          label: tab.slotLabel,
+          value: tab.targetTime,
+          minutes: _minutesOfDay(tab.targetTime),
+          onTap: () => _editCustomSlotTabTime(tab),
+        ),
+      if (!_customSlotDefs.any(
+        (tab) => tab.slotLabel.toLowerCase() == 'bedtime',
+      ))
+        (
+          icon: Icons.bedtime_rounded,
+          label: 'Bedtime',
+          value: bedVal,
+          minutes: _minutesOfDay(bedVal),
+          onTap: () => _pickStep3ChipTime(
+            label: 'Bedtime',
+            currentTime: bedVal,
+            onPicked: (t) => setState(() => _editedBedTime = t),
+          ),
+        ),
+    ]..sort((a, b) => a.minutes.compareTo(b.minutes));
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AdminColors.surfaceLight,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AdminColors.primary.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.schedule_send_rounded,
+                    size: 18,
+                    color: AdminColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Patient Circadian Eating Schedule (Tap any time to edit)',
+                      style: AppTypography.title(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  backgroundColor: AdminColors.secondarySoft,
+                  foregroundColor: AdminColors.primaryDeep,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                ),
+                onPressed: () async {
+                  setState(() {
+                    _editedWakeUpTime = s.wakeUpTime;
+                    _editedBedTime = s.bedTime;
+                    if (s.breakfastTime != null) {
+                      _prescribedTimes[MealCategories.breakfast] =
+                          s.breakfastTime!;
+                    }
+                    if (s.lunchTime != null) {
+                      _prescribedTimes[MealCategories.lunch] = s.lunchTime!;
+                    }
+                    if (s.dinnerTime != null) {
+                      _prescribedTimes[MealCategories.dinner] = s.dinnerTime!;
+                    }
+                  });
+                  if (s.parsedStartDate != null &&
+                      s.resolvedDurationDays != null) {
+                    widget.onApplyStep3Dates?.call(
+                      s.parsedStartDate!,
+                      s.resolvedDurationDays!,
+                    );
+                  }
+                  await _notifyCircadianScheduleUpdated();
+                },
+                icon: const Icon(Icons.sync_rounded, size: 15),
+                label: const Text(
+                  'Apply Patient Times & Dates',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final chip in scheduleEntries)
+                _step3Chip(
+                  chip.icon,
+                  chip.label,
+                  chip.value,
+                  onTap: chip.onTap,
+                ),
+              if (s.programStartDate != null || s.programEndDate != null)
+                _step3Chip(
+                  Icons.date_range_rounded,
+                  'Program Window',
+                  '${s.programStartDate ?? "?"} → ${s.programEndDate ?? "?"}',
+                ),
+            ],
+          ),
+          if (s.scheduleNote != null && s.scheduleNote!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Patient Schedule Note: ${s.scheduleNote}',
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AdminColors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _step3Chip(
+    IconData icon,
+    String label,
+    String value, {
+    VoidCallback? onTap,
+  }) {
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: onTap != null
+            ? AdminColors.secondarySoft.withValues(alpha: 0.55)
+            : AdminColors.background,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: onTap != null
+              ? AdminColors.primary.withValues(alpha: 0.45)
+              : AdminColors.borderLight,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: AdminColors.primary),
+          const SizedBox(width: 5),
+          Text(
+            '$label: ',
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AdminColors.textSecondary,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: AdminColors.text,
+            ),
+          ),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            const Icon(Icons.edit_rounded, size: 11, color: AdminColors.primary),
+          ],
+        ],
+      ),
+    );
+    if (onTap == null) return pill;
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: pill,
+    );
+  }
+
+  Future<void> _openAddNamedSlotDialog(BuildContext context) async {
+    final res = await showDialog<
+        ({String slotLabel, String categoryKey, String targetTime, String action})>(
+      context: context,
+      builder: (_) => _SlotMetaDialog(
+        title: 'Add Custom Meal Slot',
+        initialName: '',
+        initialCategory: MealCategories.earlyMorning,
+        initialTime: '05:30 AM',
+        showPresets: true,
+        showCategoryDropdown: false,
+        defaultBedtime: _editedBedTime ?? '10:30 PM',
+        inferCategoryFromName: _inferCategoryFromLabel,
+      ),
+    );
+
+    if (res == null || res.slotLabel.trim().isEmpty || !mounted) return;
+    final tab = _ensureCustomTabDef(
+      slotLabel: res.slotLabel.trim(),
+      categoryKey: res.categoryKey,
+      targetTime: res.targetTime,
+    );
+    setState(() {
+      _activeSlotCategory = tab.tabId;
+    });
+    await _notifyCircadianScheduleUpdated();
+
+    if (res.action == 'slot_and_combo' && context.mounted) {
+      await _createComboForNamedSlot(context, tab: tab);
+    }
+  }
+
+  Future<void> _createComboForNamedSlot(
+    BuildContext context, {
+    required _CustomSlotTabDef tab,
+  }) async {
+    final existingCount = _assignmentsForCustomTab(tab).length;
+    final slotLabelCtrl = TextEditingController(text: tab.slotLabel);
+    String selectedCat = tab.categoryKey;
+    String selectedTime = tab.targetTime;
+
+    final createdResult = await showDialog<
+        ({MealComboTemplateModel template, bool applyImmediately})>(
+      context: context,
+      builder: (_) => _ScratchComboDialog(
+        category: selectedCat,
+        targetUserId: widget.selectedUserId,
+        patientName: _currentPatientName,
+        foods: widget.foods,
+        suggestedComboName: '${tab.slotLabel} — Food Combo ${existingCount + 1}',
+        onSaveRemote: widget.onCreateScratchCombo,
+        onCreateCustomFood: widget.onCreateCustomFood,
+        customSlotLabelController: slotLabelCtrl,
+        initialCustomSlotTime: selectedTime,
+        onCustomSlotCategoryChanged: (v) => selectedCat = v,
+        onCustomSlotTimeChanged: (t) => selectedTime = t,
+      ),
+    );
+    final labelText = slotLabelCtrl.text.trim().isNotEmpty
+        ? slotLabelCtrl.text.trim()
+        : tab.slotLabel;
+    slotLabelCtrl.dispose();
+
+    if (createdResult != null && mounted) {
+      final created = createdResult.template;
+      setState(() {
+        tab.slotLabel = labelText;
+        tab.categoryKey = MealCategories.normalize(selectedCat);
+        tab.targetTime = selectedTime;
+        _localScratchCombos[created.templateId] = created;
+        _customSlots.add(
+          CustomMealSlotAssignment(
+            slotKey: tab.tabId,
+            slotLabel: tab.slotLabel,
+            categoryKey: tab.categoryKey,
+            targetTime: tab.targetTime,
+            template: created,
+          ),
+        );
+      });
+      await _notifyCircadianScheduleUpdated();
+
+      if (createdResult.applyImmediately) {
+        final breakfast = _selectedFor(MealCategories.breakfast);
+        final lunch = _selectedFor(MealCategories.lunch);
+        final dinner = _selectedFor(MealCategories.dinner);
+        if (widget.onSaveOrPublishWithCustom != null ||
+            (breakfast != null && lunch != null && dinner != null)) {
+          await _submitPlanSaveOrPublish(
+            breakfast: breakfast,
+            lunch: lunch,
+            dinner: dinner,
+            isPublish: true,
+          );
+        }
+      }
+    }
+  }
+
   Future<void> _handleDownloadPlan(
     BuildContext context, {
-    required MealComboTemplateModel breakfast,
-    required MealComboTemplateModel lunch,
-    required MealComboTemplateModel dinner,
+    required List<MealComboTemplateModel> combos,
     required String startFmt,
     required String endFmt,
     required int totalKcal,
@@ -1770,7 +3188,7 @@ class _PatientComboAssignmentBuilderState
       ..writeln('Effective: $startFmt to $endFmt (${widget.durationDays} Days)')
       ..writeln('Notes: ${_notesCtrl.text.trim()}\n');
 
-    for (final c in [breakfast, lunch, dinner]) {
+    for (final c in combos) {
       buffer.writeln(
         '<div class="card"><h3>${c.category.toUpperCase()}: ${c.name} (${c.totalCalories} kcal)</h3>',
       );
@@ -1852,43 +3270,296 @@ class _PatientComboAssignmentBuilderState
     BuildContext context, {
     required String category,
   }) async {
-    final patientName = widget.patients
-            .firstWhere(
-              (p) => p['id'] == widget.selectedUserId,
-              orElse: () => {'name': 'Patient'},
-            )['name'] ??
-        'Patient';
+    final patientName = _currentPatientName;
+    final existingCount = _selectedCombosFor(category).length;
 
-    final created = await showDialog<MealComboTemplateModel>(
+    final createdResult = await showDialog<
+        ({MealComboTemplateModel template, bool applyImmediately})>(
       context: context,
       builder: (_) => _ScratchComboDialog(
         category: category,
+        targetUserId: widget.selectedUserId,
         patientName: patientName,
         foods: widget.foods,
+        suggestedComboName:
+            '${MealCategories.label(category)} — Food Combo ${existingCount + 1}',
         onSaveRemote: widget.onCreateScratchCombo,
+        onCreateCustomFood: widget.onCreateCustomFood,
       ),
     );
 
-    if (created != null && mounted) {
+    if (createdResult != null && mounted) {
+      final created = createdResult.template;
       setState(() {
         _localScratchCombos[created.templateId] = created;
       });
-      _setSelected(category, created.templateId);
+      _addSelectedCombo(category, created.templateId);
+
+      if (createdResult.applyImmediately) {
+        final bf = _selectedFor(MealCategories.breakfast);
+        final ln = _selectedFor(MealCategories.lunch);
+        final dn = _selectedFor(MealCategories.dinner);
+        if (widget.onSaveOrPublishWithCustom != null ||
+            (bf != null && ln != null && dn != null)) {
+          await _submitPlanSaveOrPublish(
+            breakfast: bf,
+            lunch: ln,
+            dinner: dn,
+            isPublish: true,
+          );
+        }
+      }
     }
+  }
+}
+
+class _SlotMetaDialog extends StatefulWidget {
+  final String title;
+  final String initialName;
+  final String initialCategory;
+  final String initialTime;
+  final bool showPresets;
+  final bool showCategoryDropdown;
+  final String defaultBedtime;
+  final String Function(String label) inferCategoryFromName;
+
+  const _SlotMetaDialog({
+    required this.title,
+    required this.initialName,
+    required this.initialCategory,
+    required this.initialTime,
+    required this.showPresets,
+    required this.showCategoryDropdown,
+    this.defaultBedtime = '10:30 PM',
+    required this.inferCategoryFromName,
+  });
+
+  @override
+  State<_SlotMetaDialog> createState() => _SlotMetaDialogState();
+}
+
+class _SlotMetaDialogState extends State<_SlotMetaDialog> {
+  late final TextEditingController _nameCtrl;
+  late String _selectedCat;
+  late String _selectedTime;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.initialName);
+    _selectedCat = widget.initialCategory;
+    _selectedTime = widget.initialTime;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quickPresets = <(String label, String time, String cat)>[
+      ('Early Morning', '05:30 AM', MealCategories.earlyMorning),
+      ('Mid-Morning Fruit', '11:00 AM', MealCategories.others),
+      ('Evening Tea / Infusion', '04:30 PM', MealCategories.others),
+      ('Pre-Workout', '05:30 PM', MealCategories.preWorkout),
+      ('Post-Workout', '07:00 PM', MealCategories.others),
+      ('Bedtime', widget.defaultBedtime, MealCategories.bedtime),
+    ];
+
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.showPresets) ...[
+                const Text(
+                  'Quick-Pick Presets:',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AdminColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: quickPresets.map((p) {
+                    return ActionChip(
+                      avatar: const Icon(Icons.add_alarm_rounded,
+                          size: 14, color: AdminColors.primary),
+                      label: Text('${p.$1} (${p.$2})'),
+                      onPressed: () {
+                        setState(() {
+                          _nameCtrl.text = p.$1;
+                          _selectedTime = p.$2;
+                          _selectedCat = p.$3;
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                controller: _nameCtrl,
+                autofocus: true,
+                onChanged: (v) {
+                  if (!widget.showCategoryDropdown && v.trim().isNotEmpty) {
+                    setState(
+                      () => _selectedCat = widget.inferCategoryFromName(v),
+                    );
+                  }
+                },
+                decoration: const InputDecoration(
+                  labelText: 'Slot Name (displayed as tab & on patient app)',
+                  hintText: 'e.g. Early Morning, Pre-Workout, Bedtime',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (widget.showCategoryDropdown) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: MealCategories.all.contains(_selectedCat)
+                      ? _selectedCat
+                      : MealCategories.others,
+                  decoration: const InputDecoration(
+                    labelText: 'Library Category',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: MealCategories.all
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(MealCategories.label(c)),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _selectedCat = v);
+                  },
+                ),
+              ],
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.schedule_rounded, size: 16),
+                  label: Text('Time: $_selectedTime'),
+                  onPressed: () async {
+                    final initial = MealTimingSyncPolicy.parseOrFallback(
+                      _selectedTime,
+                      const TimeOfDay(hour: 5, minute: 30),
+                    );
+                    final picked = await showTimePicker(
+                      context: context,
+                      initialTime: initial,
+                    );
+                    if (picked != null && context.mounted) {
+                      setState(() {
+                        _selectedTime = MealTimingSyncPolicy.formatTod(picked);
+                      });
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        if (widget.showPresets) ...[
+          OutlinedButton(
+            onPressed: () {
+              final clean = _nameCtrl.text.trim();
+              if (clean.isEmpty) return;
+              Navigator.of(context).pop((
+                slotLabel: clean,
+                categoryKey: _selectedCat,
+                targetTime: _selectedTime,
+                action: 'slot_only',
+              ));
+            },
+            child: const Text('Add Slot'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AdminColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              final clean = _nameCtrl.text.trim();
+              if (clean.isEmpty) return;
+              Navigator.of(context).pop((
+                slotLabel: clean,
+                categoryKey: _selectedCat,
+                targetTime: _selectedTime,
+                action: 'slot_and_combo',
+              ));
+            },
+            icon: const Icon(Icons.add_rounded, size: 17),
+            label: const Text('Create Slot & Food Combo'),
+          ),
+        ] else
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AdminColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              final clean = _nameCtrl.text.trim();
+              if (clean.isEmpty) return;
+              Navigator.of(context).pop((
+                slotLabel: clean,
+                categoryKey: _selectedCat,
+                targetTime: _selectedTime,
+                action: 'save',
+              ));
+            },
+            child: const Text('Save Slot'),
+          ),
+      ],
+    );
   }
 }
 
 class _ScratchComboDialog extends StatefulWidget {
   final String category;
+  final String targetUserId;
   final String patientName;
   final List<ClinicalRecipeModel> foods;
+  final String? suggestedComboName;
   final Future<void> Function(MealComboTemplateModel template)? onSaveRemote;
+  final Future<void> Function(ClinicalRecipeModel newFood)? onCreateCustomFood;
+  final MealComboTemplateModel? initialTemplate;
+  final TextEditingController? customSlotLabelController;
+  final String? initialCustomSlotTime;
+  final ValueChanged<String>? onCustomSlotCategoryChanged;
+  final ValueChanged<String>? onCustomSlotTimeChanged;
 
   const _ScratchComboDialog({
     required this.category,
+    required this.targetUserId,
     required this.patientName,
     required this.foods,
+    this.suggestedComboName,
+    this.initialTemplate,
     this.onSaveRemote,
+    this.onCreateCustomFood,
+    this.customSlotLabelController,
+    this.initialCustomSlotTime,
+    this.onCustomSlotCategoryChanged,
+    this.onCustomSlotTimeChanged,
   });
 
   @override
@@ -1899,25 +3570,161 @@ class _ScratchComboDialogState extends State<_ScratchComboDialog> {
   late final TextEditingController _nameCtrl;
   final TextEditingController _descCtrl = TextEditingController();
   final TextEditingController _searchCtrl = TextEditingController();
+  final TextEditingController _newFoodNameCtrl = TextEditingController();
+  final TextEditingController _newFoodQtyCtrl = TextEditingController(text: '100');
+  final TextEditingController _newFoodCalCtrl = TextEditingController();
+  final TextEditingController _newFoodProCtrl = TextEditingController(text: '0');
+  final TextEditingController _newFoodCarbCtrl = TextEditingController(text: '0');
+  final TextEditingController _newFoodFatCtrl = TextEditingController(text: '0');
+  String _newFoodUnit = FoodMeasurementUnits.g;
+  bool _showCreateFoodForm = false;
+  bool _isSavingFood = false;
+  final List<ClinicalRecipeModel> _createdFoods = [];
   final List<MealComboFoodItem> _scratchItems = [];
+  late String _customCategory;
+  late String _customTime;
+  bool _applyImmediately = true;
+  bool _nameEditedManually = false;
   String? _errMsg;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
+    final initTpl = widget.initialTemplate;
+    _customCategory = initTpl != null
+        ? MealCategories.normalize(initTpl.category)
+        : widget.category;
+    _customTime = widget.initialCustomSlotTime ?? '04:30 PM';
+    final slotSeed = widget.customSlotLabelController?.text.trim() ?? '';
     _nameCtrl = TextEditingController(
-      text:
-          'Custom ${MealCategories.label(widget.category)} — ${widget.patientName}',
+      text: initTpl != null
+          ? initTpl.name
+          : (widget.suggestedComboName ??
+              (widget.customSlotLabelController != null
+                  ? slotSeed
+                  : '${MealCategories.label(widget.category)} — Food Combo 1')),
     );
+    if (initTpl != null) {
+      _descCtrl.text = initTpl.description;
+      _scratchItems.addAll(initTpl.foodItems);
+      _nameEditedManually = true;
+    }
+    if (widget.customSlotLabelController != null) {
+      widget.customSlotLabelController!.addListener(_syncComboNameFromSlotLabel);
+    }
+    if (widget.foods.isEmpty && _scratchItems.isEmpty) {
+      _showCreateFoodForm = true;
+    }
+  }
+
+  void _syncComboNameFromSlotLabel() {
+    if (_nameEditedManually) return;
+    final label = widget.customSlotLabelController?.text ?? '';
+    if (_nameCtrl.text != label) {
+      _nameCtrl.text = label;
+    }
   }
 
   @override
   void dispose() {
+    if (widget.customSlotLabelController != null) {
+      widget.customSlotLabelController!.removeListener(_syncComboNameFromSlotLabel);
+    }
     _nameCtrl.dispose();
     _descCtrl.dispose();
     _searchCtrl.dispose();
+    _newFoodNameCtrl.dispose();
+    _newFoodQtyCtrl.dispose();
+    _newFoodCalCtrl.dispose();
+    _newFoodProCtrl.dispose();
+    _newFoodCarbCtrl.dispose();
+    _newFoodFatCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _createAndAddFoodFromScratch() async {
+    final foodName = _newFoodNameCtrl.text.trim();
+    final refQty = double.tryParse(_newFoodQtyCtrl.text.trim()) ?? 0;
+    final cal = double.tryParse(_newFoodCalCtrl.text.trim()) ?? 0;
+    final pro = double.tryParse(_newFoodProCtrl.text.trim()) ?? 0;
+    final carb = double.tryParse(_newFoodCarbCtrl.text.trim()) ?? 0;
+    final fat = double.tryParse(_newFoodFatCtrl.text.trim()) ?? 0;
+
+    if (foodName.isEmpty) {
+      setState(() => _errMsg = 'Enter a food name to create from scratch.');
+      return;
+    }
+    if (refQty <= 0) {
+      setState(() => _errMsg = 'Enter a valid quantity > 0.');
+      return;
+    }
+
+    setState(() {
+      _isSavingFood = true;
+      _errMsg = null;
+    });
+
+    final nowMs = DateTime.now().microsecondsSinceEpoch;
+    final unitShort = FoodMeasurementUnits.shortLabel(_newFoodUnit);
+    final newFood = ClinicalRecipeModel(
+      id: 'food_custom_$nowMs',
+      name: foodName,
+      category: MealCategories.label(_customCategory),
+      subCategory: 'Custom Admin Food',
+      dietType: 'All',
+      calories: cal.round(),
+      protein: pro,
+      fat: fat,
+      carbs: carb,
+      fiber: 0,
+      portion: '${_fmtQty(refQty)} $unitShort',
+      mealSlots: [_customCategory],
+      ingredients: [foodName],
+      preparationSteps: const [],
+      tags: const ['Custom Food'],
+      referenceQuantity: refQty,
+      referenceUnit: _newFoodUnit,
+      isNutritionVerified: true,
+    );
+
+    try {
+      await widget.onCreateCustomFood?.call(newFood);
+    } catch (e) {
+      debugPrint('[ScratchComboDialog] save custom food note: $e');
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isSavingFood = false;
+      _createdFoods.insert(0, newFood);
+      _scratchItems.add(
+        MealComboFoodItem(
+          itemId: 's_${nowMs}_${_scratchItems.length}',
+          foodId: newFood.id,
+          name: newFood.name,
+          quantity: refQty,
+          unit: _newFoodUnit,
+          calories: cal.round(),
+          proteinGrams: pro,
+          carbsGrams: carb,
+          fatsGrams: fat,
+          hasVerifiedNutrition: true,
+          referenceQuantity: refQty,
+          referenceUnit: _newFoodUnit,
+          caloriesPerRef: cal,
+          proteinPerRef: pro,
+          carbsPerRef: carb,
+          fatsPerRef: fat,
+        ),
+      );
+      _newFoodNameCtrl.clear();
+      _newFoodCalCtrl.clear();
+      _newFoodProCtrl.text = '0';
+      _newFoodCarbCtrl.text = '0';
+      _newFoodFatCtrl.text = '0';
+      _showCreateFoodForm = false;
+    });
   }
 
   String _fmtQty(double v) =>
@@ -1925,15 +3732,16 @@ class _ScratchComboDialogState extends State<_ScratchComboDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final combinedFoods = [..._createdFoods, ...widget.foods];
     final q = _searchCtrl.text.trim().toLowerCase();
-    final availableFoods = (q.isEmpty
-            ? widget.foods
-            : widget.foods.where((f) {
-                return f.name.toLowerCase().contains(q) ||
-                    f.category.toLowerCase().contains(q);
-              }).toList())
-        .take(15)
-        .toList();
+    final availableFoods = q.isEmpty
+        ? combinedFoods.take(25).toList()
+        : combinedFoods.where((f) {
+            return f.name.toLowerCase().contains(q) ||
+                f.category.toLowerCase().contains(q) ||
+                f.ingredients.any((i) => i.toLowerCase().contains(q)) ||
+                f.tags.any((t) => t.toLowerCase().contains(q));
+          }).toList();
     final totals = MealComboNutritionTotals.fromItems(_scratchItems);
     final wide = MediaQuery.of(context).size.width >= 820;
 
@@ -1947,23 +3755,201 @@ class _ScratchComboDialogState extends State<_ScratchComboDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            controller: _searchCtrl,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'Search food library...',
-              prefixIcon: Icon(Icons.search_rounded, size: 18),
-              isDense: true,
-              border: OutlineInputBorder(),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    hintText: 'Search created foods...',
+                    prefixIcon: Icon(Icons.search_rounded, size: 18),
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AdminColors.primaryDeep,
+                  side: const BorderSide(color: AdminColors.primary),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                ),
+                onPressed: () => setState(() => _showCreateFoodForm = !_showCreateFoodForm),
+                icon: Icon(
+                  _showCreateFoodForm ? Icons.close_rounded : Icons.add_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  _showCreateFoodForm ? 'Hide Form' : 'Create Food',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
+          if (_showCreateFoodForm) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AdminColors.secondarySoft.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AdminColors.primary.withValues(alpha: 0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Create Food From Scratch',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AdminColors.primaryDeep,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _newFoodNameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Food Name (e.g. Detox Water, Millet Bowl)',
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _newFoodQtyCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Qty',
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _newFoodUnit,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Unit',
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(),
+                          ),
+                          items: FoodMeasurementUnits.all
+                              .map(
+                                (u) => DropdownMenuItem(
+                                  value: u,
+                                  child: Text(
+                                    FoodMeasurementUnits.displayLabel(u),
+                                    style: const TextStyle(fontSize: 11.5),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setState(() => _newFoodUnit = v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _newFoodCalCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'kcal',
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: TextField(
+                          controller: _newFoodProCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'P (g)',
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: TextField(
+                          controller: _newFoodCarbCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'C (g)',
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: TextField(
+                          controller: _newFoodFatCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'F (g)',
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AdminColors.primary,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 34),
+                    ),
+                    onPressed: _isSavingFood ? null : _createAndAddFoodFromScratch,
+                    icon: const Icon(Icons.add_circle_outline_rounded, size: 16),
+                    label: Text(_isSavingFood ? 'Saving...' : 'Create & Add to Meal'),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           SizedBox(
-            height: 270,
+            height: _showCreateFoodForm ? 120 : 270,
             child: availableFoods.isEmpty
                 ? const Center(
                     child: Text(
-                      'No matching foods found.',
+                      'No foods created yet. Use "Create Food From Scratch" above to add custom food items.',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12.5,
                         color: AdminColors.secondaryText,
@@ -2258,11 +4244,100 @@ class _ScratchComboDialogState extends State<_ScratchComboDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.customSlotLabelController != null) ...[
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 240,
+                      child: TextField(
+                        controller: widget.customSlotLabelController,
+                        decoration: const InputDecoration(
+                          labelText: 'Custom Slot Name (e.g. Pre-Workout)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 190,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: MealCategories.all.contains(_customCategory)
+                            ? _customCategory
+                            : MealCategories.others,
+                        decoration: const InputDecoration(
+                          labelText: 'App Tab',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: MealCategories.earlyMorning,
+                            child: Text('Early Morning'),
+                          ),
+                          DropdownMenuItem(
+                            value: MealCategories.breakfast,
+                            child: Text('Breakfast'),
+                          ),
+                          DropdownMenuItem(
+                            value: MealCategories.lunch,
+                            child: Text('Lunch'),
+                          ),
+                          DropdownMenuItem(
+                            value: MealCategories.dinner,
+                            child: Text('Dinner'),
+                          ),
+                          DropdownMenuItem(
+                            value: MealCategories.preWorkout,
+                            child: Text('Pre-Workout'),
+                          ),
+                          DropdownMenuItem(
+                            value: MealCategories.bedtime,
+                            child: Text('Bedtime'),
+                          ),
+                          DropdownMenuItem(
+                            value: MealCategories.others,
+                            child: Text('Mid-Day / Custom'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v == null) return;
+                          setState(() => _customCategory = v);
+                          widget.onCustomSlotCategoryChanged?.call(v);
+                        },
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.schedule_rounded, size: 16),
+                      label: Text('Time: $_customTime'),
+                      onPressed: () async {
+                        final initial = MealTimingSyncPolicy.parseOrFallback(
+                          _customTime,
+                          const TimeOfDay(hour: 16, minute: 30),
+                        );
+                        final picked = await showTimePicker(
+                          context: context,
+                          initialTime: initial,
+                        );
+                        if (picked != null && mounted) {
+                          final fmt = MealTimingSyncPolicy.formatTod(picked);
+                          setState(() => _customTime = fmt);
+                          widget.onCustomSlotTimeChanged?.call(fmt);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
               Row(
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _nameCtrl,
+                      onChanged: (_) => _nameEditedManually = true,
                       decoration: const InputDecoration(
                         labelText: 'Combo Name',
                         border: OutlineInputBorder(),
@@ -2309,6 +4384,38 @@ class _ScratchComboDialogState extends State<_ScratchComboDialog> {
                   ),
                 ),
               ],
+              const SizedBox(height: 8),
+              Container(
+                decoration: BoxDecoration(
+                  color: AdminColors.secondarySoft.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AdminColors.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: CheckboxListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  activeColor: AdminColors.primary,
+                  value: _applyImmediately,
+                  onChanged: _saving
+                      ? null
+                      : (v) => setState(() => _applyImmediately = v ?? true),
+                  title: Text(
+                    'Apply immediately to ${widget.patientName}\'s plan in the app',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AdminColors.text,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Scoped strictly to this exact patient — updates My Plan & Track My Food right away.',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -2337,21 +4444,29 @@ class _ScratchComboDialogState extends State<_ScratchComboDialog> {
                     return;
                   }
                   setState(() => _saving = true);
-                  final id =
-                      'custom_${MealCategories.normalize(widget.category)}_${DateTime.now().millisecondsSinceEpoch}';
+                  final targetCat = MealCategories.normalize(_customCategory);
+                  final id = widget.initialTemplate?.templateId ??
+                      'custom_${targetCat}_${widget.targetUserId}_${DateTime.now().millisecondsSinceEpoch}';
                   final newTpl = MealComboTemplateModel(
                     templateId: id,
-                    category: MealCategories.normalize(widget.category),
+                    category: targetCat,
                     name: cleanName,
                     description: _descCtrl.text.trim(),
                     foodItems: List<MealComboFoodItem>.from(_scratchItems),
+                    targetUserId: widget.targetUserId,
+                    targetUserName: widget.patientName,
                     updatedAt: DateTime.now(),
                   );
                   try {
                     if (widget.onSaveRemote != null) {
                       await widget.onSaveRemote!(newTpl);
                     }
-                    if (context.mounted) Navigator.of(context).pop(newTpl);
+                    if (context.mounted) {
+                      Navigator.of(context).pop((
+                        template: newTpl,
+                        applyImmediately: _applyImmediately,
+                      ));
+                    }
                   } catch (e) {
                     if (mounted) {
                       setState(() => _saving = false);

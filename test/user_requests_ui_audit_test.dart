@@ -146,7 +146,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(find.text('46 Recipes'), findsNothing);
-    expect(find.text('All Combinations in this Slot'), findsOneWidget);
+    // Unset / unpublished plan shows clean empty state + Open Self Food Log instead of fallback combos
+    expect(find.text('No meals assigned for this slot yet'), findsOneWidget);
+    expect(find.text('Open Self Food Log'), findsOneWidget);
   });
 
   testWidgets("3. Today's Food modal shows ONLY Custom Food Item & auto-calculates nutrients on name/qty/unit",
@@ -178,7 +180,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Clinical Recipes (46)'), findsNothing);
-    expect(find.text("Today's Food"), findsOneWidget);
+    expect(find.text('Food I Ate'), findsOneWidget);
 
     // Enter Boiled Egg & Quantity 2 -> auto-calculates 156 kcal & 12.6 g protein
     await tester.enterText(find.byType(TextField).at(0), 'Boiled Egg');

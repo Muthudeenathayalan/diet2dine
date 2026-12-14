@@ -366,6 +366,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Unset categories do not appear until Admin selects a combo
+      expect(find.text('Download Plan'), findsNothing);
+
+      // Select Breakfast Combo 1 -> Daily Summary & Download Plan appear
+      await tester.tap(find.text('Breakfast Combo 1'));
+      await tester.pumpAndSettle();
       expect(find.text('Download Plan'), findsOneWidget);
     });
   });

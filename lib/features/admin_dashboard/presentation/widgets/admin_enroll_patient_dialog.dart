@@ -47,11 +47,11 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController(text: '+91 ');
-  final _ageController = TextEditingController(text: '32');
-  final _weightController = TextEditingController(text: '66.5');
-  final _targetWeightController = TextEditingController(text: '58.0');
-  final _heightController = TextEditingController(text: '162');
-  final _medicalController = TextEditingController(text: 'None');
+  final _ageController = TextEditingController();
+  final _weightController = TextEditingController();
+  final _targetWeightController = TextEditingController();
+  final _heightController = TextEditingController();
+  final _medicalController = TextEditingController();
 
   String _gender = 'Female';
   String _primaryGoal = 'Metabolic Reversal & Caloric Deficit';
@@ -97,11 +97,11 @@ class _AdminEnrollPatientDialogState extends State<AdminEnrollPatientDialog> {
       final name = _nameController.text.trim();
       final email = _emailController.text.trim().toLowerCase();
       final phone = _phoneController.text.trim();
-      final age = int.tryParse(_ageController.text.trim()) ?? 30;
-      final weight = double.tryParse(_weightController.text.trim()) ?? 65.0;
+      final age = int.tryParse(_ageController.text.trim()) ?? 0;
+      final weight = double.tryParse(_weightController.text.trim()) ?? 0.0;
       final targetWeight =
-          double.tryParse(_targetWeightController.text.trim()) ?? 58.0;
-      final height = double.tryParse(_heightController.text.trim()) ?? 160.0;
+          double.tryParse(_targetWeightController.text.trim()) ?? 0.0;
+      final height = double.tryParse(_heightController.text.trim()) ?? 0.0;
       final medicalConditions = _medicalController.text.trim().isNotEmpty
           ? [_medicalController.text.trim()]
           : ['None'];

@@ -147,11 +147,25 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
           IconButton(
             icon: Icon(Icons.print_outlined, color: primaryColor),
             tooltip: 'Print Refrigerator Diet Sheet',
-            onPressed: () => PrintableDietSheetModal.show(
-              context,
-              patientName: user.displayName,
-              dailyCalories: '1,450 kcal',
-            ),
+            onPressed: () {
+              final totalCal = assignedMeals.fold<int>(
+                0,
+                (sum, m) => sum + (m.effectiveCalories ?? 0),
+              );
+              final totalPro = assignedMeals.fold<double>(
+                0.0,
+                (sum, m) => sum + (m.effectiveProtein ?? 0.0),
+              );
+              PrintableDietSheetModal.show(
+                context,
+                patientName: user.displayName,
+                dailyCalories: totalCal > 0 ? '$totalCal kcal' : 'Not set',
+                dailyProtein:
+                    totalPro > 0 ? '${totalPro.toStringAsFixed(1)} g' : 'Not set',
+                dietitianName: user.assignedAdminName ?? 'Diet2Dine Care Team',
+                meals: assignedMeals,
+              );
+            },
           ),
           IconButton(
             icon: Icon(Icons.help_outline_rounded, color: primaryColor),
@@ -436,7 +450,7 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                           title: 'Nutritionist Plan Coming Soon',
                           message:
                               'Your Nutritionist-assigned meals will appear here once finalized. You can track your daily food on Home meanwhile.',
-                          actionLabel: 'Ask Nutritionist',
+                          actionLabel: 'Chat with Nutritionist',
                           onAction: () => _openRequestChange(context),
                         );
                       }
@@ -567,6 +581,8 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                           final isCompleted =
                               completedMap[meal.mealId]?.completed ??
                               completedMap[slotKey]?.completed ??
+                              completedMap[MealCategories.toTrackingKey(slotKey)]
+                                  ?.completed ??
                               false;
 
                           return Padding(
@@ -702,9 +718,22 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  comboTag != null
-                                      ? '${MealCategories.label(displayedMeal.mealType).toUpperCase()} • ${comboTag.toUpperCase()}'
-                                      : MealCategories.label(displayedMeal.mealType).toUpperCase(),
+                                  () {
+                                    final baseBadge = (displayedMeal
+                                                    .customSlotName
+                                                    ?.trim()
+                                                    .isNotEmpty ==
+                                                true)
+                                        ? displayedMeal.customSlotName!
+                                            .trim()
+                                            .toUpperCase()
+                                        : MealCategories.label(
+                                                displayedMeal.mealType)
+                                            .toUpperCase();
+                                    return comboTag != null
+                                        ? '$baseBadge • ${comboTag.toUpperCase()}'
+                                        : baseBadge;
+                                  }(),
                                   style: AppTypography.caption(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,

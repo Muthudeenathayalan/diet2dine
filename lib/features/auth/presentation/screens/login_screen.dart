@@ -221,6 +221,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             hint: 'your.name@example.com',
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [],
+                            enableSuggestions: false,
+                            autocorrect: false,
                             prefixIcon: const Icon(
                               Icons.email_outlined,
                               color: AppColors.primary,
@@ -242,6 +245,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             hint: 'Enter your password',
                             controller: _passwordController,
                             obscureText: _obscurePassword,
+                            autofillHints: const [],
+                            enableSuggestions: false,
+                            autocorrect: false,
                             prefixIcon: const Icon(
                               Icons.lock_outline,
                               color: AppColors.primary,
@@ -322,24 +328,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           GoogleSignInButton(
                             onPressed: _signInWithGoogle,
                             isLoading: isLoading,
-                          ),
-                          const SizedBox(height: 20),
-
-                          OutlinedButton.icon(
-                            onPressed: () => context.push('/register'),
-                            icon: const Icon(Icons.person_add_outlined, size: 18),
-                            label: const Text(
-                              "Don't have an account? Create Account",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primary,
-                              side: const BorderSide(color: AppColors.primary, width: 1.5),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
                           ),
                         ],
                       ),

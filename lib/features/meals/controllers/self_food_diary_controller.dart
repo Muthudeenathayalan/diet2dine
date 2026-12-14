@@ -32,6 +32,7 @@ class MacroTargetSummary {
   final double proteinGrams;
   final double carbsGrams;
   final double fatsGrams;
+  final bool hasBiometrics;
   final String effectiveGoalMode; // 'growth' | 'maintain' | 'loss'
   final String goalLabel;
   final String contextSummary;
@@ -41,6 +42,7 @@ class MacroTargetSummary {
     required this.proteinGrams,
     required this.carbsGrams,
     required this.fatsGrams,
+    this.hasBiometrics = true,
     this.effectiveGoalMode = 'maintain',
     this.goalLabel = 'Maintain',
     this.contextSummary = 'Balanced Daily Target',
@@ -70,20 +72,39 @@ class MacroTargetSummary {
     String activityLevel = 'light',
     int? overrideCalories,
   }) {
-    final weightKg = (latestWeightKg != null && latestWeightKg > 25)
+    final effectiveWeightKg = (latestWeightKg != null && latestWeightKg > 25)
         ? latestWeightKg
-        : (intake.weightKg > 25 ? intake.weightKg : 60.0);
-    final heightCm = intake.heightCm > 90 ? intake.heightCm : 162.0;
+        : intake.weightKg;
+    final hasValidBiometrics =
+        effectiveWeightKg > 25 && intake.heightCm > 90 && intake.age > 5;
+    final hasManualCalories = overrideCalories != null && overrideCalories >= 900;
+
+    if (!hasValidBiometrics && !hasManualCalories) {
+      return const MacroTargetSummary(
+        calories: 0,
+        proteinGrams: 0,
+        carbsGrams: 0,
+        fatsGrams: 0,
+        hasBiometrics: false,
+        effectiveGoalMode: 'maintain',
+        goalLabel: 'Pending',
+        contextSummary: 'Complete Clinical Health Form to calculate targets',
+      );
+    }
+
+    final weightKg = effectiveWeightKg > 25 ? effectiveWeightKg : 60.0;
+    final heightCm = intake.heightCm > 90 ? intake.heightCm : 160.0;
     final age = intake.age > 5 ? intake.age : 30;
     final heightM = heightCm / 100.0;
     final bmi = weightKg / (heightM * heightM);
     final idealWeightKg = 22.0 * heightM * heightM;
 
-    final rawGoal = (intake.customGoal != null &&
-            intake.customGoal!.trim().isNotEmpty
-        ? intake.customGoal!
-        : intake.primaryGoal)
-        .toLowerCase();
+    final rawGoal = <String>[
+      ...intake.effectivePrimaryGoals,
+      if (intake.primaryGoal.trim().isNotEmpty) intake.primaryGoal.trim(),
+      if (intake.customGoal != null && intake.customGoal!.trim().isNotEmpty)
+        intake.customGoal!.trim(),
+    ].join(' ').toLowerCase();
 
     late String mode;
     if (goalModeOverride == 'growth' ||
@@ -94,22 +115,28 @@ class MacroTargetSummary {
         rawGoal.contains('muscle') ||
         rawGoal.contains('growth') ||
         rawGoal.contains('bulk') ||
+        rawGoal.contains('sports') ||
         (bmi < 18.5 && !rawGoal.contains('loss'))) {
       mode = 'growth';
     } else if ((rawGoal.contains('loss') ||
             rawGoal.contains('deficit') ||
             rawGoal.contains('reduce') ||
-            rawGoal.contains('fat')) &&
+            rawGoal.contains('fat') ||
+            rawGoal.contains('recomp') ||
+            ((rawGoal.contains('pcos') || rawGoal.contains('diabet')) &&
+                bmi >= 25.0)) &&
         bmi >= 18.5) {
       mode = 'loss';
     } else {
       mode = 'maintain';
     }
 
-    final isMale = intake.gender.toLowerCase() == 'male';
-    final isFemale = intake.gender.toLowerCase().contains('female');
-    final sexOffset = isMale ? 5 : (isFemale ? -161 : -78);
-    final bmr = (10 * weightKg) + (6.25 * heightCm) - (5 * age) + sexOffset;
+    final bmr = ClinicalIntakeProfile.computeBmr(
+      weightKg: weightKg,
+      heightCm: heightCm,
+      age: age,
+      gender: intake.gender,
+    );
     double tdee = bmr * activityFactorFor(activityLevel);
 
     if (mode == 'growth') {
@@ -118,17 +145,18 @@ class MacroTargetSummary {
       tdee -= 350;
     }
 
-    final int targetCalories =
-        (overrideCalories != null && overrideCalories >= 900)
-            ? overrideCalories
-            : tdee.round().clamp(1200, 4200);
+    final int targetCalories = hasManualCalories
+        ? overrideCalories
+        : tdee.round().clamp(1200, 4200);
 
     // Weight- and height-scaled Protein & Fats + remainder Carbs
     final conditionsLower =
         intake.medicalConditions.map((e) => e.toLowerCase()).join(' ');
     final needsLowerGlycemic = conditionsLower.contains('diabet') ||
         conditionsLower.contains('pcos') ||
-        conditionsLower.contains('sugar');
+        conditionsLower.contains('sugar') ||
+        rawGoal.contains('pcos') ||
+        rawGoal.contains('diabet');
 
     late double refWeight;
     late double proteinPerKg;
@@ -177,8 +205,8 @@ class MacroTargetSummary {
     if (needsLowerGlycemic && mode != 'growth' && carbsG > 140) {
       final deltaCarbs = (carbsG * 0.10);
       carbsG -= deltaCarbs;
-      proteinG += (deltaCarbs * 0.5);
-      fatsG += (deltaCarbs * 4.0 * 0.5) / 9.0;
+      proteinG = (proteinG + (deltaCarbs * 0.5)).clamp(minPro, maxPro);
+      fatsG = (fatsG + (deltaCarbs * 4.0 * 0.5) / 9.0).clamp(minFat, maxFat);
     }
 
     double round1(double v) => (v * 10).round() / 10.0;
@@ -188,10 +216,12 @@ class MacroTargetSummary {
       proteinGrams: round1(proteinG),
       carbsGrams: round1(carbsG),
       fatsGrams: round1(fatsG),
+      hasBiometrics: hasValidBiometrics,
       effectiveGoalMode: mode,
       goalLabel: goalLabel,
-      contextSummary:
-          '$goalLabel • ${heightCm.toStringAsFixed(0)} cm, ${weightKg.toStringAsFixed(1)} kg',
+      contextSummary: hasValidBiometrics
+          ? '$goalLabel • ${heightCm.toStringAsFixed(0)} cm, ${weightKg.toStringAsFixed(1)} kg'
+          : 'Custom Daily Target',
     );
   }
 }
@@ -199,12 +229,15 @@ class MacroTargetSummary {
 class SelfFoodDiaryState {
   /// date (YYYY-MM-DD) -> slotId -> items
   final Map<String, Map<String, List<ComboFoodItem>>> entriesByDate;
+  /// date (YYYY-MM-DD) -> {adminVerified, verifiedByAdminName, verificationNote}
+  final Map<String, Map<String, dynamic>> dailyMetaByDate;
   final int? customCalorieTarget;
   final String goalMode; // 'auto' | 'growth' | 'maintain' | 'loss'
   final String activityLevel; // 'sedentary' | 'light' | 'moderate' | 'active'
 
   const SelfFoodDiaryState({
     this.entriesByDate = const {},
+    this.dailyMetaByDate = const {},
     this.customCalorieTarget,
     this.goalMode = 'auto',
     this.activityLevel = 'light',
@@ -213,8 +246,18 @@ class SelfFoodDiaryState {
   Map<String, List<ComboFoodItem>> slotsForDate(String dateYmd) =>
       entriesByDate[dateYmd] ?? const {};
 
+  bool isVerifiedForDate(String dateYmd) =>
+      dailyMetaByDate[dateYmd]?['adminVerified'] == true;
+
+  String? verifiedByForDate(String dateYmd) =>
+      dailyMetaByDate[dateYmd]?['verifiedByAdminName'] as String?;
+
+  String? verificationNoteForDate(String dateYmd) =>
+      dailyMetaByDate[dateYmd]?['verificationNote'] as String?;
+
   SelfFoodDiaryState copyWith({
     Map<String, Map<String, List<ComboFoodItem>>>? entriesByDate,
+    Map<String, Map<String, dynamic>>? dailyMetaByDate,
     int? customCalorieTarget,
     bool clearCustomTarget = false,
     String? goalMode,
@@ -222,6 +265,7 @@ class SelfFoodDiaryState {
   }) {
     return SelfFoodDiaryState(
       entriesByDate: entriesByDate ?? this.entriesByDate,
+      dailyMetaByDate: dailyMetaByDate ?? this.dailyMetaByDate,
       customCalorieTarget: clearCustomTarget
           ? null
           : (customCalorieTarget ?? this.customCalorieTarget),
@@ -233,27 +277,39 @@ class SelfFoodDiaryState {
 
 class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
   String _activeUid = 'guest';
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _cloudSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _goalSettingsSub;
 
   @override
   SelfFoodDiaryState build() {
     var disposed = false;
-    ref.onDispose(() => disposed = true);
+    _cloudSub?.cancel();
+    _cloudSub = null;
+    _goalSettingsSub?.cancel();
+    _goalSettingsSub = null;
+    ref.onDispose(() {
+      disposed = true;
+      _cloudSub?.cancel();
+      _cloudSub = null;
+      _goalSettingsSub?.cancel();
+      _goalSettingsSub = null;
+    });
 
     if (FirebaseConfig.isFirebaseInitialized) {
       final uid = ref.watch(authStateProvider).value?.uid;
       if (uid != null && uid.isNotEmpty) {
         _activeUid = uid;
         Future.microtask(() async {
-          if (disposed) return;
-          await _loadFromPrefs(uid);
-          if (disposed) return;
-          await _loadFromCloud(uid);
+          if (disposed || !ref.mounted) return;
+          await _loadFromPrefs(uid, isDisposed: () => disposed || !ref.mounted);
+          if (disposed || !ref.mounted) return;
+          _listenToCloud(uid, isDisposed: () => disposed || !ref.mounted);
         });
       } else {
         _activeUid = 'guest';
         Future.microtask(() async {
-          if (disposed) return;
-          await _loadFromPrefs('guest');
+          if (disposed || !ref.mounted) return;
+          await _loadFromPrefs('guest', isDisposed: () => disposed || !ref.mounted);
         });
       }
     }
@@ -265,9 +321,13 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
   String _goalModeKey(String uid) => 'self_diary_goal_mode_$uid';
   String _activityKey(String uid) => 'self_diary_activity_$uid';
 
-  Future<void> _loadFromPrefs(String uid) async {
+  Future<void> _loadFromPrefs(
+    String uid, {
+    bool Function()? isDisposed,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if ((isDisposed?.call() ?? !ref.mounted) || _activeUid != uid) return;
       final raw = prefs.getString(_entriesKey(uid));
       final savedTarget = prefs.getInt(_targetKey(uid));
       final savedGoalMode = prefs.getString(_goalModeKey(uid)) ?? 'auto';
@@ -301,18 +361,73 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
     }
   }
 
-  Future<void> _loadFromCloud(String uid) async {
+  void _listenToCloud(String uid, {required bool Function() isDisposed}) {
     if (!FirebaseConfig.isFirebaseInitialized || uid == 'guest') return;
     try {
-      final snap = await FirebaseFirestore.instance
+      _cloudSub?.cancel();
+      _cloudSub = FirebaseConfig.firestore
           .collection('users')
           .doc(uid)
           .collection('daily_logs')
+          .orderBy('date', descending: true)
           .limit(31)
-          .get();
+          .snapshots()
+          .listen(
+            (snap) {
+              if (isDisposed() || _activeUid != uid) return;
+              _applyCloudSnapshot(snap);
+            },
+            onError: (Object e) {
+              debugPrint('[SelfFoodDiaryController] cloud stream note: $e');
+            },
+          );
 
+      _goalSettingsSub?.cancel();
+      _goalSettingsSub = FirebaseConfig.firestore
+          .collection('users')
+          .doc(uid)
+          .collection('daily_logs')
+          .doc('self_goal_settings')
+          .snapshots()
+          .listen(
+            (doc) {
+              if (isDisposed() || _activeUid != uid || !doc.exists || doc.data() == null) {
+                return;
+              }
+              final data = doc.data()!;
+              final nextGoalMode = data['goalMode'] is String
+                  ? data['goalMode'] as String
+                  : state.goalMode;
+              final nextActivity = data['activityLevel'] is String
+                  ? data['activityLevel'] as String
+                  : state.activityLevel;
+              final hasCustom = data.containsKey('customCalorieTarget');
+              final nextCustom = hasCustom
+                  ? (data['customCalorieTarget'] as num?)?.toInt()
+                  : state.customCalorieTarget;
+              state = state.copyWith(
+                goalMode: nextGoalMode,
+                activityLevel: nextActivity,
+                customCalorieTarget: nextCustom,
+                clearCustomTarget: hasCustom && nextCustom == null,
+              );
+            },
+            onError: (Object e) {
+              debugPrint('[SelfFoodDiaryController] goal settings stream note: $e');
+            },
+          );
+    } catch (e) {
+      debugPrint('[SelfFoodDiaryController] cloud subscribe note: $e');
+    }
+  }
+
+  void _applyCloudSnapshot(QuerySnapshot<Map<String, dynamic>> snap) {
+    try {
       final merged = Map<String, Map<String, List<ComboFoodItem>>>.from(
         state.entriesByDate,
+      );
+      final metaMerged = Map<String, Map<String, dynamic>>.from(
+        state.dailyMetaByDate,
       );
       String goalMode = state.goalMode;
       String activityLevel = state.activityLevel;
@@ -331,18 +446,31 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
           continue;
         }
         final date = data['date'] as String? ?? doc.id;
+        metaMerged[date] = {
+          'adminVerified': data['adminVerified'] == true,
+          if (data['verifiedByAdminName'] is String)
+            'verifiedByAdminName': data['verifiedByAdminName'],
+          if (data['verificationNote'] is String)
+            'verificationNote': data['verificationNote'],
+        };
+        if (!data.containsKey('selfDiarySlots')) continue;
         final rawSlots = data['selfDiarySlots'];
-        if (rawSlots is Map && !merged.containsKey(date)) {
+        if (rawSlots is Map) {
           final parsedSlots = <String, List<ComboFoodItem>>{};
           rawSlots.forEach((slotId, items) {
             if (items is List) {
-              parsedSlots[slotId.toString()] = items
+              final list = items
                   .whereType<Map>()
                   .map((m) => ComboFoodItem.fromMap(Map<String, dynamic>.from(m)))
                   .toList();
+              if (list.isNotEmpty) {
+                parsedSlots[slotId.toString()] = list;
+              }
             }
           });
-          if (parsedSlots.isNotEmpty) {
+          if (parsedSlots.isEmpty) {
+            merged.remove(date);
+          } else {
             merged[date] = parsedSlots;
           }
         }
@@ -350,6 +478,7 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
 
       state = state.copyWith(
         entriesByDate: merged,
+        dailyMetaByDate: metaMerged,
         goalMode: goalMode,
         activityLevel: activityLevel,
         customCalorieTarget: customTarget,
@@ -357,7 +486,7 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
       );
       unawaited(_persistPrefs());
     } catch (e) {
-      debugPrint('[SelfFoodDiaryController] cloud load note: $e');
+      debugPrint('[SelfFoodDiaryController] cloud snapshot parse note: $e');
     }
   }
 
@@ -420,7 +549,7 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
       return;
     }
     try {
-      await FirebaseFirestore.instance
+      await FirebaseConfig.firestore
           .collection('users')
           .doc(_activeUid)
           .collection('daily_logs')
@@ -582,6 +711,12 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
     double dayP = 0;
     double dayC = 0;
     double dayF = 0;
+    double dayFiber = 0;
+    double dayIron = 0;
+    double dayCalcium = 0;
+    double dayVitC = 0;
+    double dayPotassium = 0;
+    double dayFolate = 0;
     final serializedSlots = <String, dynamic>{};
     dateSlots.forEach((k, list) {
       serializedSlots[k] = list.map((e) => e.toMap()).toList();
@@ -590,11 +725,19 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
         dayP += i.proteinGrams;
         dayC += i.carbsGrams;
         dayF += i.fatsGrams;
+        dayFiber += i.fibreGrams;
+        dayIron += i.ironMg;
+        dayCalcium += i.calciumMg;
+        dayVitC += i.vitaminCMg;
+        dayPotassium += i.potassiumMg;
+        dayFolate += i.folateMcg;
       }
     });
 
+    double r1(double v) => double.parse(v.toStringAsFixed(1));
+
     try {
-      final db = FirebaseFirestore.instance;
+      final db = FirebaseConfig.firestore;
       final userRef = db.collection('users').doc(uid);
       final mealId = 'diary_$slotId';
       final logDocId = '${date}_$mealId';
@@ -628,9 +771,18 @@ class SelfFoodDiaryController extends Notifier<SelfFoodDiaryState> {
           'date': date,
           'selfDiarySlots': serializedSlots,
           'totalCalories': dayKcal,
-          'totalProtein': double.parse(dayP.toStringAsFixed(1)),
-          'totalCarbs': double.parse(dayC.toStringAsFixed(1)),
-          'totalFats': double.parse(dayF.toStringAsFixed(1)),
+          'totalProtein': r1(dayP),
+          'totalCarbs': r1(dayC),
+          'totalFats': r1(dayF),
+          'totalFiber': r1(dayFiber),
+          'micronutrients': {
+            'ironMg': r1(dayIron),
+            'calciumMg': r1(dayCalcium),
+            'vitaminCMg': r1(dayVitC),
+            'potassiumMg': r1(dayPotassium),
+            'folateMcg': r1(dayFolate),
+          },
+          'adminVerified': false,
           'updatedAt': FieldValue.serverTimestamp(),
         },
         SetOptions(merge: true),

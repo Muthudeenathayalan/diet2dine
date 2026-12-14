@@ -25,17 +25,17 @@ class MandatoryIntakeScreen extends ConsumerStatefulWidget {
 class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   int _currentStep = 0; // 0: Biometrics, 1: Safety & Allergies, 2: Circadian Timings
 
-  // Step 1 State
-  String _gender = 'Female';
-  final _ageController = TextEditingController(text: '37');
-  final _heightController = TextEditingController(text: '154');
-  final _weightController = TextEditingController(text: '65');
+  // Step 1 State (clean unassigned defaults for new users)
+  String _gender = '';
+  final _ageController = TextEditingController();
+  final _heightController = TextEditingController();
+  final _weightController = TextEditingController();
   final _phoneController = TextEditingController();
   final _customGoalController = TextEditingController();
   final _customGoalNoteController = TextEditingController();
   bool _isCustomGoalSelected = false;
-  String _primaryGoal = 'Thyroid Care & Caloric Deficit';
-  String _dietPreference = 'Non-Vegetarian';
+  final Set<String> _selectedGoals = <String>{};
+  String _dietPreference = '';
 
   static const List<String> _predefinedGoalTitles = [
     'Weight loss',
@@ -50,14 +50,8 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
 
   // Step 2 State
   final Set<String> _selectedAllergies = {'None'};
-  final Set<String> _selectedDislikes = {
-    'Plain milk',
-    'Cheese',
-    'Paneer',
-    'Butter',
-    'Ghee',
-  };
-  final Set<String> _selectedConditions = {'Hypothyroidism'};
+  final Set<String> _selectedDislikes = <String>{};
+  final Set<String> _selectedConditions = {'None'};
   final _customDislikeController = TextEditingController();
   final _customAllergyController = TextEditingController();
   final _customConditionController = TextEditingController();
@@ -66,9 +60,9 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   // Step 3 State
   String _wakeUpTime = '06:30 AM';
   String _bedTime = '10:30 PM';
-  String _breakfastTime = '11:00 AM';
-  String _lunchTime = '03:00 PM';
-  String _dinnerTime = '08:30 PM';
+  String _breakfastTime = '08:30 AM';
+  String _lunchTime = '01:00 PM';
+  String _dinnerTime = '08:00 PM';
   DateTime? _programStartDate;
   DateTime? _programEndDate;
   final _customScheduleSlotNameController = TextEditingController();
@@ -79,55 +73,80 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final existing = ref.read(clinicalIntakeProvider);
       final user = ref.read(currentUserModelProvider).value;
+      final hasSubmittedExisting = widget.isEditing ||
+          existing.isCompleted ||
+          existing.hasPendingApproval ||
+          existing.status == 'approved' ||
+          existing.status == 'pending_approval';
+
       setState(() {
-        _gender = existing.gender;
-        _ageController.text = existing.age.toString();
-        _heightController.text = existing.heightCm.toInt().toString();
-        _weightController.text = existing.weightKg.toString();
-        _phoneController.text = existing.phone ?? user?.phone ?? '';
-        _customGoalNoteController.text = existing.customGoalNote;
-        final loadedGoal = (existing.customGoal != null &&
-                existing.customGoal!.trim().isNotEmpty)
-            ? existing.customGoal!.trim()
-            : existing.primaryGoal.trim();
-        final isPredefined = _predefinedGoalTitles.contains(loadedGoal);
-        _isCustomGoalSelected =
-            (existing.customGoal != null &&
-                existing.customGoal!.trim().isNotEmpty) ||
-            (loadedGoal.isNotEmpty && !isPredefined && loadedGoal != 'Custom');
-        if (_isCustomGoalSelected) {
-          _customGoalController.text =
-              loadedGoal == 'Custom' ? '' : loadedGoal;
-          _primaryGoal = loadedGoal;
-        } else if (loadedGoal.isNotEmpty) {
-          _primaryGoal = loadedGoal;
+        if (hasSubmittedExisting) {
+          _gender = existing.gender;
+          _ageController.text = existing.age > 0 ? existing.age.toString() : '';
+          _heightController.text =
+              existing.heightCm > 0 ? existing.heightCm.toInt().toString() : '';
+          _weightController.text =
+              existing.weightKg > 0 ? existing.weightKg.toString() : '';
+          _phoneController.text = existing.phone ?? user?.phone ?? '';
+          _customGoalNoteController.text = existing.customGoalNote;
+
+          _selectedGoals.clear();
+          for (final g in existing.effectivePrimaryGoals) {
+            if (_predefinedGoalTitles.contains(g)) {
+              _selectedGoals.add(g);
+            } else if (g.isNotEmpty && g != 'Custom') {
+              _isCustomGoalSelected = true;
+              _customGoalController.text = g;
+            }
+          }
+          if (existing.customGoal != null &&
+              existing.customGoal!.trim().isNotEmpty &&
+              existing.customGoal!.trim() != 'Custom') {
+            _isCustomGoalSelected = true;
+            _customGoalController.text = existing.customGoal!.trim();
+          }
+
+          _dietPreference = existing.dietPreference;
+          _selectedAllergies
+            ..clear()
+            ..addAll(existing.allergies.isNotEmpty ? existing.allergies : const ['None']);
+          _selectedDislikes
+            ..clear()
+            ..addAll(existing.dislikes);
+          _selectedConditions
+            ..clear()
+            ..addAll(existing.medicalConditions.isNotEmpty
+                ? existing.medicalConditions
+                : const ['None']);
+          _customSafetyNoteController.text = existing.customSafetyNote;
+          _wakeUpTime = existing.wakeUpTime;
+          _bedTime = existing.bedTime;
+          _breakfastTime = existing.breakfastTime;
+          _lunchTime = existing.lunchTime;
+          _dinnerTime = existing.dinnerTime;
+          _programStartDate =
+              ClinicalIntakeProfile.parseYmdDate(existing.programStartDate);
+          _programEndDate =
+              ClinicalIntakeProfile.parseYmdDate(existing.programEndDate);
+          _customScheduleSlotNameController.text =
+              existing.customScheduleSlotName ?? '';
+          if (existing.customScheduleSlotTime != null &&
+              existing.customScheduleSlotTime!.trim().isNotEmpty) {
+            _customScheduleSlotTime = existing.customScheduleSlotTime!.trim();
+          }
+          _customScheduleNoteController.text = existing.customScheduleNote;
+        } else {
+          // Brand-new sign-up: start completely blank with zero unrelated prefilled data
+          if (user?.age != null && user!.age! > 0) {
+            _ageController.text = user.age.toString();
+          }
+          if (user?.phone != null && user!.phone!.trim().isNotEmpty) {
+            _phoneController.text = user.phone!.trim();
+          }
         }
-        _dietPreference = existing.dietPreference;
-        _selectedAllergies.clear();
-        _selectedAllergies.addAll(existing.allergies);
-        _selectedDislikes.clear();
-        _selectedDislikes.addAll(existing.dislikes);
-        _selectedConditions.clear();
-        _selectedConditions.addAll(existing.medicalConditions);
-        _customSafetyNoteController.text = existing.customSafetyNote;
-        _wakeUpTime = existing.wakeUpTime;
-        _bedTime = existing.bedTime;
-        _breakfastTime = existing.breakfastTime;
-        _lunchTime = existing.lunchTime;
-        _dinnerTime = existing.dinnerTime;
-        _programStartDate =
-            ClinicalIntakeProfile.parseYmdDate(existing.programStartDate);
-        _programEndDate =
-            ClinicalIntakeProfile.parseYmdDate(existing.programEndDate);
-        _customScheduleSlotNameController.text =
-            existing.customScheduleSlotName ?? '';
-        if (existing.customScheduleSlotTime != null &&
-            existing.customScheduleSlotTime!.trim().isNotEmpty) {
-          _customScheduleSlotTime = existing.customScheduleSlotTime!.trim();
-        }
-        _customScheduleNoteController.text = existing.customScheduleNote;
       });
     });
   }
@@ -149,18 +168,19 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
     super.dispose();
   }
 
-  double get _currentHeight => double.tryParse(_heightController.text) ?? 154.0;
-  double get _currentWeight => double.tryParse(_weightController.text) ?? 65.0;
-  int get _currentAge => int.tryParse(_ageController.text) ?? 37;
+  double get _currentHeight => double.tryParse(_heightController.text.trim()) ?? 0.0;
+  double get _currentWeight => double.tryParse(_weightController.text.trim()) ?? 0.0;
+  int get _currentAge => int.tryParse(_ageController.text.trim()) ?? 0;
 
   double get _computedBmi {
-    if (_currentHeight <= 0) return 0.0;
+    if (_currentHeight <= 0 || _currentWeight <= 0) return 0.0;
     final hM = _currentHeight / 100.0;
     return double.parse((_currentWeight / (hM * hM)).toStringAsFixed(1));
   }
 
   String get _bmiCategory {
     final b = _computedBmi;
+    if (b <= 0) return 'Enter details';
     if (b < 18.5) return 'Underweight';
     if (b < 25.0) return 'Healthy Weight';
     if (b < 30.0) return 'Overweight';
@@ -169,20 +189,43 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
 
   Color get _bmiCategoryColor {
     final b = _computedBmi;
+    if (b <= 0) return AppColors.textSecondary;
     if (b < 18.5) return const Color(0xFF3B82F6); // Blue
     if (b < 25.0) return const Color(0xFF10B981); // Green
     if (b < 30.0) return const Color(0xFFF59E0B); // Amber
     return const Color(0xFFEF4444); // Red
   }
 
-  int get _estimatedBmr {
-    if (_gender.toLowerCase().contains('female')) {
-      final bmr = (10 * _currentWeight) + (6.25 * _currentHeight) - (5 * _currentAge) - 161;
-      return bmr.round().clamp(1000, 3000);
-    } else {
-      final bmr = (10 * _currentWeight) + (6.25 * _currentHeight) - (5 * _currentAge) + 5;
-      return bmr.round().clamp(1200, 3500);
+  int get _estimatedBmr => ClinicalIntakeProfile.computeBmr(
+    weightKg: _currentWeight,
+    heightCm: _currentHeight,
+    age: _currentAge,
+    gender: _gender,
+  );
+
+  String? _validateStep1() {
+    if (_gender.trim().isEmpty) {
+      return 'Please select your biological sex.';
     }
+    if (_currentAge <= 0 || _currentAge > 120) {
+      return 'Please enter a valid age.';
+    }
+    if (_currentHeight < 60 || _currentHeight > 260) {
+      return 'Please enter a valid height in cm.';
+    }
+    if (_currentWeight < 15 || _currentWeight > 350) {
+      return 'Please enter a valid weight in kg.';
+    }
+    final customTxt = _customGoalController.text.trim();
+    if (_selectedGoals.isEmpty && (!_isCustomGoalSelected || customTxt.isEmpty)) {
+      return _isCustomGoalSelected
+          ? 'Please enter your custom primary health goal or pick a goal.'
+          : 'Please select at least one primary health goal.';
+    }
+    if (_dietPreference.trim().isEmpty) {
+      return 'Please select your dietary preference.';
+    }
+    return null;
   }
 
   Future<void> _submitIntake() async {
@@ -205,7 +248,22 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
     }
     final patientUid = authUser?.uid ?? user?.uid ?? 'active_patient';
 
-    String resolvedPrimaryGoal = _primaryGoal.trim();
+    final step1Err = _validateStep1();
+    if (step1Err != null) {
+      setState(() => _currentStep = 0);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(step1Err),
+            backgroundColor: const Color(0xFFD97706),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
+    final List<String> allGoals = _selectedGoals.toList();
     String? resolvedCustomGoal;
     if (_isCustomGoalSelected) {
       final enteredCustom = _customGoalController.text.trim();
@@ -222,14 +280,17 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         }
         return;
       }
-      resolvedPrimaryGoal = enteredCustom;
       resolvedCustomGoal = enteredCustom;
+      if (!allGoals.contains(enteredCustom)) {
+        allGoals.add(enteredCustom);
+      }
     }
+    final resolvedPrimaryGoal = allGoals.join(', ');
 
     if (_programStartDate != null &&
         _programEndDate != null &&
         _programEndDate!.isBefore(_programStartDate!)) {
-      setState(() => _currentStep = 0);
+      setState(() => _currentStep = 2);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -255,6 +316,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
       customSafetyNote: _customSafetyNoteController.text.trim(),
       customScheduleNote: _customScheduleNoteController.text.trim(),
       primaryGoal: resolvedPrimaryGoal,
+      primaryGoals: allGoals,
       customGoal: resolvedCustomGoal,
       dietPreference: _dietPreference,
       allergies: _selectedAllergies.toList(),
@@ -347,6 +409,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         userModel != null || intake.userId != 'guest_patient';
     final isApprovedFromFirebase =
         hasRealProfile &&
+        intake.isCompleted &&
         (intake.status == 'approved' ||
             ((userModel?.dietitianApproved ?? false) &&
                 !intake.hasPendingApproval));
@@ -781,7 +844,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
             Expanded(
               child: NourishTextField(
                 label: 'Age',
-                hint: '37',
+                hint: 'e.g. 28',
                 controller: _ageController,
                 keyboardType: TextInputType.number,
                 onChanged: (_) => setState(() {}),
@@ -791,7 +854,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
             Expanded(
               child: NourishTextField(
                 label: 'Height (cm)',
-                hint: '154',
+                hint: 'e.g. 165',
                 controller: _heightController,
                 keyboardType: TextInputType.number,
                 onChanged: (_) => setState(() {}),
@@ -801,7 +864,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
             Expanded(
               child: NourishTextField(
                 label: 'Weight (kg)',
-                hint: '65',
+                hint: 'e.g. 60',
                 controller: _weightController,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
@@ -818,15 +881,6 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
           hint: 'e.g. +91 9876543210 (optional)',
           controller: _phoneController,
           keyboardType: TextInputType.phone,
-        ),
-        const SizedBox(height: 18),
-
-        // Program Start & End Dates (chosen by user)
-        _buildProgramDateSelector(
-          surfaceColor: surfaceColor,
-          borderColor: borderColor,
-          textColor: textColor,
-          secondaryTextColor: secondaryTextColor,
         ),
         const SizedBox(height: 18),
 
@@ -863,7 +917,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                         textBaseline: TextBaseline.alphabetic,
                         children: [
                           Text(
-                            '$_computedBmi',
+                            _computedBmi > 0 ? '$_computedBmi' : '--',
                             style: TextStyle(
                               fontSize: 34,
                               fontWeight: FontWeight.bold,
@@ -910,7 +964,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$_estimatedBmr kcal',
+                        _estimatedBmr > 0 ? '$_estimatedBmr kcal' : '-- kcal',
                         style: const TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
@@ -939,9 +993,9 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         ),
         const SizedBox(height: 22),
 
-        // Primary Health Goal
+        // Primary Health Goals (Multi-Select)
         Text(
-          'Primary Health Goal',
+          'Primary Health Goals',
           style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 13,
@@ -950,7 +1004,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Your Nutritionist designs your macronutrient ratios based on this clinical objective.',
+          'Select one or more goals — your Nutritionist designs your plan around all selected objectives.',
           style: AppTypography.caption(fontSize: 12, color: secondaryTextColor),
         ),
         const SizedBox(height: 10),
@@ -1363,7 +1417,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
           final isCustomTile = title == 'Custom';
           final isSelected = isCustomTile
               ? _isCustomGoalSelected
-              : (!_isCustomGoalSelected && _primaryGoal == title);
+              : _selectedGoals.contains(title);
           final icon = g['icon'] as IconData;
           final subtitle = g['subtitle'] as String;
 
@@ -1372,14 +1426,13 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
             child: InkWell(
               onTap: () => setState(() {
                 if (isCustomTile) {
-                  _isCustomGoalSelected = true;
-                  final typed = _customGoalController.text.trim();
-                  if (typed.isNotEmpty) {
-                    _primaryGoal = typed;
-                  }
+                  _isCustomGoalSelected = !_isCustomGoalSelected;
                 } else {
-                  _isCustomGoalSelected = false;
-                  _primaryGoal = title;
+                  if (_selectedGoals.contains(title)) {
+                    _selectedGoals.remove(title);
+                  } else {
+                    _selectedGoals.add(title);
+                  }
                 }
               }),
               borderRadius: BorderRadius.circular(14),
@@ -1483,11 +1536,7 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                 TextField(
                   controller: _customGoalController,
                   textInputAction: TextInputAction.next,
-                  onChanged: (val) {
-                    if (val.trim().isNotEmpty) {
-                      _primaryGoal = val.trim();
-                    }
-                  },
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     hintText:
                         'e.g., Postpartum recovery, Cholesterol reduction, Energy improvement',
@@ -2033,6 +2082,14 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        // Program Start & End Date placed down under Custom Slot Time
+        _buildProgramDateSelector(
+          surfaceColor: surfaceColor,
+          borderColor: borderColor,
+          textColor: textColor,
+          secondaryTextColor: secondaryTextColor,
+        ),
         const SizedBox(height: 18),
         Text(
           'Additional Schedule Notes (Optional)',
@@ -2383,7 +2440,20 @@ class _MandatoryIntakeScreenState extends ConsumerState<MandatoryIntakeScreen> {
                       )
                     : ElevatedButton(
                   onPressed: () {
-                    if (_currentStep < 2) {
+                    if (_currentStep == 0) {
+                      final err = _validateStep1();
+                      if (err != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(err),
+                            backgroundColor: const Color(0xFFD97706),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
+                      setState(() => _currentStep = 1);
+                    } else if (_currentStep < 2) {
                       setState(() => _currentStep++);
                     } else {
                       _submitIntake();

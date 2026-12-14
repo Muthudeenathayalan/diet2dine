@@ -9,11 +9,13 @@ import '../../../../core/theme/app_colors.dart';
 class BedtimeReminderCard extends StatefulWidget {
   final String targetBedtime; // e.g. "09:30 PM"
   final VoidCallback onLogBedtimeMeal;
+  final String userId;
 
   const BedtimeReminderCard({
     super.key,
     this.targetBedtime = '09:30 PM',
     required this.onLogBedtimeMeal,
+    this.userId = 'guest',
   });
 
   @override
@@ -35,11 +37,12 @@ class _BedtimeReminderCardState extends State<BedtimeReminderCard> {
     try {
       final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final prefs = await SharedPreferences.getInstance();
+      final uidPrefix = widget.userId.isNotEmpty ? '${widget.userId}_' : '';
       if (mounted) {
         setState(() {
-          _tookInfusion = prefs.getBool('bedtime_${todayStr}_infusion') ?? false;
-          _screenFree = prefs.getBool('bedtime_${todayStr}_screen_free') ?? false;
-          _tookMedication = prefs.getBool('bedtime_${todayStr}_medication') ?? false;
+          _tookInfusion = prefs.getBool('bedtime_$uidPrefix${todayStr}_infusion') ?? false;
+          _screenFree = prefs.getBool('bedtime_$uidPrefix${todayStr}_screen_free') ?? false;
+          _tookMedication = prefs.getBool('bedtime_$uidPrefix${todayStr}_medication') ?? false;
         });
       }
     } catch (_) {}
@@ -49,9 +52,10 @@ class _BedtimeReminderCardState extends State<BedtimeReminderCard> {
     try {
       final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('bedtime_${todayStr}_infusion', _tookInfusion);
-      await prefs.setBool('bedtime_${todayStr}_screen_free', _screenFree);
-      await prefs.setBool('bedtime_${todayStr}_medication', _tookMedication);
+      final uidPrefix = widget.userId.isNotEmpty ? '${widget.userId}_' : '';
+      await prefs.setBool('bedtime_$uidPrefix${todayStr}_infusion', _tookInfusion);
+      await prefs.setBool('bedtime_$uidPrefix${todayStr}_screen_free', _screenFree);
+      await prefs.setBool('bedtime_$uidPrefix${todayStr}_medication', _tookMedication);
     } catch (_) {}
   }
 

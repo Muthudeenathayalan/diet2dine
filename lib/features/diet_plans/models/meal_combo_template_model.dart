@@ -11,6 +11,8 @@ class MealComboTemplateModel {
   final String name;
   final String description;
   final List<MealComboFoodItem> foodItems;
+  final String? targetUserId;
+  final String? targetUserName;
   final String? updatedBy;
   final DateTime? updatedAt;
 
@@ -20,9 +22,32 @@ class MealComboTemplateModel {
     required this.name,
     this.description = '',
     this.foodItems = const [],
+    this.targetUserId,
+    this.targetUserName,
     this.updatedBy,
     this.updatedAt,
   });
+
+  bool get isPatientSpecific =>
+      (targetUserId != null && targetUserId!.isNotEmpty) ||
+      templateId.startsWith('custom_');
+
+  /// Returns true when this template belongs in [userId]'s selector grid:
+  /// global reusable library templates plus custom combos created specifically
+  /// for [userId]. Prevents custom combos for one patient from appearing for others.
+  bool isVisibleForPatient(String userId, {String? patientName}) {
+    if (targetUserId != null && targetUserId!.isNotEmpty) {
+      return targetUserId == userId;
+    }
+    if (!templateId.startsWith('custom_')) {
+      return true;
+    }
+    final cleanName = patientName?.trim() ?? '';
+    if (cleanName.isNotEmpty) {
+      return name.contains('— $cleanName') || name.contains('- $cleanName');
+    }
+    return false;
+  }
 
   MealComboNutritionTotals get totals =>
       MealComboNutritionTotals.fromItems(foodItems);
@@ -88,6 +113,8 @@ class MealComboTemplateModel {
     String? name,
     String? description,
     List<MealComboFoodItem>? foodItems,
+    String? targetUserId,
+    String? targetUserName,
     String? updatedBy,
     DateTime? updatedAt,
   }) {
@@ -97,6 +124,8 @@ class MealComboTemplateModel {
       name: name ?? this.name,
       description: description ?? this.description,
       foodItems: foodItems ?? this.foodItems,
+      targetUserId: targetUserId ?? this.targetUserId,
+      targetUserName: targetUserName ?? this.targetUserName,
       updatedBy: updatedBy ?? this.updatedBy,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -131,6 +160,8 @@ class MealComboTemplateModel {
       name: map['name'] as String? ?? 'Custom Combo',
       description: map['description'] as String? ?? '',
       foodItems: rawItems,
+      targetUserId: map['targetUserId'] as String?,
+      targetUserName: map['targetUserName'] as String?,
       updatedBy: map['updatedBy'] as String?,
       updatedAt: _parseDate(map['updatedAt']),
     );
@@ -148,7 +179,45 @@ class MealComboTemplateModel {
       'totalCarbs': totalCarbs,
       'totalFats': totalFats,
       'hasVerifiedNutrition': hasVerifiedNutrition,
+      if (targetUserId != null && targetUserId!.isNotEmpty)
+        'targetUserId': targetUserId,
+      if (targetUserName != null && targetUserName!.isNotEmpty)
+        'targetUserName': targetUserName,
       if (updatedBy != null) 'updatedBy': updatedBy,
     };
+  }
+}
+
+/// Patient-specific custom meal slot attached inside Plan Builder's `4. Custom` tab
+/// alongside Breakfast, Lunch, and Dinner.
+class CustomMealSlotAssignment {
+  final String slotKey;
+  final String slotLabel;
+  final String categoryKey; // 'others', 'pre_workout', 'bedtime'
+  final String targetTime;
+  final MealComboTemplateModel template;
+
+  const CustomMealSlotAssignment({
+    required this.slotKey,
+    required this.slotLabel,
+    this.categoryKey = 'others',
+    required this.targetTime,
+    required this.template,
+  });
+
+  CustomMealSlotAssignment copyWith({
+    String? slotKey,
+    String? slotLabel,
+    String? categoryKey,
+    String? targetTime,
+    MealComboTemplateModel? template,
+  }) {
+    return CustomMealSlotAssignment(
+      slotKey: slotKey ?? this.slotKey,
+      slotLabel: slotLabel ?? this.slotLabel,
+      categoryKey: categoryKey ?? this.categoryKey,
+      targetTime: targetTime ?? this.targetTime,
+      template: template ?? this.template,
+    );
   }
 }

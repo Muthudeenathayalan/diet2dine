@@ -13,14 +13,15 @@ class BillScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserModelProvider).value;
-    if (user == null) {
+    final uid = user?.uid ?? ref.watch(authStateProvider).value?.uid;
+    if (uid == null || uid.isEmpty) {
       return const Scaffold(
         backgroundColor: AppColors.background,
         body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
       );
     }
 
-    final invoicesAsync = ref.watch(_userInvoicesProvider(user.uid));
+    final invoicesAsync = ref.watch(_userInvoicesProvider(uid));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -71,9 +72,9 @@ class BillScreen extends ConsumerWidget {
                               ),
                             ),
                             Text(
-                              user.hasActivePlan
-                                  ? 'Active Clinical Program • Account ${user.displayName}'
-                                  : 'Account Status: ${user.status.toUpperCase()}',
+                              user?.hasActivePlan == true
+                                  ? 'Active Clinical Program • Account ${user?.displayName ?? 'Member'}'
+                                  : 'Account Status: ${(user?.status ?? 'active').toUpperCase()}',
                               style: AppTypography.caption(fontSize: 13),
                             ),
                           ],
@@ -156,7 +157,7 @@ class BillScreen extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Text(
-                                    '₹${b.amount.toStringAsFixed(0)}',
+                                    '${b.currency == 'USD' ? '\$' : (b.currency == 'INR' || b.currency.isEmpty ? '₹' : '${b.currency} ')}${b.amount.toStringAsFixed(0)}',
                                     style: AppTypography.title(
                                       fontSize: 16,
                                       color: AppColors.primary,

@@ -11,12 +11,10 @@ class FirebaseConfig {
   static bool isFirebaseInitialized = false;
 
   /// Whether Cloud Functions (Blaze tier) are enabled.
-  /// Set to false to run 100% serverless on the Free Spark tier via direct Firestore transactions.
-  static bool hasCloudFunctions = false;
+  static bool hasCloudFunctions = true;
 
-  /// Whether Firebase Cloud Storage (Blaze tier) is enabled.
-  /// Set to false on the Free Spark tier so clients never attempt unsupported binary uploads.
-  static bool hasStorage = false;
+  /// Whether Firebase Cloud Storage is enabled for report & media uploads.
+  static bool hasStorage = true;
 
   static bool get canUseCloudFunctions => hasCloudFunctions || isEmulator;
   static bool get canUseCloudStorage => hasStorage || isEmulator;

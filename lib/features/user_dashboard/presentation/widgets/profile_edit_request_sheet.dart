@@ -33,8 +33,9 @@ Future<void> showProfileEditRequestSheet(
   String dietPref = intake.dietPreference.isNotEmpty
       ? intake.dietPreference
       : 'Vegetarian';
-  String goal =
-      intake.primaryGoal.isNotEmpty ? intake.primaryGoal : 'Weight loss';
+  final Set<String> selectedGoals = intake.effectivePrimaryGoals.isNotEmpty
+      ? intake.effectivePrimaryGoals.toSet()
+      : {'Weight loss'};
   bool isSubmitting = false;
 
   const dietOptions = [
@@ -43,13 +44,17 @@ Future<void> showProfileEditRequestSheet(
     'Eggetarian',
     'Vegan',
   ];
-  const goalOptions = [
+  final goalOptions = <String>{
     'Weight loss',
+    'Weight gain',
+    'Body recom',
     'Muscle gain',
+    'Sports',
     'Diabetes & BGL control',
     'PCOS / Thyroid Care',
     'Healthy Maintenance',
-  ];
+    ...selectedGoals,
+  }.toList();
 
   await showModalBottomSheet<void>(
     context: context,
@@ -187,21 +192,36 @@ Future<void> showProfileEditRequestSheet(
                   ],
                 ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue:
-                      goalOptions.contains(goal) ? goal : goalOptions.first,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Primary Health Goal',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                const Text(
+                  'Primary Health Goals (select one or more)',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textLight,
                   ),
-                  items: goalOptions
-                      .map((g) => DropdownMenuItem(value: g, child: Text(g)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setSheetState(() => goal = v);
-                  },
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: goalOptions.map((g) {
+                    final isSel = selectedGoals.contains(g);
+                    return FilterChip(
+                      label: Text(g, style: const TextStyle(fontSize: 12)),
+                      selected: isSel,
+                      selectedColor: AppColors.primaryLight.withValues(alpha: 0.16),
+                      checkmarkColor: AppColors.primaryLight,
+                      onSelected: (checked) {
+                        setSheetState(() {
+                          if (checked) {
+                            selectedGoals.add(g);
+                          } else if (selectedGoals.length > 1) {
+                            selectedGoals.remove(g);
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
@@ -273,7 +293,8 @@ Future<void> showProfileEditRequestSheet(
                             weightKg:
                                 double.tryParse(weightCtrl.text.trim()) ??
                                     intake.weightKg,
-                            primaryGoal: goal,
+                            primaryGoal: selectedGoals.join(', '),
+                            primaryGoals: selectedGoals.toList(),
                             dietPreference: dietPref,
                             allergies: allergiesCtrl.text
                                 .split(',')
@@ -287,25 +308,39 @@ Future<void> showProfileEditRequestSheet(
                                 .toList(),
                           );
 
-                          await ref
-                              .read(clinicalIntakeProvider.notifier)
-                              .submitIntakeChanges(
-                                requested,
-                                requestedDisplayName: nameCtrl.text.trim(),
-                                requestedPhone: phoneCtrl.text.trim(),
-                                changeReason: reasonCtrl.text.trim(),
-                              );
+                          try {
+                            await ref
+                                .read(clinicalIntakeProvider.notifier)
+                                .submitIntakeChanges(
+                                  requested,
+                                  requestedDisplayName: nameCtrl.text.trim(),
+                                  requestedPhone: phoneCtrl.text.trim(),
+                                  changeReason: reasonCtrl.text.trim(),
+                                );
 
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Edit request submitted to Admin for approval.',
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Edit request submitted to Admin for approval.',
+                                  ),
+                                  backgroundColor: AppColors.primaryLight,
                                 ),
-                                backgroundColor: AppColors.primaryLight,
-                              ),
-                            );
+                              );
+                            }
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              setSheetState(() => isSubmitting = false);
+                            }
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Failed to submit request: $e'),
+                                  backgroundColor: AppColors.error,
+                                ),
+                              );
+                            }
                           }
                         },
                   icon: const Icon(Icons.send_rounded, size: 18),

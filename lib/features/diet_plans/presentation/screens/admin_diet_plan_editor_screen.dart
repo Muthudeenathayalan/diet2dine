@@ -11,7 +11,6 @@ import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dart';
 import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
 import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/diet_plans/models/recipe_library_model.dart';
 import 'package:nourish/features/diet_plans/models/clinical_recipe_model.dart';
 import 'package:nourish/features/diet_plans/repositories/recipe_repository.dart';
 import 'package:nourish/features/diet_plans/controllers/patient_schedule_controller.dart';
@@ -180,7 +179,8 @@ class _AdminDietPlanEditorScreenState
 
   void _openRecipeLibraryDialog() {
     final cloudRecipes =
-        ref.read(clinicalRecipesProvider).value ?? const <ClinicalRecipeModel>[];
+        ref.read(cloudCustomRecipesProvider).value ??
+            const <ClinicalRecipeModel>[];
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -202,19 +202,24 @@ class _AdminDietPlanEditorScreenState
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.menu_book,
-                          color: AdminColors.primary,
-                          size: 24,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'Food & Recipe Library (${FoodRecipeLibrary.items.length + cloudRecipes.length})',
-                          style: AppTypography.serifHeading(fontSize: 22),
-                        ),
-                      ],
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.menu_book,
+                            color: AdminColors.primary,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Food & Recipe Library (${cloudRecipes.length})',
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.serifHeading(fontSize: 22),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     IconButton(
                       icon: const Icon(Icons.close),
@@ -225,43 +230,37 @@ class _AdminDietPlanEditorScreenState
               ),
               const Divider(height: 1),
               Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(20),
-                  itemCount: FoodRecipeLibrary.items.length + cloudRecipes.length,
-                  itemBuilder: (context, index) {
-                    if (index < FoodRecipeLibrary.items.length) {
-                      final item = FoodRecipeLibrary.items[index];
-                      return _buildLibraryItemCard(
-                        ctx: ctx,
-                        title: item.name,
-                        mealType: item.mealType,
-                        calories: item.calories,
-                        portion: item.defaultPortion,
-                        imageUrl: item.imageUrl,
-                        onAdd: () {
-                          _addMealFromRecipe(item);
-                          Navigator.of(ctx).pop();
+                child: cloudRecipes.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'No custom foods created yet. Add Food Combinations or Juices in Food Library first.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(20),
+                        itemCount: cloudRecipes.length,
+                        itemBuilder: (context, index) {
+                          final recipe = cloudRecipes[index];
+                          return _buildLibraryItemCard(
+                            ctx: ctx,
+                            title: recipe.cleanTitle,
+                            mealType: recipe.mealSlots.isNotEmpty
+                                ? recipe.mealSlots.first
+                                : 'custom',
+                            calories: recipe.calories,
+                            portion: recipe.portion,
+                            imageUrl: recipe.resolvedImage,
+                            onAdd: () {
+                              _addMealFromClinicalRecipe(recipe);
+                              Navigator.of(ctx).pop();
+                            },
+                          );
                         },
-                      );
-                    }
-                    final recipe =
-                        cloudRecipes[index - FoodRecipeLibrary.items.length];
-                    return _buildLibraryItemCard(
-                      ctx: ctx,
-                      title: recipe.cleanTitle,
-                      mealType: recipe.mealSlots.isNotEmpty
-                          ? recipe.mealSlots.first
-                          : 'custom',
-                      calories: recipe.calories,
-                      portion: recipe.portion,
-                      imageUrl: recipe.resolvedImage,
-                      onAdd: () {
-                        _addMealFromClinicalRecipe(recipe);
-                        Navigator.of(ctx).pop();
-                      },
-                    );
-                  },
-                ),
+                      ),
               ),
             ],
           ),
@@ -417,42 +416,6 @@ class _AdminDietPlanEditorScreenState
       SnackBar(
         content: Text('Added "${recipe.cleanTitle}" with macro nutrition.'),
         backgroundColor: AdminColors.primary,
-      ),
-    );
-  }
-
-  void _addMealFromRecipe(FoodRecipeItem recipe) {
-    setState(() {
-      final nextOrder = _meals.length;
-      String suggestedTime = '12:00 PM';
-      if (recipe.mealType == 'breakfast') suggestedTime = '08:30 AM';
-      if (recipe.mealType == 'lunch') suggestedTime = '12:45 PM';
-      if (recipe.mealType == 'snack') suggestedTime = '04:30 PM';
-      if (recipe.mealType == 'dinner') suggestedTime = '07:30 PM';
-
-      _meals.add(
-        MealModel(
-          mealId: 'meal_${recipe.id}_${DateTime.now().millisecondsSinceEpoch}',
-          name: recipe.name,
-          mealType: recipe.mealType,
-          time: suggestedTime,
-          portion: recipe.defaultPortion,
-          description: recipe.ingredients.join(', '),
-          instructions: '${recipe.preparationNotes} ${recipe.dietitianNotes}',
-          imageUrl: recipe.imageUrl,
-          order: nextOrder,
-          calories: recipe.calories,
-        ),
-      );
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Added "${recipe.name}" from library with photo and recipe details.',
-        ),
-        backgroundColor: AdminColors.primary,
-        duration: const Duration(seconds: 2),
       ),
     );
   }
@@ -1545,6 +1508,7 @@ class _AdminDietPlanEditorScreenState
     final dropdownVal = presetTypes.contains(slotKey) ? slotKey : 'custom';
 
     return NourishCard(
+      key: ValueKey(meal.mealId.isNotEmpty ? meal.mealId : 'slot_$index'),
       padding: const EdgeInsets.all(20),
       margin: const EdgeInsets.only(bottom: 18),
       child: Column(
@@ -1686,23 +1650,13 @@ class _AdminDietPlanEditorScreenState
                         );
                       },
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       final now = DateTime.now();
                       final dt = DateTime(now.year, now.month, now.day, picked.hour, picked.minute);
                       final formatted = DateFormat('hh:mm a').format(dt);
                       setState(() {
                         _meals[index] = _meals[index].copyWith(time: formatted);
                       });
-                      final slotType = meal.mealType.toLowerCase();
-                      if (slotType.contains('breakfast')) {
-                        ref.read(patientScheduleProvider.notifier).updateSlotTime('breakfast', picked);
-                      } else if (slotType.contains('lunch')) {
-                        ref.read(patientScheduleProvider.notifier).updateSlotTime('lunch', picked);
-                      } else if (slotType.contains('dinner')) {
-                        ref.read(patientScheduleProvider.notifier).updateSlotTime('dinner', picked);
-                      } else if (slotType.contains('snack') || slotType.contains('tea')) {
-                        ref.read(patientScheduleProvider.notifier).updateSlotTime('pre_workout', picked);
-                      }
                     }
                   },
                   borderRadius: BorderRadius.circular(12),

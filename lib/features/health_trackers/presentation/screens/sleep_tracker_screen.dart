@@ -254,7 +254,7 @@ class SleepTrackerScreen extends ConsumerWidget {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
+                onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
                 child: const Text(
                   'Cancel',
                   style: TextStyle(color: AppColors.textSecondary),
@@ -356,7 +356,10 @@ class SleepTrackerScreen extends ConsumerWidget {
           );
         },
       ),
-    );
+    ).then((_) {
+      customBedController.dispose();
+      customWakeController.dispose();
+    });
   }
 
   @override
@@ -535,16 +538,25 @@ class SleepTrackerScreen extends ConsumerWidget {
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    Text(
-                                      '${item.bedtime} – ${item.wakeTime}',
-                                      style: AppTypography.caption(fontSize: 12),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        '${item.bedtime} – ${item.wakeTime}',
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: AppTypography.caption(fontSize: 12),
+                                      ),
                                     ),
-                                    Text(
-                                      '${item.hours.toStringAsFixed(1)} hrs (${item.quality})',
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primary,
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        '${item.hours.toStringAsFixed(1)} hrs (${item.quality})',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.primary,
+                                        ),
                                       ),
                                     ),
                                   ],

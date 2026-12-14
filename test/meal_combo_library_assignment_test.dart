@@ -209,9 +209,23 @@ void main() {
         ),
       );
 
+      await tester.pumpAndSettle();
+
+      // Unset categories start empty until Admin selects combos
+      await tester.tap(find.byIcon(Icons.check_box_outline_blank_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lunch').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.check_box_outline_blank_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dinner').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.check_box_outline_blank_rounded).first);
+      await tester.pumpAndSettle();
+
       expect(find.text('BREAKFAST'), findsWidgets);
-      expect(find.text('LUNCH'), findsOneWidget);
-      expect(find.text('DINNER'), findsOneWidget);
+      expect(find.text('LUNCH'), findsWidgets);
+      expect(find.text('DINNER'), findsWidgets);
       expect(find.text('End Date: 18 Dec 2026'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Publish 14-Day Plan'));
@@ -275,10 +289,10 @@ void main() {
 
       // Auto-populated plan title includes the active new patient name
       expect(find.text('14-Day Nutrition Plan — Thors'), findsOneWidget);
-      expect(find.text('+ Create From Scratch'), findsNWidgets(3));
+      expect(find.text('Create Food Combo 1'), findsOneWidget);
 
       // Open Breakfast scratch dialog
-      await tester.tap(find.text('+ Create From Scratch').first);
+      await tester.tap(find.text('Create Food Combo 1'));
       await tester.pumpAndSettle();
 
       expect(find.text('Create Custom Breakfast From Scratch'), findsOneWidget);
@@ -292,10 +306,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(savedScratch, isNotNull);
-      expect(savedScratch!.name, 'Custom Breakfast — Thors');
+      expect(savedScratch!.name, 'Breakfast — Food Combo 1');
       expect(savedScratch!.foodItems.length, 1);
       expect(savedScratch!.foodItems.first.name, 'Steamed Idli');
-      expect(find.text('Custom Breakfast — Thors'), findsWidgets);
+      expect(find.text('Breakfast — Food Combo 1'), findsWidgets);
     });
   });
 

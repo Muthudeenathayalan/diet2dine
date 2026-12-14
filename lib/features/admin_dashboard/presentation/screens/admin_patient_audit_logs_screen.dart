@@ -132,9 +132,9 @@ class _AdminPatientAuditLogsScreenState
           final data = doc.data();
           final isCompleted = data['completed'] as bool? ?? false;
           if (!isCompleted) continue;
-
-          final mealName = data['mealName'] as String? ?? data['mealId'] as String? ?? 'Prescribed Meal';
           final slot = data['mealId'] as String? ?? 'meal';
+          // Keep Self Food Diary entries strictly inside Self Food Log tab, not Track My Food logs
+          if (slot.toLowerCase().startsWith('diary_')) continue;
           final dateStr = data['localDate'] as String? ?? doc.id;
           final completedAtRaw = data['completedAt'];
           DateTime logTime;
@@ -146,13 +146,16 @@ class _AdminPatientAuditLogsScreenState
             logTime = DateTime.tryParse('$dateStr 12:00:00') ?? DateTime.now();
           }
 
+          final rawTitle = ((data['mealName'] as String?) ?? (data['mealTitle'] as String?))?.trim();
+          final mealLabel =
+              (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : slot.toUpperCase();
           final entryId = 'meal_${doc.id}';
           if (!entries.any((e) => e.id == entryId || e.id == '${dateStr}_$slot')) {
             entries.add(
               PatientAuditLogEntry(
                 id: entryId,
                 category: 'meals',
-                title: 'Meal Completed: $mealName',
+                title: 'Meal Completed: $mealLabel',
                 details:
                     'Slot: ${slot.toUpperCase()} • Checked as eaten for date $dateStr. Adherence verified.',
                 timestamp: logTime,
@@ -388,7 +391,10 @@ class _AdminPatientAuditLogsScreenState
           if (tsRaw is Timestamp) wTime = tsRaw.toDate();
 
           final entryId = 'weight_top_${doc.id}';
-          if (!entries.any((e) => e.id == entryId || e.id == 'weight_${doc.id}')) {
+          if (!entries.any((e) =>
+              e.id == entryId ||
+              e.id == 'weight_${doc.id}' ||
+              e.id == 'weight_$dateStr')) {
             entries.add(
               PatientAuditLogEntry(
                 id: entryId,
@@ -405,6 +411,69 @@ class _AdminPatientAuditLogsScreenState
         }
       } catch (e) {
         debugPrint('[AuditLogs] Error reading weight_logs: $e');
+      }
+
+      // 5b. Fetch Sleep Logs from /sleep_logs
+      try {
+        final sleepSnap = await firestore
+            .collection('sleep_logs')
+            .where('userId', isEqualTo: userId)
+            .limit(45)
+            .get();
+        for (final doc in sleepSnap.docs) {
+          final data = doc.data();
+          final hrs = (data['hours'] as num?)?.toDouble() ?? 0.0;
+          final quality = data['quality'] as String? ?? 'Good';
+          final dateStr = data['date'] as String? ?? doc.id.split('_').last;
+          final tsRaw = data['updatedAt'] ?? data['timestamp'];
+          final ts = tsRaw is Timestamp
+              ? tsRaw.toDate()
+              : (DateTime.tryParse('$dateStr 07:30:00') ?? DateTime.now());
+          entries.add(
+            PatientAuditLogEntry(
+              id: 'sleep_${doc.id}',
+              category: 'vitals',
+              title: 'Sleep Logged: ${hrs.toStringAsFixed(1)} hrs ($quality)',
+              details: 'Date: $dateStr • Bed: ${data['bedtime'] ?? '--'} -> Wake: ${data['wakeTime'] ?? '--'}',
+              timestamp: ts,
+              icon: Icons.bedtime_rounded,
+              accentColor: const Color(0xFF6366F1),
+              rawData: data,
+            ),
+          );
+        }
+      } catch (e) {
+        debugPrint('[AuditLogs] Error reading sleep_logs: $e');
+      }
+
+      // 5c. Fetch Blood Glucose (BGL) Logs from /bgl_logs
+      try {
+        final bglSnap = await firestore
+            .collection('bgl_logs')
+            .where('userId', isEqualTo: userId)
+            .limit(45)
+            .get();
+        for (final doc in bglSnap.docs) {
+          final data = doc.data();
+          final level = (data['levelMgDl'] as num?)?.toDouble() ?? 0.0;
+          final ctxLabel = data['context'] as String? ?? 'Reading';
+          final tsRaw = data['timestamp'] ?? data['updatedAt'];
+          final ts = tsRaw is Timestamp ? tsRaw.toDate() : DateTime.now();
+          entries.add(
+            PatientAuditLogEntry(
+              id: 'bgl_${doc.id}',
+              category: 'vitals',
+              title: 'Blood Glucose: ${level.toStringAsFixed(0)} mg/dL ($ctxLabel)',
+              details: 'Context: $ctxLabel${data['notes'] != null && (data['notes'] as String).isNotEmpty ? ' • ${data['notes']}' : ''}',
+              timestamp: ts,
+              icon: Icons.bloodtype_outlined,
+              accentColor: const Color(0xFFDC2626),
+              rawData: data,
+            ),
+          );
+        }
+      } catch (e) {
+        debugPrint('[AuditLogs] Error reading bgl_logs: $e');
       }
 
       // 6. Fetch Clinical Intake Submissions from user document
@@ -473,23 +542,6 @@ class _AdminPatientAuditLogsScreenState
 
       // Sort chronological descending (newest first)
       entries.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-
-      // If no remote logs exist yet (new patient), generate clean initial registration ping
-      if (entries.isEmpty) {
-        entries.add(
-          PatientAuditLogEntry(
-            id: 'registered_account',
-            category: 'intake',
-            title: 'Account Registered & Care Assigned',
-            details:
-                'User ${patient.displayName} registered account.${patient.assignedAdminName != null ? ' Assigned to ${patient.assignedAdminName}.' : ''}',
-            timestamp: DateTime.now().subtract(const Duration(hours: 1)),
-            icon: Icons.verified_user_rounded,
-            accentColor: AdminColors.primary,
-            rawData: patient.toMap(),
-          ),
-        );
-      }
     } finally {
       if (mounted) {
         setState(() {
@@ -686,22 +738,29 @@ class _AdminPatientAuditLogsScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 10,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                const Icon(
-                                  Icons.people_alt_rounded,
-                                  size: 18,
-                                  color: AdminColors.primary,
+                                const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.people_alt_rounded,
+                                      size: 18,
+                                      color: AdminColors.primary,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Select Patient to Inspect Activity Logs:',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  'Select Patient to Inspect Activity Logs:',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const Spacer(),
                                 ElevatedButton.icon(
                                   onPressed: () {
                                     AdminLogPatientDataDialog.show(
@@ -723,7 +782,6 @@ class _AdminPatientAuditLogsScreenState
                                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
                                 SizedBox(
                                   width: 220,
                                   height: 36,
@@ -909,16 +967,14 @@ class _AdminPatientAuditLogsScreenState
                       const SizedBox(height: 18),
 
                       // Category Filter Chips
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
                           _buildFilterChip('all', 'All Logs (${_allLogs.length})'),
-                          const SizedBox(width: 8),
                           _buildFilterChip('meals', 'Meals & Swaps'),
-                          const SizedBox(width: 8),
                           _buildFilterChip('water', 'Hydration'),
-                          const SizedBox(width: 8),
                           _buildFilterChip('vitals', 'Steps & Weight'),
-                          const SizedBox(width: 8),
                           _buildFilterChip('intake', 'Intakes & Messages'),
                         ],
                       ),

@@ -16,6 +16,17 @@ final mealComboTemplatesProvider =
   return ref.watch(mealComboTemplateRepositoryProvider).streamTemplates();
 });
 
+final patientCustomCombosProvider =
+    StreamProvider.family<List<MealComboTemplateModel>, String>((ref, userId) {
+  if (!FirebaseConfig.isFirebaseInitialized || userId.isEmpty) {
+    return Stream.value(const []);
+  }
+  return ref
+      .watch(mealComboTemplateRepositoryProvider)
+      .streamPatientCustomTemplates(userId)
+      .handleError((_) => <MealComboTemplateModel>[]);
+});
+
 /// Manages reusable Breakfast, Lunch, and Dinner meal combo templates in
 /// `/meal_combo_templates`.
 class MealComboTemplateRepository {
@@ -31,12 +42,38 @@ class MealComboTemplateRepository {
         .snapshots()
         .map((snap) {
       if (snap.docs.isEmpty) {
-        return List<MealComboTemplateModel>.from(starterTemplates);
+        return const <MealComboTemplateModel>[];
       }
       final list = snap.docs
           .map((d) => MealComboTemplateModel.fromMap(d.data(), d.id))
           .toList();
       list.sort((a, b) => a.name.compareTo(b.name));
+      return list;
+    });
+  }
+
+  Stream<List<MealComboTemplateModel>> streamPatientCustomTemplates(
+    String userId, {
+    int limit = 100,
+  }) {
+    if (userId.isEmpty) return Stream.value(const []);
+    return _firestore
+        .collection('meal_combo_templates')
+        .where('targetUserId', isEqualTo: userId)
+        .limit(limit)
+        .snapshots()
+        .map((snap) {
+      final list = snap.docs
+          .map((d) => MealComboTemplateModel.fromMap(d.data(), d.id))
+          .toList();
+      list.sort((a, b) {
+        final ua = a.updatedAt;
+        final ub = b.updatedAt;
+        if (ua == null && ub == null) return a.name.compareTo(b.name);
+        if (ua == null) return 1;
+        if (ub == null) return -1;
+        return ub.compareTo(ua);
+      });
       return list;
     });
   }

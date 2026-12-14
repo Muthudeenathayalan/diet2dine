@@ -14,7 +14,7 @@ import 'package:nourish/features/health_trackers/repositories/health_tracker_rep
 class BglTrackerScreen extends ConsumerWidget {
   const BglTrackerScreen({super.key});
 
-  void _showLogDialog(BuildContext context, WidgetRef ref) {
+  Future<void> _showLogDialog(BuildContext context, WidgetRef ref) async {
     final readingController = TextEditingController();
     final customContextController = TextEditingController();
     const contexts = [
@@ -28,11 +28,13 @@ class BglTrackerScreen extends ConsumerWidget {
     String contextType = 'Fasting';
     DateTime selectedDateTime = DateTime.now();
     String? errorText;
+    bool isSaving = false;
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setState) => AlertDialog(
           backgroundColor: AppColors.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -177,7 +179,7 @@ class BglTrackerScreen extends ConsumerWidget {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
+              onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
               child: const Text(
                 'Cancel',
                 style: TextStyle(color: AppColors.textSecondary),
@@ -187,50 +189,95 @@ class BglTrackerScreen extends ConsumerWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
               ),
-              onPressed: () async {
-                final reading = double.tryParse(readingController.text.trim());
-                if (reading == null || reading <= 0 || reading > 1000) {
-                  setState(() {
-                    errorText = 'Enter a valid reading between 1 and 1000 mg/dL.';
-                  });
-                  return;
-                }
-                final customCtx = customContextController.text.trim();
-                if (contextType == 'Custom' && customCtx.isEmpty) {
-                  setState(() {
-                    errorText = 'Please specify your custom measurement context.';
-                  });
-                  return;
-                }
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final reading = double.tryParse(
+                        readingController.text.trim(),
+                      );
+                      if (reading == null || reading <= 0 || reading > 1000) {
+                        setState(() {
+                          errorText =
+                              'Enter a valid reading between 1 and 1000 mg/dL.';
+                        });
+                        return;
+                      }
+                      final customCtx = customContextController.text.trim();
+                      if (contextType == 'Custom' && customCtx.isEmpty) {
+                        setState(() {
+                          errorText =
+                              'Please specify your custom measurement context.';
+                        });
+                        return;
+                      }
 
-                final user = ref.read(currentUserModelProvider).value;
-                if (user != null) {
-                  final dateStr = DateFormat(
-                    'yyyy-MM-dd',
-                  ).format(selectedDateTime);
-                  final log = BglLog(
-                    id: '',
-                    userId: user.uid,
-                    date: dateStr,
-                    levelMgDl: reading,
-                    unit: 'mg/dL',
-                    context: contextType,
-                    customContext: contextType == 'Custom' ? customCtx : null,
-                    timestamp: selectedDateTime,
-                  );
-                  await ref.read(healthTrackerRepositoryProvider).logBgl(log);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                }
-              },
-              child: const Text(
-                'Save BGL',
-                style: TextStyle(color: Colors.white),
+                      final uid =
+                          ref.read(currentUserModelProvider).value?.uid ??
+                          ref.read(authStateProvider).value?.uid;
+                      if (uid == null || uid.isEmpty) {
+                        setState(() {
+                          errorText =
+                              'Please wait a moment or sign in again to save BGL.';
+                        });
+                        return;
+                      }
+
+                      setState(() {
+                        isSaving = true;
+                        errorText = null;
+                      });
+                      try {
+                        final dateStr = DateFormat(
+                          'yyyy-MM-dd',
+                        ).format(selectedDateTime);
+                        final log = BglLog(
+                          id: '',
+                          userId: uid,
+                          date: dateStr,
+                          levelMgDl: reading,
+                          unit: 'mg/dL',
+                          context: contextType,
+                          customContext:
+                              contextType == 'Custom' ? customCtx : null,
+                          timestamp: selectedDateTime,
+                        );
+                        await ref
+                            .read(healthTrackerRepositoryProvider)
+                            .logBgl(log);
+                        ref.invalidate(bglLogsProvider);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Saved ${reading.toStringAsFixed(0)} mg/dL ($contextType).',
+                              ),
+                              backgroundColor: AppColors.primary,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setState(() {
+                            isSaving = false;
+                            errorText = 'Could not save BGL reading: $e';
+                          });
+                        }
+                      }
+                    },
+              child: Text(
+                isSaving ? 'Saving...' : 'Save BGL',
+                style: const TextStyle(color: Colors.white),
               ),
             ),
           ],
         ),
       ),
     );
+    } finally {
+      readingController.dispose();
+      customContextController.dispose();
+    }
   }
 
   @override
@@ -262,12 +309,15 @@ class BglTrackerScreen extends ConsumerWidget {
               error: (e, _) => Text('Error: $e'),
               data: (logs) {
                 final latest = logs.isNotEmpty ? logs.first : null;
-                final level = latest?.levelMgDl ?? 95.0;
-                final ctxType = latest?.displayContext ?? 'Fasting';
+                final level = latest?.levelMgDl;
+                final ctxType = latest?.displayContext ?? 'No Reading Logged';
 
                 Color statusColor;
                 String statusLabel;
-                if (level < 70) {
+                if (level == null) {
+                  statusColor = AppColors.textSecondary;
+                  statusLabel = 'Tap below to record';
+                } else if (level < 70) {
                   statusColor = Colors.orange;
                   statusLabel = 'Low Glucose';
                 } else if (level <= 125) {
@@ -300,7 +350,7 @@ class BglTrackerScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            '$level mg/dL',
+                            level != null ? '$level mg/dL' : '-- mg/dL',
                             style: AppTypography.serifHeading(
                               fontSize: 34,
                               color: AppColors.primary,
@@ -394,22 +444,26 @@ class BglTrackerScreen extends ConsumerWidget {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${log.levelMgDl} ${log.unit}',
-                                    style: AppTypography.title(
-                                      fontSize: 17,
-                                      color: AppColors.primary,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${log.levelMgDl} ${log.unit}',
+                                      style: AppTypography.title(
+                                        fontSize: 17,
+                                        color: AppColors.primary,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    '${log.displayContext} • ${DateFormat('MMM d, yyyy • h:mm a').format(log.timestamp)}',
-                                    style: AppTypography.caption(fontSize: 13),
-                                  ),
-                                ],
+                                    Text(
+                                      '${log.displayContext} • ${DateFormat('MMM d, yyyy • h:mm a').format(log.timestamp)}',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.caption(fontSize: 13),
+                                    ),
+                                  ],
+                                ),
                               ),
+                              const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,

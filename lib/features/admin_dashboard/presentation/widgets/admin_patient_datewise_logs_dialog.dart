@@ -339,9 +339,10 @@ class _AdminPatientDatewiseLogsDialogState
     bool saving = false;
     final staff = ref.read(currentUserModelProvider).value;
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: AdminColors.surfaceLight,
           title: Text('Review Meal: ${log.mealName}'),
@@ -403,7 +404,9 @@ class _AdminPatientDatewiseLogsDialogState
                           );
                         }
                       } catch (e) {
-                        setLocal(() => saving = false);
+                        if (ctx.mounted) {
+                          setLocal(() => saving = false);
+                        }
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text('Error saving review: $e')),
@@ -417,6 +420,9 @@ class _AdminPatientDatewiseLogsDialogState
         ),
       ),
     );
+    } finally {
+      ctrl.dispose();
+    }
   }
 
   void _pickCustomDate() async {
@@ -439,7 +445,7 @@ class _AdminPatientDatewiseLogsDialogState
       },
     );
 
-    if (picked != null && picked != _selectedDate) {
+    if (picked != null && picked != _selectedDate && mounted) {
       setState(() => _selectedDate = picked);
       _fetchLogsForDate(picked);
     }
@@ -787,17 +793,17 @@ class _AdminPatientDatewiseLogsDialogState
                                 slotColor: slotDef['color'] as Color,
                                 mealName: mealTitle,
                                 portion: portionText,
-                                calories: prescribed?.calories != null
-                                    ? '${prescribed!.calories} kcal'
+                                calories: prescribed?.effectiveCalories != null
+                                    ? '${prescribed!.effectiveCalories} kcal'
                                     : '--',
-                                protein: prescribed?.proteinGrams != null
-                                    ? '${prescribed!.proteinGrams}g'
+                                protein: prescribed?.effectiveProtein != null
+                                    ? '${prescribed!.effectiveProtein!.toStringAsFixed(1)}g'
                                     : '--',
-                                carbs: prescribed?.carbsGrams != null
-                                    ? '${prescribed!.carbsGrams}g'
+                                carbs: prescribed?.effectiveCarbs != null
+                                    ? '${prescribed!.effectiveCarbs!.toStringAsFixed(1)}g'
                                     : '--',
-                                fat: prescribed?.fatsGrams != null
-                                    ? '${prescribed!.fatsGrams}g'
+                                fat: prescribed?.effectiveFats != null
+                                    ? '${prescribed!.effectiveFats!.toStringAsFixed(1)}g'
                                     : '--',
                                 log: log,
                               ),

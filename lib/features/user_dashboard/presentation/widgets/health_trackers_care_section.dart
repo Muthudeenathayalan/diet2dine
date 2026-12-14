@@ -45,6 +45,7 @@ class HealthTrackersCareSection extends StatelessWidget {
   final String followUpMetric;
   final bool isWide;
   final bool showHeader;
+  final bool showSelfFoodLog;
 
   const HealthTrackersCareSection({
     super.key,
@@ -53,6 +54,7 @@ class HealthTrackersCareSection extends StatelessWidget {
     required this.followUpMetric,
     this.isWide = false,
     this.showHeader = true,
+    this.showSelfFoodLog = true,
   });
 
   @override
@@ -101,6 +103,15 @@ class HealthTrackersCareSection extends StatelessWidget {
     ];
 
     final accountTools = <_CareToolItem>[
+      if (showSelfFoodLog)
+        _CareToolItem(
+          title: 'Self Food Log',
+          metric: 'Personal Intake Diary',
+          emblem: ClinicalEmblemType.recipes,
+          accent: const Color(0xFF047857),
+          tintBg: isDark ? const Color(0xFF13261F) : const Color(0xFFEAF7F1),
+          route: '/self-food-log',
+        ),
       _CareToolItem(
         title: 'SKS Habits',
         metric: followUpMetric,

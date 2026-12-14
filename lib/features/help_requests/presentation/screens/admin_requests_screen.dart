@@ -29,6 +29,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
   final Map<String, TextEditingController> _responseControllers = {};
   final Map<String, TextEditingController> _bookingNoteControllers = {};
   final Map<String, TextEditingController> _bookingTimeControllers = {};
+  final Map<String, String> _selectedBookingDates = {};
   final Set<String> _busyBookingIds = {};
   final Set<String> _busyRequestIds = {};
   final Set<String> _markedReadRequestIds = {};
@@ -140,10 +141,17 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
             ?.where((b) => b.status.toLowerCase() == 'pending')
             .length ??
         0;
-    final pendingIntakeCount = (pendingSubsAsync.value?.length ?? 0) +
-        patients
-            .where((p) => !p.hasActivePlan && p.status == 'submitted')
-            .length;
+    final pendingSubUids =
+        (pendingSubsAsync.value ?? const []).map((s) => s.userId).toSet();
+    final extraPatientPending = patients
+        .where(
+          (p) =>
+              !pendingSubUids.contains(p.uid) &&
+              (p.hasPendingApproval ||
+                  (!p.hasActivePlan && p.status == 'submitted')),
+        )
+        .length;
+    final pendingIntakeCount = pendingSubUids.length + extraPatientPending;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -913,7 +921,7 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
             final noteCtrl = _getBookingNoteController(b.id, b.dietitianNotes ?? '');
             final timeCtrl = _getBookingTimeController(b.id, b.preferredTimeSlot);
             final isBusy = _busyBookingIds.contains(b.id);
-            String selectedDate = b.preferredDate;
+            final selectedDate = _selectedBookingDates[b.id] ?? b.preferredDate;
 
             return StatefulBuilder(
               builder: (ctx, setCardState) => NourishCard(
@@ -982,17 +990,23 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                           icon: const Icon(Icons.calendar_today, size: 16),
                           label: Text('Date: $selectedDate'),
                           onPressed: () async {
+                            final now = DateTime.now();
+                            final today = DateTime(now.year, now.month, now.day);
+                            final last = today.add(const Duration(days: 60));
+                            final parsed = DateTime.tryParse(selectedDate) ??
+                                today.add(const Duration(days: 1));
+                            final safeInitial = parsed.isBefore(today)
+                                ? today
+                                : (parsed.isAfter(last) ? last : parsed);
                             final picked = await showDatePicker(
                               context: ctx,
-                              initialDate: DateTime.tryParse(selectedDate) ??
-                                  DateTime.now().add(const Duration(days: 1)),
-                              firstDate: DateTime.now(),
-                              lastDate:
-                                  DateTime.now().add(const Duration(days: 60)),
+                              initialDate: safeInitial,
+                              firstDate: today,
+                              lastDate: last,
                             );
-                            if (picked != null) {
-                              setCardState(() {
-                                selectedDate =
+                            if (picked != null && mounted) {
+                              setState(() {
+                                _selectedBookingDates[b.id] =
                                     DateFormat('yyyy-MM-dd').format(picked);
                               });
                             }
@@ -1202,12 +1216,34 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () async {
+                    final staffName =
+                        staff?.displayName ?? 'Assigned Nutritionist';
                     await ref
                         .read(clinicalIntakeProvider.notifier)
                         .approvePatientIntake(
                           p.uid,
-                          adminName: staff?.displayName ?? 'Assigned Nutritionist',
+                          adminName: staffName,
                         );
+                    final openIntakeReqs =
+                        (ref.read(allRequestsProvider).value ?? const <HelpRequestModel>[])
+                            .where(
+                              (r) =>
+                                  r.userId == p.uid &&
+                                  r.category == 'clinical_intake_review' &&
+                                  r.status == 'open',
+                            )
+                            .toList();
+                    for (final req in openIntakeReqs) {
+                      await ref
+                          .read(helpRequestControllerProvider.notifier)
+                          .reply(
+                            requestId: req.id,
+                            adminResponse:
+                                'Your Clinical Health Intake has been reviewed and approved by $staffName! Your personalized plan is being prepared.',
+                            adminId: staff?.uid ?? 'staff',
+                            adminName: staffName,
+                          );
+                    }
                   },
                   icon: const Icon(Icons.check_circle_outline, size: 16),
                   label: const Text('Approve Clinical Intake'),
@@ -1244,7 +1280,9 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     ElevatedButton(
                       onPressed: () => ref
@@ -1257,7 +1295,6 @@ class _AdminRequestsScreenState extends ConsumerState<AdminRequestsScreen> {
                           ),
                       child: const Text('Mark Reviewed'),
                     ),
-                    const SizedBox(width: 8),
                     OutlinedButton(
                       onPressed: () => ref
                           .read(questionnaireControllerProvider.notifier)

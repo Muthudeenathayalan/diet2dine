@@ -17,6 +17,8 @@ class MedicationsScreen extends ConsumerWidget {
     final nameController = TextEditingController();
     final dosageController = TextEditingController();
     String timing = 'Morning';
+    bool isSaving = false;
+    String? errorText;
 
     showDialog(
       context: context,
@@ -30,39 +32,54 @@ class MedicationsScreen extends ConsumerWidget {
             'Add Medication / Supplement',
             style: AppTypography.serifHeading(fontSize: 20),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              NourishTextField(
-                label: 'Name',
-                hintText: 'e.g. Vitamin D3 / Calcium',
-                controller: nameController,
-              ),
-              const SizedBox(height: 14),
-              NourishTextField(
-                label: 'Dosage',
-                hintText: 'e.g. 1 Tablet (after breakfast)',
-                controller: dosageController,
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
-                initialValue: timing,
-                decoration: const InputDecoration(
-                  labelText: 'Schedule Timing',
-                  border: OutlineInputBorder(),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                NourishTextField(
+                  label: 'Name',
+                  hintText: 'e.g. Vitamin D3 / Calcium',
+                  controller: nameController,
+                  onChanged: (_) => setState(() => errorText = null),
                 ),
-                items: ['Morning', 'Afternoon', 'Night']
-                    .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => timing = v);
-                },
-              ),
-            ],
+                const SizedBox(height: 14),
+                NourishTextField(
+                  label: 'Dosage',
+                  hintText: 'e.g. 1 Tablet (after breakfast)',
+                  controller: dosageController,
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: timing,
+                  decoration: const InputDecoration(
+                    labelText: 'Schedule Timing',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: ['Morning', 'Afternoon', 'Night']
+                      .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => timing = v);
+                  },
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorText!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
+              onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
               child: const Text(
                 'Cancel',
                 style: TextStyle(color: AppColors.textSecondary),
@@ -72,30 +89,48 @@ class MedicationsScreen extends ConsumerWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
               ),
-              onPressed: () async {
-                final name = nameController.text.trim();
-                final dosage = dosageController.text.trim();
-                if (name.isNotEmpty) {
-                  final user = ref.read(currentUserModelProvider).value;
-                  if (user != null) {
-                    final item = MedicationItem(
-                      id: '',
-                      userId: user.uid,
-                      name: name,
-                      dosage: dosage.isEmpty ? '1 unit' : dosage,
-                      timing: timing,
-                      isTakenToday: false,
-                    );
-                    await ref
-                        .read(healthTrackerRepositoryProvider)
-                        .addMedication(item);
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                  }
-                }
-              },
-              child: const Text(
-                'Add to Schedule',
-                style: TextStyle(color: Colors.white),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final name = nameController.text.trim();
+                      final dosage = dosageController.text.trim();
+                      if (name.isEmpty) {
+                        setState(() => errorText = 'Please enter a medication name.');
+                        return;
+                      }
+                      final uid =
+                          ref.read(currentUserModelProvider).value?.uid ??
+                          ref.read(authStateProvider).value?.uid;
+                      if (uid == null || uid.isEmpty) {
+                        setState(() => errorText = 'Please sign in before adding medications.');
+                        return;
+                      }
+                      setState(() => isSaving = true);
+                      try {
+                        final item = MedicationItem(
+                          id: '',
+                          userId: uid,
+                          name: name,
+                          dosage: dosage.isEmpty ? '1 unit' : dosage,
+                          timing: timing,
+                          isTakenToday: false,
+                        );
+                        await ref
+                            .read(healthTrackerRepositoryProvider)
+                            .addMedication(item);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setState(() {
+                            isSaving = false;
+                            errorText = 'Could not save medication: $e';
+                          });
+                        }
+                      }
+                    },
+              child: Text(
+                isSaving ? 'Saving...' : 'Add to Schedule',
+                style: const TextStyle(color: Colors.white),
               ),
             ),
           ],
@@ -217,6 +252,7 @@ class MedicationsScreen extends ConsumerWidget {
 
                 return Column(
                   children: meds.map((med) {
+                    final takenToday = med.effectiveTakenToday;
                     return NourishCard(
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.all(16),
@@ -224,12 +260,24 @@ class MedicationsScreen extends ConsumerWidget {
                         children: [
                           Checkbox(
                             activeColor: AppColors.primary,
-                            value: med.isTakenToday,
-                            onChanged: (val) {
-                              if (val != null) {
-                                ref
+                            value: takenToday,
+                            onChanged: (val) async {
+                              if (val == null || med.userId == 'demo_martha_72') {
+                                return;
+                              }
+                              try {
+                                await ref
                                     .read(healthTrackerRepositoryProvider)
                                     .toggleMedicationTaken(med.id, val);
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Could not update medication: $e'),
+                                      backgroundColor: AppColors.error,
+                                    ),
+                                  );
+                                }
                               }
                             },
                           ),
@@ -242,7 +290,7 @@ class MedicationsScreen extends ConsumerWidget {
                                   med.name,
                                   style: AppTypography.title(
                                     fontSize: 16,
-                                    decoration: med.isTakenToday
+                                    decoration: takenToday
                                         ? TextDecoration.lineThrough
                                         : null,
                                   ),
@@ -260,17 +308,17 @@ class MedicationsScreen extends ConsumerWidget {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: med.isTakenToday
+                              color: takenToday
                                   ? AppColors.streakCard
                                   : AppColors.card,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: AppColors.border),
                             ),
                             child: Text(
-                              med.isTakenToday ? 'Taken' : 'Pending',
+                              takenToday ? 'Taken' : 'Pending',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: med.isTakenToday
+                                color: takenToday
                                     ? AppColors.primary
                                     : AppColors.textSecondary,
                                 fontWeight: FontWeight.bold,

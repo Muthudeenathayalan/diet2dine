@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -115,8 +116,8 @@ class AdminSettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     _PolicyRow(
-                      label: 'Default Diet Plan Duration',
-                      value: '14 Days (Fixed Breakfast, Lunch & Dinner)',
+                      label: 'Diet Plan Duration & Slots',
+                      value: 'Flexible (7 / 14 / 21 / 30 Days • Custom Circadian Slots)',
                       badgeColor: AdminColors.successFill,
                       badgeTextColor: AdminColors.success,
                     ),
@@ -218,14 +219,20 @@ class AdminSettingsScreen extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    Row(
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
                       children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _openTermsEditorDialog(context, ref),
+                          icon: const Icon(Icons.gavel_rounded, size: 16),
+                          label: const Text('Update Terms & Conditions'),
+                        ),
                         OutlinedButton.icon(
                           onPressed: () => context.push('/today'),
                           icon: const Icon(Icons.smartphone_rounded, size: 16),
                           label: const Text('Open Patient View'),
                         ),
-                        const SizedBox(width: 10),
                         TextButton.icon(
                           onPressed: () async {
                             await ref.read(authControllerProvider.notifier).signOut();
@@ -266,6 +273,105 @@ class AdminSettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _openTermsEditorDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    String initVersion = 'v1.1';
+    String initEffective = '';
+    String initAddendum = '';
+    if (FirebaseConfig.isFirebaseInitialized) {
+      try {
+        final doc = await FirebaseConfig.firestore
+            .collection('clinic_config')
+            .doc('terms_and_conditions')
+            .get();
+        final data = doc.data();
+        if (data != null) {
+          initVersion = (data['version'] as String? ?? 'v1.1').trim();
+          initEffective = (data['effectiveDate'] as String? ?? '').trim();
+          initAddendum = (data['customAddendum'] as String? ?? '').trim();
+        }
+      } catch (_) {}
+    }
+    if (!context.mounted) return;
+    final verCtrl = TextEditingController(text: initVersion);
+    final effCtrl = TextEditingController(text: initEffective);
+    final addCtrl = TextEditingController(text: initAddendum);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Publish Terms & Conditions Update'),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: verCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Version (e.g. v1.1)',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: effCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Effective Date (e.g. 2026-12-09)',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: addCtrl,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Clinic Policy / Terms Addendum',
+                    hintText:
+                        'Any updated policy note shown live inside the Patient App Terms & Conditions screen.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Publish to App'),
+            ),
+          ],
+        ),
+      );
+      if (saved != true || !FirebaseConfig.isFirebaseInitialized) return;
+      await FirebaseConfig.firestore
+          .collection('clinic_config')
+          .doc('terms_and_conditions')
+          .set({
+            'version': verCtrl.text.trim(),
+            'effectiveDate': effCtrl.text.trim(),
+            'customAddendum': addCtrl.text.trim(),
+            'updatedBy':
+                ref.read(currentUserModelProvider).value?.displayName ?? 'Admin',
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Published Terms & Conditions update to Patient App.'),
+          backgroundColor: AdminColors.primary,
+        ),
+      );
+    } finally {
+      verCtrl.dispose();
+      effCtrl.dispose();
+      addCtrl.dispose();
+    }
   }
 }
 

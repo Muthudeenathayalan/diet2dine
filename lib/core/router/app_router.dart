@@ -13,6 +13,7 @@ import 'package:nourish/features/auth/presentation/screens/register_screen.dart'
 import 'package:nourish/features/diet_plans/presentation/screens/user_diet_plan_screen.dart';
 import 'package:nourish/features/meals/presentation/screens/user_progress_screen.dart';
 import 'package:nourish/features/meals/presentation/screens/meal_details_screen.dart';
+import 'package:nourish/features/user_dashboard/presentation/screens/self_food_log_screen.dart';
 import 'package:nourish/features/user_dashboard/presentation/screens/user_follow_up_sks_screen.dart';
 import 'package:nourish/features/user_dashboard/presentation/screens/user_profile_settings_screen.dart';
 import 'package:nourish/features/diet_plans/models/meal_model.dart';
@@ -217,6 +218,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, state) => const _RouterStartupLoadingScreen(),
+      ),
       // Splash Screen Route
       GoRoute(
         path: '/splash',
@@ -312,27 +317,26 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // Standard Focus Plate Dietitian / Care Routes (Lavender Serenity Theme)
       GoRoute(
         path: '/care/overview',
-        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 0)),
+        builder: (context, state) => _wrapAdminPortal(const AdminMainScaffold(initialIndex: 0)),
       ),
       GoRoute(
         path: '/care/users',
-        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 1)),
+        builder: (context, state) => _wrapAdminPortal(const AdminMainScaffold(initialIndex: 1)),
       ),
       GoRoute(
         path: '/care/users/:uid/records',
         builder: (context, state) {
           final uid = state.pathParameters['uid']!;
-          return _wrapAdminPortal(ref, AdminUserDetailsScreen(userId: uid));
+          return _wrapAdminPortal(AdminUserDetailsScreen(userId: uid));
         },
       ),
       GoRoute(
         path: '/care/questions',
-        builder: (context, state) => _wrapAdminPortal(ref, const AdminQuestionnaireEditorScreen()),
+        builder: (context, state) => _wrapAdminPortal(const AdminQuestionnaireEditorScreen()),
       ),
       GoRoute(
         path: '/care/logs',
         builder: (context, state) => _wrapAdminPortal(
-          ref,
           AdminPatientAuditLogsScreen(
             initialUserId: state.uri.queryParameters['userId'],
           ),
@@ -341,7 +345,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/admin/logs',
         builder: (context, state) => _wrapAdminPortal(
-          ref,
           AdminPatientAuditLogsScreen(
             initialUserId: state.uri.queryParameters['userId'],
           ),
@@ -350,37 +353,37 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/care/foods',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'foods')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'foods')),
       ),
       GoRoute(
         path: '/admin/food-library',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'foods')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'foods')),
       ),
       GoRoute(
         path: '/clinical-recipes',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'foods')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'foods')),
       ),
       GoRoute(
         path: '/care/plan-builder',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'plan-builder')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'plan-builder')),
       ),
       GoRoute(
         path: '/admin/plan-builder',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'plan-builder')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'plan-builder')),
       ),
       GoRoute(
         path: '/diet-plan-builder',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'plan-builder')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'plan-builder')),
       ),
       GoRoute(
         path: '/admin/plan-editor',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'plan-builder')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'plan-builder')),
       ),
       GoRoute(
         path: '/care/users/:uid/plan',
@@ -388,7 +391,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           final uid = state.pathParameters['uid']!;
           final userName = state.uri.queryParameters['name'] ?? 'Patient';
           return _wrapAdminPortal(
-            ref,
             AdminMainScaffold(
               initialSection: 'plan-builder',
               initialPatientId: uid,
@@ -400,17 +402,17 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/care/dietitians',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'dietitians')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'dietitians')),
       ),
       GoRoute(
         path: '/care/requests',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'requests')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'requests')),
       ),
       GoRoute(
         path: '/care/reports-billing',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'reports-billing')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'reports-billing')),
       ),
 
       // Legacy & Aliased Routes for Backwards Compatibility
@@ -480,27 +482,27 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/admin',
-        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 0)),
+        builder: (context, state) => _wrapAdminPortal(const AdminMainScaffold(initialIndex: 0)),
       ),
       GoRoute(
         path: '/admin/users',
-        builder: (context, state) => _wrapAdminPortal(ref, const AdminMainScaffold(initialIndex: 1)),
+        builder: (context, state) => _wrapAdminPortal(const AdminMainScaffold(initialIndex: 1)),
       ),
       GoRoute(
         path: '/admin/user/:userId',
         builder: (context, state) {
           final userId = state.pathParameters['userId']!;
-          return _wrapAdminPortal(ref, AdminUserDetailsScreen(userId: userId));
+          return _wrapAdminPortal(AdminUserDetailsScreen(userId: userId));
         },
       ),
       GoRoute(
         path: '/admin/questionnaire-editor',
-        builder: (context, state) => _wrapAdminPortal(ref, const AdminQuestionnaireEditorScreen()),
+        builder: (context, state) => _wrapAdminPortal(const AdminQuestionnaireEditorScreen()),
       ),
       GoRoute(
         path: '/admin/requests',
         builder: (context, state) =>
-            _wrapAdminPortal(ref, const AdminMainScaffold(initialSection: 'requests')),
+            _wrapAdminPortal(const AdminMainScaffold(initialSection: 'requests')),
       ),
       GoRoute(
         path: '/consult-nutritionist',
@@ -568,6 +570,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             _mildTransitionPage(state, const BillScreen()),
       ),
       GoRoute(
+        path: '/self-food-log',
+        pageBuilder: (context, state) =>
+            _mildTransitionPage(state, const SelfFoodLogScreen()),
+      ),
+      GoRoute(
         path: '/terms',
         pageBuilder: (context, state) =>
             _mildTransitionPage(state, const TermsConditionsScreen()),
@@ -578,7 +585,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           final userId = state.pathParameters['userId']!;
           final userName = state.uri.queryParameters['name'] ?? 'Patient';
           return _wrapAdminPortal(
-            ref,
             AdminMainScaffold(
               initialSection: 'plan-builder',
               initialPatientId: userId,
@@ -588,14 +594,54 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
     ],
+    errorBuilder: (context, state) => Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.explore_off_rounded, size: 48, color: Colors.grey),
+              const SizedBox(height: 12),
+              Text(
+                'Page not found',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: () => context.go('/splash'),
+                child: const Text('Return to Home'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 });
 
-Widget _wrapAdminPortal(Ref ref, Widget child) {
-  final fontScale = ref.watch(accessibilityProvider).fontScaleMultiplier;
-  return Theme(
-    data: AppTheme.adminPortalTheme(fontScale: fontScale),
-    child: child,
+class _RouterStartupLoadingScreen extends StatelessWidget {
+  const _RouterStartupLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(
+        child: CircularProgressIndicator(),
+      ),
+    );
+  }
+}
+
+Widget _wrapAdminPortal(Widget child) {
+  return Consumer(
+    builder: (context, ref, _) {
+      final fontScale = ref.watch(accessibilityProvider).fontScaleMultiplier;
+      return Theme(
+        data: AppTheme.adminPortalTheme(fontScale: fontScale),
+        child: child,
+      );
+    },
   );
 }
 

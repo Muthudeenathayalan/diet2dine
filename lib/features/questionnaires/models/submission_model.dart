@@ -1,3 +1,5 @@
+import 'package:nourish/core/utils/firestore_stream_helpers.dart';
+
 class QuestionResponse {
   final String label;
   final dynamic value;
@@ -49,7 +51,9 @@ class QuestionnaireSubmission {
     Map<String, dynamic> map,
     String docId,
   ) {
-    final respRaw = map['responses'] as Map<String, dynamic>? ?? {};
+    final respRaw = map['responses'] is Map
+        ? Map<String, dynamic>.from(map['responses'] as Map)
+        : <String, dynamic>{};
     final parsedResponses = <String, QuestionResponse>{};
     respRaw.forEach((k, v) {
       if (v is Map) {
@@ -70,28 +74,10 @@ class QuestionnaireSubmission {
       status: map['status'] as String? ?? 'submitted',
       adminClarificationRequest: map['adminClarificationRequest'] as String?,
       responses: parsedResponses,
-      submittedAt: map['submittedAt'] != null
-          ? (map['submittedAt'] is DateTime
-                ? map['submittedAt']
-                : (map['submittedAt'].toDate != null
-                      ? map['submittedAt'].toDate()
-                      : null))
-          : null,
-      reviewedAt: map['reviewedAt'] != null
-          ? (map['reviewedAt'] is DateTime
-                ? map['reviewedAt']
-                : (map['reviewedAt'].toDate != null
-                      ? map['reviewedAt'].toDate()
-                      : null))
-          : null,
+      submittedAt: parseFlexibleDateTime(map['submittedAt']),
+      reviewedAt: parseFlexibleDateTime(map['reviewedAt']),
       reviewedBy: map['reviewedBy'] as String?,
-      updatedAt: map['updatedAt'] != null
-          ? (map['updatedAt'] is DateTime
-                ? map['updatedAt']
-                : (map['updatedAt'].toDate != null
-                      ? map['updatedAt'].toDate()
-                      : null))
-          : null,
+      updatedAt: parseFlexibleDateTime(map['updatedAt']),
     );
   }
 
@@ -137,13 +123,7 @@ class QuestionnaireAssignment {
       userId: map['userId'] as String? ?? '',
       assignedBy: map['assignedBy'] as String?,
       status: map['status'] as String? ?? 'assigned',
-      assignedAt: map['assignedAt'] != null
-          ? (map['assignedAt'] is DateTime
-                ? map['assignedAt']
-                : (map['assignedAt'].toDate != null
-                      ? map['assignedAt'].toDate()
-                      : null))
-          : null,
+      assignedAt: parseFlexibleDateTime(map['assignedAt']),
     );
   }
 }

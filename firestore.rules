@@ -56,10 +56,15 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId) || isAssignedDietitian(userId);
 
-      // Patient creates own profile (strictly role: 'user', no assignedAdminId) or Super Admin provisions
+      // Patient creates own profile (strictly role: 'user', no staff/plan escalation) or Super Admin provisions
       allow create: if (isOwner(userId) &&
-        (!request.resource.data.keys().hasAny(['role', 'assignedAdminId']) ||
-          request.resource.data.role == 'user')) ||
+        request.resource.data.get('role', 'user') == 'user' &&
+        !request.resource.data.keys().hasAny([
+          'assignedAdminId', 'assignedAdminName',
+          'currentPlanId', 'currentPlanVersion'
+        ]) &&
+        request.resource.data.get('dietitianApproved', false) == false &&
+        request.resource.data.get('hasActivePlan', false) == false) ||
         isSuperAdmin();
 
       // Patient updates own non-privileged fields; Assigned Dietitian updates clinical/plan pointers;
@@ -215,8 +220,12 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         request.resource.data.userId == request.auth.uid || isAssignedDietitian(request.resource.data.userId)
       );
-      allow update, delete: if isAuthenticated() && (
+      allow update: if isAuthenticated() && (
         (resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) ||
+        isAssignedDietitian(resource.data.userId)
+      );
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
         isAssignedDietitian(resource.data.userId)
       );
     }
@@ -279,7 +288,11 @@ service cloud.firestore {
     // 7. Health Trackers, Workout Logs, Medical Reports & Billing Invoices
     // =========================================================================
     match /water_logs/{logId} {
-      allow read: if isAuthenticated() && (
+      allow get: if isAuthenticated() && (
+        (resource == null && (logId.matches('^' + request.auth.uid + '_.*') || isStaff())) ||
+        (resource != null && (resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)))
+      );
+      allow list: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
       allow create: if isAuthenticated() && (
@@ -295,7 +308,11 @@ service cloud.firestore {
     }
 
     match /weight_logs/{logId} {
-      allow read: if isAuthenticated() && (
+      allow get: if isAuthenticated() && (
+        (resource == null && (logId.matches('^' + request.auth.uid + '_.*') || isStaff())) ||
+        (resource != null && (resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)))
+      );
+      allow list: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
       allow create: if isAuthenticated() && (
@@ -311,7 +328,11 @@ service cloud.firestore {
     }
 
     match /step_logs/{logId} {
-      allow read: if isAuthenticated() && (
+      allow get: if isAuthenticated() && (
+        (resource == null && (logId.matches('^' + request.auth.uid + '_.*') || isStaff())) ||
+        (resource != null && (resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)))
+      );
+      allow list: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
       allow create: if isAuthenticated() && (
@@ -327,7 +348,11 @@ service cloud.firestore {
     }
 
     match /sleep_logs/{logId} {
-      allow read: if isAuthenticated() && (
+      allow get: if isAuthenticated() && (
+        (resource == null && (logId.matches('^' + request.auth.uid + '_.*') || isStaff())) ||
+        (resource != null && (resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)))
+      );
+      allow list: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
       allow create: if isAuthenticated() && (
@@ -343,7 +368,11 @@ service cloud.firestore {
     }
 
     match /bgl_logs/{logId} {
-      allow read: if isAuthenticated() && (
+      allow get: if isAuthenticated() && (
+        (resource == null && (logId.matches('^' + request.auth.uid + '_.*') || isStaff())) ||
+        (resource != null && (resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)))
+      );
+      allow list: if isAuthenticated() && (
         resource.data.userId == request.auth.uid || isAssignedDietitian(resource.data.userId)
       );
       allow create: if isAuthenticated() && (
@@ -446,6 +475,11 @@ service cloud.firestore {
     match /intakeTemplates/{templateId} {
       allow read: if isAuthenticated();
       allow write: if isSuperAdmin();
+    }
+
+    match /clinic_config/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
     }
 
     match /master_recipes/{recipeId} {

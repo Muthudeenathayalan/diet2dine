@@ -287,6 +287,7 @@ class MedicationItem {
   final String dosage;
   final String timing; // 'Morning', 'Afternoon', 'Night'
   final bool isTakenToday;
+  final String? lastTakenDate;
 
   MedicationItem({
     required this.id,
@@ -295,17 +296,30 @@ class MedicationItem {
     required this.dosage,
     required this.timing,
     this.isTakenToday = false,
+    this.lastTakenDate,
   });
+
+  bool get effectiveTakenToday {
+    if (!isTakenToday) return false;
+    if (lastTakenDate == null || lastTakenDate!.isEmpty) return true;
+    final now = DateTime.now();
+    final today =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    return lastTakenDate == today;
+  }
 
   factory MedicationItem.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+    final rawTaken = data['isTakenToday'] ?? false;
+    final rawDate = data['lastTakenDate'] as String?;
     return MedicationItem(
       id: doc.id,
       userId: data['userId'] ?? '',
       name: data['name'] ?? '',
       dosage: data['dosage'] ?? '',
       timing: data['timing'] ?? 'Morning',
-      isTakenToday: data['isTakenToday'] ?? false,
+      isTakenToday: rawTaken,
+      lastTakenDate: rawDate,
     );
   }
 
@@ -315,6 +329,7 @@ class MedicationItem {
     'dosage': dosage,
     'timing': timing,
     'isTakenToday': isTakenToday,
+    if (lastTakenDate != null) 'lastTakenDate': lastTakenDate,
     'updatedAt': FieldValue.serverTimestamp(),
   };
 }
@@ -504,6 +519,8 @@ class MedicalReportItem {
   final String fileUrl;
   final String storagePath;
   final String uploadedBy;
+  final String? uploadedByName;
+  final String? patientName;
   final String status; // 'Pending Review', 'Reviewed'
   final String? clinicalNotes;
   final DateTime createdAt;
@@ -517,6 +534,8 @@ class MedicalReportItem {
     required this.fileUrl,
     required this.storagePath,
     required this.uploadedBy,
+    this.uploadedByName,
+    this.patientName,
     this.status = 'Pending Review',
     this.clinicalNotes,
     required this.createdAt,
@@ -533,6 +552,8 @@ class MedicalReportItem {
       fileUrl: data['fileUrl'] as String? ?? '',
       storagePath: data['storagePath'] as String? ?? '',
       uploadedBy: data['uploadedBy'] as String? ?? '',
+      uploadedByName: data['uploadedByName'] as String?,
+      patientName: data['patientName'] as String?,
       status: data['status'] as String? ?? 'Pending Review',
       clinicalNotes: data['clinicalNotes'] as String?,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -547,6 +568,10 @@ class MedicalReportItem {
     'fileUrl': fileUrl,
     'storagePath': storagePath,
     'uploadedBy': uploadedBy,
+    if (uploadedByName != null && uploadedByName!.trim().isNotEmpty)
+      'uploadedByName': uploadedByName!.trim(),
+    if (patientName != null && patientName!.trim().isNotEmpty)
+      'patientName': patientName!.trim(),
     'status': status,
     if (clinicalNotes != null) 'clinicalNotes': clinicalNotes,
     'createdAt': FieldValue.serverTimestamp(),

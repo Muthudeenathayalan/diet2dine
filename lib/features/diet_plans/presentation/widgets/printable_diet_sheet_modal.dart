@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../models/meal_model.dart';
 
 /// Printable Refrigerator Diet Sheet.
 /// Generates an aesthetic, clinical-grade 1-page summary of the patient's
@@ -10,19 +11,25 @@ class PrintableDietSheetModal extends StatelessWidget {
   final String patientName;
   final String dailyCalories;
   final String dailyProtein;
+  final String dietitianName;
+  final List<MealModel> meals;
 
   const PrintableDietSheetModal({
     super.key,
-    this.patientName = 'Valued Patient',
-    this.dailyCalories = '1,450 kcal',
-    this.dailyProtein = '65g - 75g',
+    this.patientName = 'Patient',
+    this.dailyCalories = 'Not set',
+    this.dailyProtein = 'Not set',
+    this.dietitianName = 'Diet2Dine Care Team',
+    this.meals = const [],
   });
 
   static Future<void> show(
     BuildContext context, {
-    String patientName = 'Valued Patient',
-    String dailyCalories = '1,450 kcal',
-    String dailyProtein = '65g - 75g',
+    String patientName = 'Patient',
+    String dailyCalories = 'Not set',
+    String dailyProtein = 'Not set',
+    String dietitianName = 'Diet2Dine Care Team',
+    List<MealModel> meals = const [],
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -32,49 +39,41 @@ class PrintableDietSheetModal extends StatelessWidget {
         patientName: patientName,
         dailyCalories: dailyCalories,
         dailyProtein: dailyProtein,
+        dietitianName: dietitianName,
+        meals: meals,
       ),
     );
   }
 
   void _copyDietSheet(BuildContext context) {
-    final text = '''
-DIET2DINE CLINICAL NUTRITION PRESCRIPTION
-========================================
-Patient: $patientName
-Daily Target: $dailyCalories | Protein: $dailyProtein
-Clinical Dietitian: Dr. Sarah Patel, RD
-
-DAILY MEAL SCHEDULE:
-----------------------------------------
-1. BREAKFAST (11:00 AM)
-   - Combo 1: 2 Rawa/Millet Dosa (Medium)
-   - 1 Katori Tomato/Mint Chutney (50g)
-   - 1 Organic Boiled Egg (or Sprouts)
-   - Guideline: Drink 250ml warm water 20 mins prior.
-
-2. LUNCH (03:00 PM)
-   - Combo 1: 1 Bowl Tempered Curd Rice / Pulao
-   - 1 Katori French Beans / Carrot Poriyal
-   - 1 Roasted Urad Papad (Zero oil)
-   - Guideline: Mindful eating; chew each morsel.
-
-3. DINNER (07:45 PM)
-   - Combo 1: 1 Bowl Pumpkin Millet Pasta / 2 Phulkas
-   - 1 Bowl Palak Paneer / Soya Bhurji
-   - 1 Small Bowl Fresh Cucumber-Carrot Salad
-   - Guideline: Complete dinner min 2 hrs before sleep.
-
-4. BEDTIME INFUSION (09:30 PM)
-   - 1 Glass Warm Golden Turmeric Haldi Doodh
-   - 4 Overnight Soaked Almonds + 1 Walnut
-   - Guideline: 30-min screen-free wind-down.
-
-CLINICAL GOLDEN RULES:
-- Minimum 2.5 - 3.0 Liters water spaced between meals.
-- Strictly adhere to Katori (150ml) & Bowl (250ml) measures.
-- Record every meal in Diet2Dine within 30 mins.
-========================================
-''';
+    final buf = StringBuffer()
+      ..writeln('DIET2DINE CLINICAL NUTRITION PRESCRIPTION')
+      ..writeln('========================================')
+      ..writeln('Patient: $patientName')
+      ..writeln('Daily Target: $dailyCalories | Protein: $dailyProtein')
+      ..writeln('Clinical Dietitian: $dietitianName\n')
+      ..writeln('DAILY MEAL SCHEDULE:')
+      ..writeln('----------------------------------------');
+    if (meals.isEmpty) {
+      buf.writeln('No diet plan published yet.');
+    } else {
+      for (int i = 0; i < meals.length; i++) {
+        final m = meals[i];
+        final slotLabel =
+            (m.customSlotName?.trim().isNotEmpty == true)
+                ? m.customSlotName!.trim().toUpperCase()
+                : m.mealType.toUpperCase();
+        buf.writeln('${i + 1}. $slotLabel (${m.time})');
+        buf.writeln('   - ${m.name}');
+        if (m.portion.isNotEmpty) buf.writeln('   - Portion: ${m.portion}');
+        if (m.dietitianNote.isNotEmpty) {
+          buf.writeln('   - Note: ${m.dietitianNote}');
+        }
+        buf.writeln('');
+      }
+    }
+    buf.writeln('========================================');
+    final text = buf.toString();
 
     Clipboard.setData(ClipboardData(text: text));
     HapticFeedback.mediumImpact();
@@ -340,61 +339,76 @@ CLINICAL GOLDEN RULES:
 
                           const SizedBox(height: 16),
 
-                          // Meal Schedules
-                          _buildMealScheduleCard(
-                            mealTime: '11:00 AM',
-                            mealName: 'BREAKFAST',
-                            icon: Icons.wb_sunny_rounded,
-                            accentColor: Colors.amber[700]!,
-                            comboTitle: 'Dosa, Chutney & Egg Whites',
-                            portions:
-                                '2 Medium Rawa/Millet Dosa • 1 Katori Chutney (50g) • 1 Boiled Egg',
-                            clinicalNote:
-                                'Drink 250ml warm jeera/ajwain water 20 mins prior.',
-                            isDark: isDark,
-                          ),
-                          const SizedBox(height: 10),
-
-                          _buildMealScheduleCard(
-                            mealTime: '03:00 PM',
-                            mealName: 'LUNCH',
-                            icon: Icons.lunch_dining_rounded,
-                            accentColor: const Color(0xFFF97316),
-                            comboTitle: 'Tempered Curd Rice & French Beans',
-                            portions:
-                                '1 Bowl Curd Rice / Pulao • 1 Katori Poriyal / Dal • 1 Roasted Papad',
-                            clinicalNote:
-                                'Mindful eating; 20 minutes duration without screens.',
-                            isDark: isDark,
-                          ),
-                          const SizedBox(height: 10),
-
-                          _buildMealScheduleCard(
-                            mealTime: '07:45 PM',
-                            mealName: 'DINNER',
-                            icon: Icons.dinner_dining_rounded,
-                            accentColor: const Color(0xFF6366F1),
-                            comboTitle: 'Pumpkin Millet Pasta / Phulka Thali',
-                            portions:
-                                '1 Bowl Pasta or 2 Phulkas • 1 Bowl Palak Paneer • Green Salad',
-                            clinicalNote:
-                                'Finish dinner at least 2 hours before bedtime.',
-                            isDark: isDark,
-                          ),
-                          const SizedBox(height: 10),
-
-                          _buildMealScheduleCard(
-                            mealTime: '09:30 PM',
-                            mealName: 'BEDTIME INFUSION',
-                            icon: Icons.bedtime_rounded,
-                            accentColor: const Color(0xFF8B5CF6),
-                            comboTitle: 'Golden Turmeric Haldi Doodh',
-                            portions:
-                                '1 Cup Warm Milk / Chamomile • 4 Soaked Almonds • 1 Walnut',
-                            clinicalNote:
-                                'Promotes restorative sleep and gut repair.',
-                            isDark: isDark,
-                          ),
+                          // Meal Schedules from actual published DietPlanModel
+                          if (meals.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppColors.backgroundDark
+                                    : AppColors.backgroundLight,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: primaryColor.withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: Text(
+                                'No meals published yet. Once your Nutritionist publishes your diet plan, your full daily meal schedule will appear here.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: secondaryTextColor,
+                                ),
+                              ),
+                            )
+                          else
+                            for (int i = 0; i < meals.length; i++) ...[
+                              () {
+                                final m = meals[i];
+                                final slotHeading =
+                                    (m.customSlotName?.trim().isNotEmpty == true)
+                                        ? m.customSlotName!.trim().toUpperCase()
+                                        : m.mealType.toUpperCase();
+                                final lowerType = m.mealType.toLowerCase();
+                                final IconData mealIcon =
+                                    lowerType.contains('breakfast') ||
+                                            lowerType.contains('early')
+                                        ? Icons.wb_sunny_rounded
+                                        : lowerType.contains('lunch')
+                                            ? Icons.lunch_dining_rounded
+                                            : lowerType.contains('bed')
+                                                ? Icons.bedtime_rounded
+                                                : Icons.dinner_dining_rounded;
+                                final Color accent =
+                                    lowerType.contains('breakfast') ||
+                                            lowerType.contains('early')
+                                        ? Colors.amber[700]!
+                                        : lowerType.contains('lunch')
+                                            ? const Color(0xFFF97316)
+                                            : lowerType.contains('bed')
+                                                ? const Color(0xFF8B5CF6)
+                                                : const Color(0xFF6366F1);
+                                final portionsText = m.portion.isNotEmpty
+                                    ? m.portion
+                                    : m.foodItems
+                                        .map((fi) => fi.summaryLine)
+                                        .join(' • ');
+                                return _buildMealScheduleCard(
+                                  mealTime: m.time,
+                                  mealName: slotHeading,
+                                  icon: mealIcon,
+                                  accentColor: accent,
+                                  comboTitle: m.name,
+                                  portions: portionsText.isNotEmpty
+                                      ? portionsText
+                                      : m.description,
+                                  clinicalNote: m.dietitianNote.isNotEmpty
+                                      ? m.dietitianNote
+                                      : 'Follow prescribed portion and meal timing.',
+                                  isDark: isDark,
+                                );
+                              }(),
+                              const SizedBox(height: 10),
+                            ],
 
                           const SizedBox(height: 16),
 

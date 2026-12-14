@@ -5,9 +5,10 @@ import '../../../../core/firebase/firebase_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
-import '../../../diet_plans/data/clinical_recipes_data.dart';
+import '../../../diet_plans/data/micronutrients_reference_data.dart';
 import '../../../diet_plans/models/clinical_recipe_model.dart';
 import '../../../diet_plans/models/meal_combo_models.dart';
+import '../../../diet_plans/presentation/widgets/serving_measurements_chart_sheet.dart';
 import '../../../diet_plans/repositories/recipe_repository.dart';
 import '../../controllers/food_tracking_carousel_controller.dart';
 import '../../models/food_combination_model.dart';
@@ -62,14 +63,221 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
 
   double _carbsGrams = 0.0;
   double _fatsGrams = 0.0;
+  double _fibreGrams = 0.0;
+  double _microScaleFactor = 1.0;
+  double _ironMg = 0.0;
+  double _calciumMg = 0.0;
+  double _vitaminCMg = 0.0;
+  double _potassiumMg = 0.0;
+  double _folateMcg = 0.0;
   bool _manualNutritionOverride = false;
   ClinicalRecipeModel? _matchedRecipe;
   String? _calcStatusNote;
 
   static const List<_QuickPreset> _quickPresets = [
+    // Juices & Infusions (with verified 250 ml glass / volume / katori / cup conversions)
+    _QuickPreset(
+      label: 'ABC Beet-Carrot Juice',
+      emoji: '🧃',
+      group: 'juice',
+      unit: FoodMeasurementUnits.glass,
+      qty: '1',
+      type: 'drink',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      caloriesPerRef: 92,
+      proteinPerRef: 1.8,
+      carbsPerRef: 21.0,
+      fatsPerRef: 0.3,
+      fiberPerRef: 2.8,
+      conversions: {
+        'glass': 250,
+        'cups': 240,
+        'bowl': 250,
+        'katori': 150,
+      },
+    ),
+    _QuickPreset(
+      label: 'Ash Gourd Juice',
+      emoji: '🥒',
+      group: 'juice',
+      unit: FoodMeasurementUnits.glass,
+      qty: '1',
+      type: 'drink',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      caloriesPerRef: 32,
+      proteinPerRef: 0.9,
+      carbsPerRef: 6.8,
+      fatsPerRef: 0.2,
+      fiberPerRef: 1.6,
+      conversions: {'glass': 250, 'cups': 240, 'bowl': 250, 'katori': 150},
+    ),
+    _QuickPreset(
+      label: 'Amla Mint Juice',
+      emoji: '🍏',
+      group: 'juice',
+      unit: FoodMeasurementUnits.glass,
+      qty: '1',
+      type: 'drink',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      caloriesPerRef: 44,
+      proteinPerRef: 0.8,
+      carbsPerRef: 9.8,
+      fatsPerRef: 0.2,
+      fiberPerRef: 2.2,
+      conversions: {'glass': 250, 'cups': 240, 'katori': 150, 'tablespoons': 15},
+    ),
+    _QuickPreset(
+      label: 'Spinach Cucumber Green Juice',
+      emoji: '🥬',
+      group: 'juice',
+      unit: FoodMeasurementUnits.glass,
+      qty: '1',
+      type: 'drink',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      caloriesPerRef: 48,
+      proteinPerRef: 2.4,
+      carbsPerRef: 8.6,
+      fatsPerRef: 0.4,
+      fiberPerRef: 2.6,
+      conversions: {'glass': 250, 'cups': 240, 'bowl': 250, 'katori': 150},
+    ),
+    _QuickPreset(
+      label: 'Tender Coconut Water',
+      emoji: '🥥',
+      group: 'juice',
+      unit: FoodMeasurementUnits.glass,
+      qty: '1',
+      type: 'drink',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      caloriesPerRef: 48,
+      proteinPerRef: 1.7,
+      carbsPerRef: 9.6,
+      fatsPerRef: 0.5,
+      fiberPerRef: 2.5,
+      conversions: {'glass': 250, 'cups': 240},
+    ),
+    _QuickPreset(
+      label: 'Buttermilk / Chaas',
+      emoji: '🥛',
+      group: 'juice',
+      unit: FoodMeasurementUnits.glass,
+      qty: '1',
+      type: 'drink',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      caloriesPerRef: 65,
+      proteinPerRef: 3.4,
+      carbsPerRef: 5.2,
+      fatsPerRef: 3.1,
+      fiberPerRef: 0.2,
+      conversions: {'glass': 250, 'cups': 240, 'katori': 150},
+    ),
+    _QuickPreset(
+      label: 'Jeera-Ajwain Detox Water',
+      emoji: '🫖',
+      group: 'juice',
+      unit: FoodMeasurementUnits.glass,
+      qty: '1',
+      type: 'drink',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      caloriesPerRef: 12,
+      proteinPerRef: 0.4,
+      carbsPerRef: 2.1,
+      fatsPerRef: 0.2,
+      fiberPerRef: 0.5,
+      conversions: {'glass': 250, 'cups': 240},
+    ),
+    // Food Combinations (with household bowl / katori / serving conversions)
+    _QuickPreset(
+      label: 'Idli & Sambar Combo',
+      emoji: '🍽️',
+      group: 'combo',
+      unit: FoodMeasurementUnits.servings,
+      qty: '1',
+      type: 'tiffin',
+      refQty: 1,
+      refUnit: FoodMeasurementUnits.servings,
+      caloriesPerRef: 211,
+      proteinPerRef: 8.5,
+      carbsPerRef: 37.6,
+      fatsPerRef: 2.8,
+      fiberPerRef: 4.4,
+      conversions: {'pieces': 0.5, 'g': 0.004, 'bowl': 1.0, 'katori': 0.5},
+    ),
+    _QuickPreset(
+      label: 'Moong Khichdi & Curd',
+      emoji: '🍲',
+      group: 'combo',
+      unit: FoodMeasurementUnits.bowl,
+      qty: '1',
+      type: 'rice',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.g,
+      caloriesPerRef: 295,
+      proteinPerRef: 11.4,
+      carbsPerRef: 48.0,
+      fatsPerRef: 5.8,
+      fiberPerRef: 5.6,
+      conversions: {'bowl': 250, 'cups': 240, 'katori': 150},
+    ),
+    _QuickPreset(
+      label: 'Ragi Vegetable Pongal',
+      emoji: '🥣',
+      group: 'combo',
+      unit: FoodMeasurementUnits.bowl,
+      qty: '1',
+      type: 'tiffin',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.g,
+      caloriesPerRef: 268,
+      proteinPerRef: 9.2,
+      carbsPerRef: 44.5,
+      fatsPerRef: 5.2,
+      fiberPerRef: 6.4,
+      conversions: {'bowl': 250, 'cups': 240, 'katori': 150},
+    ),
+    _QuickPreset(
+      label: 'Chapati & Dal Combo',
+      emoji: '🫓',
+      group: 'combo',
+      unit: FoodMeasurementUnits.servings,
+      qty: '1',
+      type: 'tiffin',
+      refQty: 1,
+      refUnit: FoodMeasurementUnits.servings,
+      caloriesPerRef: 270,
+      proteinPerRef: 11.2,
+      carbsPerRef: 45.0,
+      fatsPerRef: 4.5,
+      fiberPerRef: 6.8,
+      conversions: {'pieces': 0.5, 'bowl': 1.0, 'katori': 0.6, 'g': 0.0045},
+    ),
+    _QuickPreset(
+      label: 'Steamed Idli',
+      emoji: '🍘',
+      group: 'staple',
+      unit: FoodMeasurementUnits.pieces,
+      qty: '2',
+      type: 'tiffin',
+      refQty: 2,
+      refUnit: FoodMeasurementUnits.pieces,
+      caloriesPerRef: 116,
+      proteinPerRef: 4.0,
+      carbsPerRef: 23.6,
+      fatsPerRef: 0.6,
+      fiberPerRef: 1.8,
+      conversions: {'g': 0.025, 'servings': 1.0},
+    ),
     _QuickPreset(
       label: 'Boiled Egg',
       emoji: '🥚',
+      group: 'staple',
       unit: FoodMeasurementUnits.pieces,
       qty: '1',
       type: 'protein',
@@ -79,11 +287,13 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       proteinPerRef: 6.3,
       carbsPerRef: 0.6,
       fatsPerRef: 5.3,
+      fiberPerRef: 0.0,
       conversions: {'g': 0.02}, // 50g = 1 piece -> 1g = 0.02 pc
     ),
     _QuickPreset(
       label: 'Coconut Chutney',
       emoji: '🥥',
+      group: 'staple',
       unit: FoodMeasurementUnits.g,
       qty: '50',
       type: 'chutney',
@@ -93,11 +303,13 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       proteinPerRef: 1.5,
       carbsPerRef: 4.5,
       fatsPerRef: 4.8,
+      fiberPerRef: 2.1,
       conversions: {'tablespoons': 15, 'teaspoons': 5, 'cups': 120},
     ),
     _QuickPreset(
       label: 'Sambar / Dal',
       emoji: '🥣',
+      group: 'staple',
       unit: FoodMeasurementUnits.ml,
       qty: '150',
       type: 'side',
@@ -107,11 +319,18 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       proteinPerRef: 4.5,
       carbsPerRef: 14.0,
       fatsPerRef: 2.2,
-      conversions: {'cups': 200, 'tablespoons': 15},
+      fiberPerRef: 2.8,
+      conversions: {
+        'cups': 200,
+        'bowl': 250,
+        'katori': 150,
+        'tablespoons': 15,
+      },
     ),
     _QuickPreset(
       label: 'Curd / Raita',
       emoji: '🥛',
+      group: 'staple',
       unit: FoodMeasurementUnits.g,
       qty: '100',
       type: 'side',
@@ -121,11 +340,18 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       proteinPerRef: 3.2,
       carbsPerRef: 4.8,
       fatsPerRef: 3.0,
-      conversions: {'cups': 240, 'tablespoons': 15},
+      fiberPerRef: 0.0,
+      conversions: {
+        'cups': 240,
+        'katori': 150,
+        'bowl': 250,
+        'tablespoons': 15,
+      },
     ),
     _QuickPreset(
       label: 'Green Salad',
       emoji: '🥗',
+      group: 'staple',
       unit: FoodMeasurementUnits.g,
       qty: '100',
       type: 'salad',
@@ -135,25 +361,18 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       proteinPerRef: 1.8,
       carbsPerRef: 6.5,
       fatsPerRef: 0.3,
-      conversions: {'cups': 80, 'servings': 100},
-    ),
-    _QuickPreset(
-      label: 'Idli',
-      emoji: '🍘',
-      unit: FoodMeasurementUnits.pieces,
-      qty: '2',
-      type: 'tiffin',
-      refQty: 2,
-      refUnit: FoodMeasurementUnits.pieces,
-      caloriesPerRef: 140,
-      proteinPerRef: 4.0,
-      carbsPerRef: 28.0,
-      fatsPerRef: 1.0,
-      conversions: {'g': 0.025},
+      fiberPerRef: 2.8,
+      conversions: {
+        'cups': 80,
+        'katori': 80,
+        'bowl': 160,
+        'servings': 100,
+      },
     ),
     _QuickPreset(
       label: 'Chapati / Roti',
       emoji: '🫓',
+      group: 'staple',
       unit: FoodMeasurementUnits.pieces,
       qty: '1',
       type: 'tiffin',
@@ -163,11 +382,13 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       proteinPerRef: 3.0,
       carbsPerRef: 17.0,
       fatsPerRef: 0.6,
+      fiberPerRef: 2.6,
       conversions: {'g': 0.03},
     ),
     _QuickPreset(
       label: 'Milk',
       emoji: '🥛',
+      group: 'staple',
       unit: FoodMeasurementUnits.ml,
       qty: '200',
       type: 'drink',
@@ -177,22 +398,26 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       proteinPerRef: 3.2,
       carbsPerRef: 4.8,
       fatsPerRef: 3.0,
-      conversions: {'cups': 240},
+      fiberPerRef: 0.0,
+      conversions: {'cups': 240, 'glass': 250},
     ),
   ];
 
   // Fallback per-unit reference estimates for common pantry names when no exact Food Library entry matches
   static const Map<String, Map<String, double>> _unitNutritionDefaults = {
-    FoodMeasurementUnits.g: {'ref': 100, 'kcal': 130, 'p': 4.0, 'c': 20.0, 'f': 3.5},
-    FoodMeasurementUnits.kg: {'ref': 1, 'kcal': 1300, 'p': 40.0, 'c': 200.0, 'f': 35.0},
-    FoodMeasurementUnits.ml: {'ref': 100, 'kcal': 55, 'p': 2.5, 'c': 6.0, 'f': 2.0},
-    FoodMeasurementUnits.l: {'ref': 1, 'kcal': 550, 'p': 25.0, 'c': 60.0, 'f': 20.0},
-    FoodMeasurementUnits.pieces: {'ref': 1, 'kcal': 80, 'p': 3.0, 'c': 14.0, 'f': 1.5},
-    FoodMeasurementUnits.cups: {'ref': 1, 'kcal': 150, 'p': 5.0, 'c': 24.0, 'f': 3.5},
-    FoodMeasurementUnits.tablespoons: {'ref': 1, 'kcal': 45, 'p': 0.8, 'c': 3.0, 'f': 3.5},
-    FoodMeasurementUnits.teaspoons: {'ref': 1, 'kcal': 15, 'p': 0.3, 'c': 1.0, 'f': 1.2},
-    FoodMeasurementUnits.slices: {'ref': 1, 'kcal': 70, 'p': 2.5, 'c': 13.0, 'f': 0.8},
-    FoodMeasurementUnits.servings: {'ref': 1, 'kcal': 120, 'p': 4.0, 'c': 18.0, 'f': 3.0},
+    FoodMeasurementUnits.g: {'ref': 100, 'kcal': 130, 'p': 4.0, 'c': 20.0, 'f': 3.5, 'fb': 2.0},
+    FoodMeasurementUnits.kg: {'ref': 1, 'kcal': 1300, 'p': 40.0, 'c': 200.0, 'f': 35.0, 'fb': 20.0},
+    FoodMeasurementUnits.ml: {'ref': 100, 'kcal': 55, 'p': 2.5, 'c': 6.0, 'f': 2.0, 'fb': 0.5},
+    FoodMeasurementUnits.l: {'ref': 1, 'kcal': 550, 'p': 25.0, 'c': 60.0, 'f': 20.0, 'fb': 5.0},
+    FoodMeasurementUnits.pieces: {'ref': 1, 'kcal': 80, 'p': 3.0, 'c': 14.0, 'f': 1.5, 'fb': 1.2},
+    FoodMeasurementUnits.glass: {'ref': 1, 'kcal': 138, 'p': 6.0, 'c': 14.0, 'f': 5.0, 'fb': 1.0},
+    FoodMeasurementUnits.katori: {'ref': 1, 'kcal': 140, 'p': 5.0, 'c': 20.0, 'f': 3.5, 'fb': 2.5},
+    FoodMeasurementUnits.bowl: {'ref': 1, 'kcal': 220, 'p': 8.0, 'c': 32.0, 'f': 5.5, 'fb': 3.8},
+    FoodMeasurementUnits.cups: {'ref': 1, 'kcal': 150, 'p': 5.0, 'c': 24.0, 'f': 3.5, 'fb': 2.5},
+    FoodMeasurementUnits.tablespoons: {'ref': 1, 'kcal': 45, 'p': 0.8, 'c': 3.0, 'f': 3.5, 'fb': 0.4},
+    FoodMeasurementUnits.teaspoons: {'ref': 1, 'kcal': 15, 'p': 0.3, 'c': 1.0, 'f': 1.2, 'fb': 0.1},
+    FoodMeasurementUnits.slices: {'ref': 1, 'kcal': 70, 'p': 2.5, 'c': 13.0, 'f': 0.8, 'fb': 1.0},
+    FoodMeasurementUnits.servings: {'ref': 1, 'kcal': 120, 'p': 4.0, 'c': 18.0, 'f': 3.0, 'fb': 2.0},
   };
 
   @override
@@ -216,6 +441,12 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       _proteinController.text = initial.proteinGrams.toStringAsFixed(1);
       _carbsGrams = initial.carbsGrams;
       _fatsGrams = initial.fatsGrams;
+      _fibreGrams = initial.fibreGrams;
+      _ironMg = initial.ironMg;
+      _calciumMg = initial.calciumMg;
+      _vitaminCMg = initial.vitaminCMg;
+      _potassiumMg = initial.potassiumMg;
+      _folateMcg = initial.folateMcg;
       _manualNutritionOverride = true;
       _calcStatusNote = 'Editing "${initial.name}" (change qty/unit to recalculate)';
     } else {
@@ -278,13 +509,25 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
         .toList();
   }
 
+  void _syncMicros(String lookupName, double scaleFactor) {
+    _microScaleFactor = scaleFactor;
+    final profile = MicronutrientsReferenceData.resolveForFoodName(lookupName)
+        ?.scaled(scaleFactor);
+    _ironMg = profile?.ironMg ?? 0.0;
+    _calciumMg = profile?.calciumMg ?? 0.0;
+    _vitaminCMg = profile?.vitaminCMg ?? 0.0;
+    _potassiumMg = profile?.potassiumMg ?? 0.0;
+    _folateMcg = profile?.folateMcg ?? 0.0;
+  }
+
   void _recalculateNutrients() {
     if (_manualNutritionOverride) return;
 
     final rawName = _nameController.text.trim();
     final qty = double.tryParse(_qtyController.text.trim()) ?? 0;
     final recipes =
-        ref.read(clinicalRecipesProvider).value ?? ClinicalRecipesData.recipes;
+        ref.read(cloudCustomRecipesProvider).value ??
+            const <ClinicalRecipeModel>[];
 
     final exactRecipe = recipes.where(
       (r) => r.name.trim().toLowerCase() == rawName.toLowerCase(),
@@ -298,6 +541,8 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       _proteinController.text = '0.0';
       _carbsGrams = 0.0;
       _fatsGrams = 0.0;
+      _fibreGrams = 0.0;
+      _syncMicros('', 0.0);
       _calcStatusNote = 'Enter quantity greater than 0.';
       return;
     }
@@ -312,6 +557,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
         proteinPerRef: preset.proteinPerRef,
         carbsPerRef: preset.carbsPerRef,
         fatsPerRef: preset.fatsPerRef,
+        fiberPerRef: preset.fiberPerRef,
         unitConversions: preset.conversions,
       );
       if (calc.isVerified) {
@@ -319,8 +565,13 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
         _proteinController.text = calc.proteinGrams.toStringAsFixed(1);
         _carbsGrams = calc.carbsGrams;
         _fatsGrams = calc.fatsGrams;
+        _fibreGrams = calc.fiberGrams;
+        final factor = preset.caloriesPerRef > 0
+            ? calc.calories / preset.caloriesPerRef
+            : 1.0;
+        _syncMicros(preset.label, factor);
         _calcStatusNote =
-            'Auto-calculated from verified "${preset.label}" nutrition';
+            'Auto-calculated all nutrients from "${preset.label}"';
         return;
       }
     }
@@ -335,6 +586,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
         proteinPerRef: recipe.protein,
         carbsPerRef: recipe.carbs,
         fatsPerRef: recipe.fat,
+        fiberPerRef: recipe.fiber,
         hasVerifiedNutrition: recipe.hasVerifiedNutrition,
         unitConversions: recipe.unitConversions,
       );
@@ -343,7 +595,11 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
         _proteinController.text = calc.proteinGrams.toStringAsFixed(1);
         _carbsGrams = calc.carbsGrams;
         _fatsGrams = calc.fatsGrams;
-        _calcStatusNote = 'Auto-calculated from library match: ${recipe.name}';
+        _fibreGrams = calc.fiberGrams;
+        final factor =
+            recipe.calories > 0 ? calc.calories / recipe.calories : 1.0;
+        _syncMicros(recipe.name, factor);
+        _calcStatusNote = 'Auto-calculated all nutrients from library: ${recipe.name}';
         return;
       }
     }
@@ -360,11 +616,14 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
     final pro = ((def['p']! * mult) * 10).round() / 10.0;
     final carbs = ((def['c']! * mult) * 10).round() / 10.0;
     final fats = ((def['f']! * mult) * 10).round() / 10.0;
+    final fiber = (((def['fb'] ?? 1.5) * mult) * 10).round() / 10.0;
 
     _caloriesController.text = '$cal';
     _proteinController.text = pro.toStringAsFixed(1);
     _carbsGrams = carbs;
     _fatsGrams = fats;
+    _fibreGrams = fiber;
+    _syncMicros(rawName, mult);
     _calcStatusNote = rawName.isEmpty
         ? 'Enter food name, quantity & measuring unit to auto-calculate nutrients.'
         : 'Estimated for $qty ${FoodMeasurementUnits.shortLabel(normUnit)} (editable below)';
@@ -405,6 +664,12 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       proteinGrams: protein,
       carbsGrams: _carbsGrams,
       fatsGrams: _fatsGrams,
+      fibreGrams: _fibreGrams,
+      ironMg: _ironMg,
+      calciumMg: _calciumMg,
+      vitaminCMg: _vitaminCMg,
+      potassiumMg: _potassiumMg,
+      folateMcg: _folateMcg,
       foodId: _matchedRecipe?.id ?? widget.initialItem?.foodId,
       imageUrl: _matchedRecipe?.imageUrl ?? widget.initialItem?.imageUrl,
       isAddOn: true,
@@ -605,7 +870,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              "Today's Food",
+                              'Food I Ate',
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
@@ -642,7 +907,60 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'QUICK CUSTOM ADD-ONS',
+                          'JUICES & INFUSIONS (MEASUREMENT AUTO-CALC)',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: secondaryTextColor,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 36,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _quickPresets
+                                .where((p) => p.group == 'juice')
+                                .length,
+                            separatorBuilder: (_, _) => const SizedBox(width: 6),
+                            itemBuilder: (_, idx) {
+                              final preset = _quickPresets
+                                  .where((p) => p.group == 'juice')
+                                  .elementAt(idx);
+                              final isSelected = _nameController.text
+                                      .trim()
+                                      .toLowerCase() ==
+                                  preset.label.toLowerCase();
+                              return ActionChip(
+                                avatar: Text(preset.emoji,
+                                    style: const TextStyle(fontSize: 13)),
+                                label: Text(
+                                  preset.label,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: isSelected ? primaryColor : textColor,
+                                  ),
+                                ),
+                                backgroundColor: isSelected
+                                    ? primaryColor.withValues(alpha: 0.14)
+                                    : (isDark
+                                        ? Colors.grey.withValues(alpha: 0.12)
+                                        : const Color(0xFFF3F4F6)),
+                                side: BorderSide(
+                                  color: isSelected
+                                      ? primaryColor
+                                      : borderColor.withValues(alpha: 0.6),
+                                ),
+                                onPressed: () => _applyQuickPreset(preset),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'FOOD COMBINATIONS & STAPLES',
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
@@ -654,7 +972,9 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
-                          children: _quickPresets.map((preset) {
+                          children: _quickPresets
+                              .where((p) => p.group != 'juice')
+                              .map((preset) {
                             final isSelected = _nameController.text
                                     .trim()
                                     .toLowerCase() ==
@@ -726,8 +1046,9 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                         ),
                         Builder(
                           builder: (_) {
-                            final recipes = ref.watch(clinicalRecipesProvider).value ??
-                                ClinicalRecipesData.recipes;
+                            final recipes =
+                                ref.watch(cloudCustomRecipesProvider).value ??
+                                    const <ClinicalRecipeModel>[];
                             final matches = _matchingLibrarySuggestions(
                               _nameController.text,
                               recipes,
@@ -804,8 +1125,12 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                                 }),
                                 decoration: InputDecoration(
                                   labelText: 'Quantity',
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 14),
                                   prefixIcon: Icon(Icons.numbers_rounded,
-                                      color: secondaryTextColor, size: 19),
+                                      color: secondaryTextColor, size: 18),
+                                  prefixIconConstraints: const BoxConstraints(
+                                      minWidth: 36, minHeight: 36),
                                   filled: true,
                                   fillColor: isDark
                                       ? Colors.grey.withValues(alpha: 0.08)
@@ -817,14 +1142,20 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 8),
                             Expanded(
                               flex: 3,
                               child: DropdownButtonFormField<String>(
                                 initialValue: _selectedUnit,
                                 isExpanded: true,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: textColor,
+                                ),
                                 decoration: InputDecoration(
-                                  labelText: 'Measuring Unit',
+                                  labelText: 'Unit',
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 14),
                                   filled: true,
                                   fillColor: isDark
                                       ? Colors.grey.withValues(alpha: 0.08)
@@ -857,7 +1188,52 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
+
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => ServingMeasurementsChartSheet.show(context),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: primaryColor.withValues(alpha: 0.09),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: primaryColor.withValues(alpha: 0.28),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.straighten_rounded,
+                                    size: 14,
+                                    color: primaryColor,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      'Measurements Value Chart',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: primaryColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
 
                         // Portion Size Selector
                         Wrap(
@@ -1011,12 +1387,80 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Carbs: ${_carbsGrams.toStringAsFixed(1)} g  •  Fats: ${_fatsGrams.toStringAsFixed(1)} g',
+                                'Carbs: ${_carbsGrams.toStringAsFixed(1)} g  •  Fats: ${_fatsGrams.toStringAsFixed(1)} g  •  Fiber: ${_fibreGrams.toStringAsFixed(1)} g',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: secondaryTextColor,
                                 ),
+                              ),
+                              Builder(
+                                builder: (_) {
+                                  final micro = MicronutrientsReferenceData
+                                      .resolveForFoodName(
+                                    _matchedRecipe?.name ?? _nameController.text,
+                                  )?.scaled(_microScaleFactor);
+                                  if (micro == null || micro.nonEmptyBadges.isEmpty) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: surfaceColor,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: borderColor.withValues(alpha: 0.8),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Reliable Micronutrients (${micro.matchedFoodLabel})',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: primaryColor,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: micro.nonEmptyBadges
+                                                .map(
+                                                  (b) => Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 3,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: primaryColor
+                                                          .withValues(alpha: 0.08),
+                                                      borderRadius:
+                                                          BorderRadius.circular(8),
+                                                    ),
+                                                    child: Text(
+                                                      '${b.label}: ${b.value}',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: textColor,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                )
+                                                .toList(),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -1074,6 +1518,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
 class _QuickPreset {
   final String label;
   final String emoji;
+  final String group;
   final String unit;
   final String qty;
   final String type;
@@ -1083,11 +1528,13 @@ class _QuickPreset {
   final double proteinPerRef;
   final double carbsPerRef;
   final double fatsPerRef;
+  final double fiberPerRef;
   final Map<String, double> conversions;
 
   const _QuickPreset({
     required this.label,
     required this.emoji,
+    this.group = 'staple',
     required this.unit,
     required this.qty,
     required this.type,
@@ -1097,6 +1544,7 @@ class _QuickPreset {
     required this.proteinPerRef,
     required this.carbsPerRef,
     required this.fatsPerRef,
+    this.fiberPerRef = 0.0,
     this.conversions = const {},
   });
 }

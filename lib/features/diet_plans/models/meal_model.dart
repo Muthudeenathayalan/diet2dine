@@ -19,6 +19,7 @@ class MealModel {
   final String status; // 'draft', 'published', 'updated', 'archived'
   final int version;
   final bool hasVerifiedNutrition;
+  final String? customSlotName;
 
   const MealModel({
     required this.mealId,
@@ -39,6 +40,7 @@ class MealModel {
     this.status = 'published',
     this.version = 1,
     this.hasVerifiedNutrition = true,
+    this.customSlotName,
   });
 
   String get dietitianNote => instructions;
@@ -78,6 +80,7 @@ class MealModel {
       status: map['status'] as String? ?? 'published',
       version: (map['version'] as num?)?.toInt() ?? 1,
       hasVerifiedNutrition: map['hasVerifiedNutrition'] as bool? ?? true,
+      customSlotName: map['customSlotName'] as String?,
     );
   }
 
@@ -102,6 +105,8 @@ class MealModel {
       'status': status,
       'version': version,
       'hasVerifiedNutrition': hasVerifiedNutrition,
+      if (customSlotName != null && customSlotName!.trim().isNotEmpty)
+        'customSlotName': customSlotName!.trim(),
     };
   }
 
@@ -124,6 +129,7 @@ class MealModel {
     String? status,
     int? version,
     bool? hasVerifiedNutrition,
+    String? customSlotName,
   }) {
     return MealModel(
       mealId: mealId ?? this.mealId,
@@ -144,6 +150,7 @@ class MealModel {
       status: status ?? this.status,
       version: version ?? this.version,
       hasVerifiedNutrition: hasVerifiedNutrition ?? this.hasVerifiedNutrition,
+      customSlotName: customSlotName ?? this.customSlotName,
     );
   }
 }

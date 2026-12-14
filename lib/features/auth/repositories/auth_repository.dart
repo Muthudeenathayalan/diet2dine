@@ -20,8 +20,9 @@ class AuthRepository {
        _googleSignIn =
            googleSignIn ??
            GoogleSignIn(
-             clientId:
-                 '948573777227-lmpaleg2ldsgcsg9ienq6jpct75qb0m2.apps.googleusercontent.com',
+             clientId: kIsWeb
+                 ? '948573777227-lmpaleg2ldsgcsg9ienq6jpct75qb0m2.apps.googleusercontent.com'
+                 : null,
              serverClientId:
                  '948573777227-lmpaleg2ldsgcsg9ienq6jpct75qb0m2.apps.googleusercontent.com',
            );
@@ -85,21 +86,59 @@ class AuthRepository {
     }
 
     return query.limit(limit).snapshots().map((snapshot) {
-      final list = <UserModel>[];
+      final raw = <UserModel>[];
       for (final doc in snapshot.docs) {
         try {
           final u = UserModel.fromMap(doc.data(), doc.id);
-          if (!u.isStaff) {
-            list.add(u);
-          }
+          final statusLower = u.status.trim().toLowerCase();
+          if (u.isStaff || statusLower == 'deleted') continue;
+          if (doc.data()['isDeleted'] == true) continue;
+          raw.add(u);
         } catch (_) {}
       }
-      list.sort(
-        (a, b) =>
-            (b.updatedAt ?? b.createdAt ?? DateTime(2020)).compareTo(
-              a.updatedAt ?? a.createdAt ?? DateTime(2020),
-            ),
-      );
+
+      // Deduplicate duplicate accounts sharing the same email, keeping the
+      // highest-priority active/approved/most-recently-updated record.
+      int score(UserModel u) {
+        int s = 0;
+        if (u.hasActivePlan) s += 8;
+        if (u.dietitianApproved || u.status == 'approved' || u.status == 'active') {
+          s += 4;
+        }
+        if ((u.clinicalIntake?['isCompleted'] == true)) s += 2;
+        if (u.displayName.trim().isNotEmpty &&
+            u.displayName != 'Patient' &&
+            u.displayName != 'diet2dine Member') {
+          s += 1;
+        }
+        return s;
+      }
+
+      final byKey = <String, UserModel>{};
+      for (final u in raw) {
+        final normEmail = u.email.trim().toLowerCase();
+        final key = normEmail.isNotEmpty ? 'email:$normEmail' : 'uid:${u.uid}';
+        final existing = byKey[key];
+        if (existing == null) {
+          byKey[key] = u;
+        } else {
+          final sNew = score(u);
+          final sOld = score(existing);
+          final tNew = u.updatedAt ?? u.createdAt ?? DateTime(2020);
+          final tOld = existing.updatedAt ?? existing.createdAt ?? DateTime(2020);
+          if (sNew > sOld || (sNew == sOld && tNew.isAfter(tOld))) {
+            byKey[key] = u;
+          }
+        }
+      }
+
+      final list = byKey.values.toList()
+        ..sort(
+          (a, b) =>
+              (b.updatedAt ?? b.createdAt ?? DateTime(2020)).compareTo(
+                a.updatedAt ?? a.createdAt ?? DateTime(2020),
+              ),
+        );
       return list;
     });
   }

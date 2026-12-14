@@ -104,9 +104,12 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
   }
 
   void _markReadIfNeeded(HelpRequestModel? req) {
-    if (req == null || !req.unreadByPatient || _markedReadIds.contains(req.id)) {
+    if (req == null) return;
+    if (!req.unreadByPatient) {
+      _markedReadIds.remove(req.id);
       return;
     }
+    if (_markedReadIds.contains(req.id)) return;
     _markedReadIds.add(req.id);
     Future.microtask(() {
       if (!mounted) return;
@@ -288,15 +291,19 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Requests & Messages',
+              'Chat with Nutritionist',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: AppTypography.serifHeading(
                 fontSize: 19,
                 color: textColor,
               ),
             ),
-            Text(
-              'Direct messages with your Nutritionist & Care Team',
-              style: const TextStyle(
+            const Text(
+              'Direct chat with your Nutritionist & Care Team',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
                 fontSize: 11,
                 color: secondaryTextColor,
                 fontWeight: FontWeight.w600,
@@ -315,7 +322,7 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                 });
               },
               icon: const Icon(Icons.add_comment_outlined, size: 17),
-              label: const Text('New Request'),
+              label: const Text('New Chat'),
               style: TextButton.styleFrom(
                 foregroundColor: primaryColor,
                 textStyle: const TextStyle(
@@ -457,9 +464,9 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                     child: TextField(
                       controller: _subjectController,
                       decoration: InputDecoration(
-                        labelText: 'Request Topic (Optional)',
+                        labelText: 'Chat Topic (Optional)',
                         hintText:
-                            'e.g., Dinner portion question, Ingredient allergy check',
+                            'e.g., Dinner portion adjustment, Ingredient swap check',
                         hintStyle: const TextStyle(fontSize: 12.5),
                         isDense: true,
                         filled: true,
@@ -498,7 +505,7 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                                     ),
                                     const SizedBox(height: 14),
                                     Text(
-                                      'Message Your Nutritionist',
+                                      'Chat with Nutritionist',
                                       style: AppTypography.serifHeading(
                                         fontSize: 20,
                                         color: textColor,
@@ -506,7 +513,7 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                                     ),
                                     const SizedBox(height: 6),
                                     const Text(
-                                      'Send a question about your meals, substitutions, timings, or symptoms. Replies from your care team appear directly here.',
+                                      'Chat directly with your Nutritionist about meals, substitutions, timings, or symptoms. Replies appear here.',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontSize: 13,
@@ -712,16 +719,20 @@ class _UserGetHelpScreenState extends ConsumerState<UserGetHelpScreen> {
                       : const Color(0xFF047857),
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  isPatient
-                      ? 'You (${msg.senderName})'
-                      : 'Nutritionist • ${msg.senderName}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isPatient
-                        ? Colors.white70
-                        : const Color(0xFF047857),
+                Flexible(
+                  child: Text(
+                    isPatient
+                        ? 'You (${msg.senderName})'
+                        : 'Nutritionist • ${msg.senderName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: isPatient
+                          ? Colors.white70
+                          : const Color(0xFF047857),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),

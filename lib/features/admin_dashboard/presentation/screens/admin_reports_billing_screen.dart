@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,9 +24,11 @@ class AdminReportsBillingScreen extends ConsumerStatefulWidget {
 
 class _AdminReportsBillingScreenState
     extends ConsumerState<AdminReportsBillingScreen> {
-  String _activeTab = 'billing'; // 'billing' | 'meals'
+  String _activeTab = 'billing'; // 'billing' | 'meals' | 'reports'
   String _invoiceStatusFilter = 'All';
   String? _selectedMealPatientId;
+  String _reportStatusFilter = 'All';
+  String? _selectedReportPatientId;
 
   Future<void> _showCreateInvoiceDialog(
     BuildContext context,
@@ -240,10 +243,12 @@ class _AdminReportsBillingScreenState
                           ),
                         );
                       } catch (e) {
-                        setDialogState(() {
-                          isSubmitting = false;
-                          errorMsg = 'Failed to create invoice: $e';
-                        });
+                        if (ctx.mounted) {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            errorMsg = 'Failed to create invoice: $e';
+                          });
+                        }
                       }
                     },
               child: Text(isSubmitting ? 'Issuing...' : 'Issue Invoice'),
@@ -262,7 +267,8 @@ class _AdminReportsBillingScreenState
     final feedbackCtrl =
         TextEditingController(text: log.dietitianFeedback ?? '');
     final reviewerUid = ref.read(authStateProvider).value?.uid ?? '';
-    await showDialog<void>(
+    try {
+      await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Review: ${log.mealName}'),
@@ -295,11 +301,14 @@ class _AdminReportsBillingScreenState
                   );
               if (ctx.mounted) Navigator.of(ctx).pop();
             },
-            child: const Text('Save & Mark Reviewed'),
-          ),
-        ],
-      ),
-    );
+              child: const Text('Save & Mark Reviewed'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      feedbackCtrl.dispose();
+    }
   }
 
   @override
@@ -375,6 +384,13 @@ class _AdminReportsBillingScreenState
                         selectedColor: AdminColors.peachSurface,
                         onSelected: (_) => setState(() => _activeTab = 'meals'),
                       ),
+                      ChoiceChip(
+                        label: const Text('Medical Reports'),
+                        selected: _activeTab == 'reports',
+                        selectedColor: AdminColors.peachSurface,
+                        onSelected: (_) =>
+                            setState(() => _activeTab = 'reports'),
+                      ),
                     ],
                   ),
                 ],
@@ -388,8 +404,14 @@ class _AdminReportsBillingScreenState
                   patients: patients,
                   invoicesAsync: invoicesAsync,
                 )
+              else if (_activeTab == 'meals')
+                _buildMealReviewQueueTab(context, patients: patients)
               else
-                _buildMealReviewQueueTab(context, patients: patients),
+                _buildMedicalReportsTab(
+                  context,
+                  isSuperAdmin: isSuperAdmin,
+                  patients: patients,
+                ),
             ],
           ),
         ),
@@ -419,6 +441,10 @@ class _AdminReportsBillingScreenState
             .where((i) => i.status != 'Paid')
             .fold<double>(0.0, (acc, i) => acc + i.amount);
 
+        final currencies = allInvoices.map((i) => i.currency).toSet();
+        final summarySymbol = currencies.length == 1
+            ? _currencySymbol(currencies.first)
+            : '₹';
         final filtered = _invoiceStatusFilter == 'All'
             ? allInvoices
             : allInvoices
@@ -434,13 +460,13 @@ class _AdminReportsBillingScreenState
               children: [
                 _metricCard(
                   'Collected Revenue',
-                  '₹${NumberFormat('#,##0').format(totalPaid)}',
+                  '$summarySymbol${NumberFormat('#,##0').format(totalPaid)}',
                   Icons.payments_rounded,
                   const Color(0xFF15803D),
                 ),
                 _metricCard(
                   'Pending / Overdue',
-                  '₹${NumberFormat('#,##0').format(totalPending)}',
+                  '$summarySymbol${NumberFormat('#,##0').format(totalPending)}',
                   Icons.hourglass_bottom_rounded,
                   const Color(0xFFB45309),
                 ),
@@ -569,7 +595,7 @@ class _AdminReportsBillingScreenState
                               ),
                             ),
                             Text(
-                              '₹${inv.amount.toStringAsFixed(0)}',
+                              '${_currencySymbol(inv.currency)}${inv.amount.toStringAsFixed(0)}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
@@ -914,7 +940,526 @@ class _AdminReportsBillingScreenState
       ),
     );
   }
+
+  String _currencySymbol(String currency) {
+    switch (currency.toUpperCase()) {
+      case 'INR':
+        return '₹';
+      case 'USD':
+        return r'$';
+      case 'EUR':
+        return '€';
+      case 'GBP':
+        return '£';
+      default:
+        return '$currency ';
+    }
+  }
+
+  Widget _buildMedicalReportsTab(
+    BuildContext context, {
+    required bool isSuperAdmin,
+    required List<UserModel> patients,
+  }) {
+    final patientMap = <String, UserModel>{
+      for (final p in patients) p.uid: p,
+    };
+    final reportsAsync = ref.watch(
+      _allMedicalReportsProvider(
+        _ReportsScopeKey(
+          isSuperAdmin: isSuperAdmin,
+          patientIdsKey: (patients.map((p) => p.uid).toList()..sort()).join(','),
+        ),
+      ),
+    );
+
+    return reportsAsync.when(
+      loading: () => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(40),
+          child: CircularProgressIndicator(color: AdminColors.primary),
+        ),
+      ),
+      error: (e, _) => NourishCard(
+        padding: const EdgeInsets.all(20),
+        child: Text('Error loading medical reports: $e'),
+      ),
+      data: (reports) {
+        bool isPendingStatus(String status) =>
+            status == 'Pending Review' || status == 'Submitted';
+
+        final filtered = reports.where((r) {
+          final matchesStatus = _reportStatusFilter == 'All' ||
+              (_reportStatusFilter == 'Pending Review'
+                  ? isPendingStatus(r.status)
+                  : r.status == _reportStatusFilter);
+          final matchesPatient = _selectedReportPatientId == null ||
+              r.userId == _selectedReportPatientId;
+          return matchesStatus && matchesPatient;
+        }).toList();
+
+        final pendingCount =
+            reports.where((r) => isPendingStatus(r.status)).length;
+        final storageCount = reports
+            .where(
+              (r) =>
+                  r.storagePath.isNotEmpty &&
+                  r.storagePath != 'inline_firestore',
+            )
+            .length;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: [
+                _metricCard(
+                  'Total Reports',
+                  '${reports.length}',
+                  Icons.folder_shared_rounded,
+                  AdminColors.primary,
+                ),
+                _metricCard(
+                  'Pending Review',
+                  '$pendingCount',
+                  Icons.pending_actions_rounded,
+                  const Color(0xFFB45309),
+                ),
+                _metricCard(
+                  'Cloud Storage Files',
+                  '$storageCount',
+                  Icons.cloud_done_rounded,
+                  const Color(0xFF15803D),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            NourishCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Patient Medical Reports',
+                            style: AppTypography.title(fontSize: 17),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Files uploaded from the mobile app or staff portal with uploader attribution.',
+                            style: AppTypography.caption(fontSize: 12.5),
+                          ),
+                        ],
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final s in const [
+                            'All',
+                            'Pending Review',
+                            'Reviewed',
+                          ])
+                            ChoiceChip(
+                              label: Text(s),
+                              selected: _reportStatusFilter == s,
+                              onSelected: (_) =>
+                                  setState(() => _reportStatusFilter = s),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String?>(
+                    initialValue: _selectedReportPatientId,
+                    decoration: const InputDecoration(
+                      labelText: 'Filter by Patient',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('All Patients'),
+                      ),
+                      ...patients.map(
+                        (p) => DropdownMenuItem<String?>(
+                          value: p.uid,
+                          child: Text(
+                            '${p.displayName.isNotEmpty ? p.displayName : p.email} (${p.uid.substring(0, p.uid.length > 6 ? 6 : p.uid.length)})',
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (val) =>
+                        setState(() => _selectedReportPatientId = val),
+                  ),
+                  const SizedBox(height: 16),
+                  if (filtered.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(
+                        child: Text(
+                          'No medical reports match the selected filters.',
+                          style: TextStyle(color: AdminColors.textSecondary),
+                        ),
+                      ),
+                    )
+                  else
+                    ...filtered.map((report) {
+                      final patient = patientMap[report.userId];
+                      final patientLabel = (report.patientName ?? '').trim().isNotEmpty
+                          ? report.patientName!.trim()
+                          : (patient != null && patient.displayName.trim().isNotEmpty
+                              ? patient.displayName.trim()
+                              : report.userId);
+                      final uploaderLabel =
+                          (report.uploadedByName ?? '').trim().isNotEmpty
+                              ? report.uploadedByName!.trim()
+                              : (report.uploadedBy == 'admin'
+                                  ? 'Clinic Staff'
+                                  : patientLabel);
+                      final isCloud = report.storagePath.isNotEmpty &&
+                          report.storagePath != 'inline_firestore';
+                      final isPdf = report.fileName.toLowerCase().endsWith('.pdf') ||
+                          report.fileUrl.startsWith('data:application/pdf');
+                      final isReviewed = report.status == 'Reviewed';
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AdminColors.background,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AdminColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  isPdf
+                                      ? Icons.picture_as_pdf_rounded
+                                      : Icons.image_rounded,
+                                  color: isPdf
+                                      ? Colors.redAccent
+                                      : AdminColors.primary,
+                                  size: 26,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        report.title,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Patient: $patientLabel • Uploaded by: $uploaderLabel',
+                                        style: AppTypography.caption(
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${report.category} • ${report.fileName} • ${DateFormat('dd MMM yyyy, h:mm a').format(report.createdAt)}',
+                                        style: AppTypography.caption(
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    Chip(
+                                      label: Text(
+                                        isCloud ? 'Cloud Storage' : 'Inline',
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    Chip(
+                                      label: Text(
+                                        report.status,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: isReviewed
+                                              ? const Color(0xFF15803D)
+                                              : const Color(0xFFB45309),
+                                        ),
+                                      ),
+                                      backgroundColor: isReviewed
+                                          ? const Color(0xFFDCFCE7)
+                                          : AdminColors.peachSurface,
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _openReportViewer(context, report),
+                                  icon: const Icon(Icons.visibility_outlined,
+                                      size: 16),
+                                  label: const Text('View File'),
+                                ),
+                                if (!isReviewed)
+                                  FilledButton.tonalIcon(
+                                    onPressed: () async {
+                                      await ref
+                                          .read(healthTrackerRepositoryProvider)
+                                          .reviewMedicalReport(
+                                            reportId: report.id,
+                                            status: 'Reviewed',
+                                          );
+                                    },
+                                    icon: const Icon(
+                                      Icons.check_circle_outline,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Mark Reviewed'),
+                                  ),
+                                TextButton.icon(
+                                  onPressed: () => _confirmDeleteMedicalReport(
+                                    context,
+                                    report,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    size: 16,
+                                    color: Colors.redAccent,
+                                  ),
+                                  label: const Text(
+                                    'Delete',
+                                    style: TextStyle(color: Colors.redAccent),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _openReportViewer(BuildContext context, MedicalReportItem report) {
+    final isPdf = report.fileName.toLowerCase().endsWith('.pdf') ||
+        report.fileUrl.startsWith('data:application/pdf');
+    final isDataUri = report.fileUrl.startsWith('data:');
+    final hasUrl = report.fileUrl.isNotEmpty && !isDataUri;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(report.title),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'File: ${report.fileName} • Category: ${report.category}',
+                  style: AppTypography.caption(fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
+                if (!isPdf && isDataUri)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      base64Decode(report.fileUrl.split(',').last),
+                      fit: BoxFit.contain,
+                    ),
+                  )
+                else if (!isPdf && hasUrl)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      report.fileUrl,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Text(
+                        'Unable to load image preview. Use the link below.',
+                      ),
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AdminColors.background,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AdminColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.picture_as_pdf_rounded,
+                          color: Colors.redAccent,
+                          size: 32,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            hasUrl
+                                ? 'PDF stored in Firebase Storage. Copy the download URL below to open in a browser tab.'
+                                : 'Inline PDF stored in Firestore (${report.fileName}).',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (hasUrl) ...[
+                  const SizedBox(height: 12),
+                  SelectableText(
+                    report.fileUrl,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AdminColors.primary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          if (hasUrl)
+            TextButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: report.fileUrl));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Report URL copied')),
+                );
+              },
+              icon: const Icon(Icons.copy, size: 16),
+              label: const Text('Copy URL'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteMedicalReport(
+    BuildContext context,
+    MedicalReportItem report,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Medical Report'),
+        content: Text(
+          'Delete "${report.title}" (${report.fileName}) from both Firestore and Firebase Storage? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(healthTrackerRepositoryProvider).deleteMedicalReport(
+            reportId: report.id,
+            storagePath: report.storagePath,
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Medical report deleted')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not delete report: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
 }
+
+class _ReportsScopeKey {
+  const _ReportsScopeKey({
+    required this.isSuperAdmin,
+    required this.patientIdsKey,
+  });
+
+  final bool isSuperAdmin;
+  final String patientIdsKey;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ReportsScopeKey &&
+      other.isSuperAdmin == isSuperAdmin &&
+      other.patientIdsKey == patientIdsKey;
+
+  @override
+  int get hashCode => Object.hash(isSuperAdmin, patientIdsKey);
+}
+
+final _allMedicalReportsProvider =
+    StreamProvider.family<List<MedicalReportItem>, _ReportsScopeKey>(
+  (ref, key) {
+    final ids = key.patientIdsKey.isEmpty
+        ? const <String>{}
+        : key.patientIdsKey.split(',').toSet();
+    return ref.watch(healthTrackerRepositoryProvider).streamAllMedicalReports(
+          isSuperAdmin: key.isSuperAdmin,
+          assignedPatientIds: ids,
+          limit: 150,
+        );
+  },
+);
 
 final _patientMealHistoryProvider =
     StreamProvider.family<List<MealLogModel>, String>((ref, userId) {

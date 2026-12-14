@@ -8,6 +8,7 @@ import '../../../../core/widgets/diet2dine_states.dart';
 import '../../../../core/widgets/motion_helpers.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
+import '../../../diet_plans/models/meal_combo_models.dart';
 import '../../../diet_plans/models/meal_model.dart';
 import '../../../diet_plans/models/meal_schedule_slot.dart';
 import '../../../diet_plans/controllers/patient_schedule_controller.dart';
@@ -16,15 +17,14 @@ import '../../../meals/controllers/meal_controller.dart';
 import '../../../meals/controllers/meal_swap_controller.dart';
 import '../../../meals/models/meal_log_model.dart';
 import '../../../meals/presentation/screens/track_my_food_screen.dart';
-import '../../../meals/presentation/widgets/swap_my_plate_sheet.dart';
 import '../../../questionnaires/controllers/clinical_intake_controller.dart';
 import '../../../questionnaires/models/clinical_intake_profile.dart';
 import '../../../health_trackers/controllers/health_tracker_controllers.dart';
-import '../../../health_trackers/presentation/widgets/bedtime_reminder_card.dart';
-import '../../../health_trackers/repositories/health_tracker_repository.dart';
+import '../../controllers/sks_checkin_controller.dart';
 import '../widgets/botanical_daily_summary_card.dart';
 import '../widgets/self_food_diary_board.dart';
 import '../widgets/sks_habit_card.dart';
+import '../widgets/user_notifications_sheet.dart';
 
 class UserTodayScreen extends ConsumerStatefulWidget {
   final VoidCallback? onNavigateToPlan;
@@ -127,7 +127,13 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
               final type = m.mealType.toLowerCase();
               if (type.contains(activeSlotId) ||
                   (activeSlotId == 'pre_workout' &&
-                      (type.contains('snack') || type.contains('tea'))) ||
+                      (type.contains('snack') ||
+                          type.contains('tea') ||
+                          type.contains('pre'))) ||
+                  (activeSlotId == 'others' &&
+                      (type.contains('other') ||
+                          type.contains('custom') ||
+                          type.contains('snack'))) ||
                   (activeSlotId == 'bed_time' &&
                       (type.contains('bed') || type.contains('night')))) {
                 activeMeal = m;
@@ -143,15 +149,18 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
 
             final isMealDone = completedMap[effectiveActiveMeal.mealId]?.completed ??
                 completedMap[effectiveActiveMeal.mealType.toLowerCase()]?.completed ??
+                completedMap[MealCategories.toTrackingKey(
+                  effectiveActiveMeal.mealType,
+                )]?.completed ??
+                completedMap[activeSlotId]?.completed ??
                 false;
 
             // Care approval lifecycle states
             final bool isDietitianApproved =
-                user.dietitianApproved == true ||
                 user.hasActivePlan ||
-                clinicalIntake.status == 'approved' ||
-                user.status == 'approved' ||
-                user.status == 'active';
+                (clinicalIntake.isCompleted &&
+                    (clinicalIntake.status == 'approved' ||
+                        user.dietitianApproved == true));
 
             final bool isPendingDietitianReview =
                 !isDietitianApproved &&
@@ -168,14 +177,27 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth >= 960;
                 final isTablet = constraints.maxWidth >= 600 && !isWide;
-                final isDesktopNav = MediaQuery.sizeOf(context).width >= 1024;
+
+                final vitalsGridCard = GentleReveal(
+                  delayMs: 50,
+                  child: BotanicalDailySummaryCard(
+                    currentWaterGlasses: currentGlasses,
+                    targetWaterGlasses: targetGlasses,
+                    stepsCount: stepsVal,
+                    weightLabel: latestWeightStr,
+                    sleepLabel: sleepMetricStr,
+                    onQuickLogFood: () => _openTrackMyFood(),
+                    onTapWater: () => context.push('/water'),
+                    onTapSteps: () => context.push('/steps'),
+                    onTapWeight: () => context.push('/weight'),
+                    onTapSleep: () => context.push('/sleep'),
+                  ),
+                );
 
                 final homeFollowUpStack = _buildHomeHabitAndGrocerySection(
                   context: context,
+                  userId: user.uid,
                   sksPrescription: user.sksPrescription,
-                  targetBedtime: clinicalIntake.bedTime.isNotEmpty
-                      ? clinicalIntake.bedTime
-                      : '10:30 PM',
                   hasAssignedPlan: hasUploadedDietPlan,
                   assignedMeals: meals,
                   surfaceColor: surfaceColor,
@@ -184,252 +206,212 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                   secondaryTextColor: secondaryTextColor,
                 );
 
-                return Stack(
-                  children: [
-                    SingleChildScrollView(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isWide ? 24 : (isTablet ? 20 : 16),
-                        vertical: 20,
+                return SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isWide ? 24 : (isTablet ? 20 : 16),
+                    vertical: 20,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: isWide ? 1320 : (isTablet ? 840 : 560),
                       ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: isWide ? 1240 : (isTablet ? 840 : 560),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 1. Top Bar & Logo Badge: "Welcome to Diet 2 Dine"
+                          _buildWelcomeHeader(
+                            context: context,
+                            displayName: user.displayName,
+                            primaryColor: primaryColor,
+                            textColor: textColor,
+                            secondaryTextColor: secondaryTextColor,
+                            borderColor: borderColor,
+                            isDark: isDark,
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // 1. Top Bar & Logo Badge: "Welcome to Diet 2 Dine"
-                              _buildWelcomeHeader(
-                                context: context,
-                                displayName: user.displayName,
-                                primaryColor: primaryColor,
-                                textColor: textColor,
-                                secondaryTextColor: secondaryTextColor,
-                                borderColor: borderColor,
-                                isDark: isDark,
-                              ),
 
-                              const SizedBox(height: 16),
+                          const SizedBox(height: 16),
 
-                              // Book a Call ("Consult a Nutritionist / Book Now") at TOP of Dashboard
-                              _buildConsultNutritionistBanner(
-                                context: context,
-                                primaryColor: primaryColor,
-                                textColor: textColor,
-                                secondaryTextColor: secondaryTextColor,
-                                isDark: isDark,
-                              ),
+                          // Book a Call ("Consult a Nutritionist / Book Now") at TOP of Dashboard
+                          _buildConsultNutritionistBanner(
+                            context: context,
+                            primaryColor: primaryColor,
+                            textColor: textColor,
+                            secondaryTextColor: secondaryTextColor,
+                            isDark: isDark,
+                          ),
 
-                              const SizedBox(height: 18),
+                          const SizedBox(height: 18),
 
-                              if (isWide) ...[
-                                // WIDESCREEN 2-COLUMN BALANCED CLINICAL DASHBOARD
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // LEFT PRIMARY COLUMN (Flex 7): Notice + Self Food Log / Admin Track My Food -> 2x2 Vitals Grid
-                                    Expanded(
-                                      flex: 7,
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          GentleReveal(
-                                            child: hasUploadedDietPlan
-                                                ? _buildTrackFoodHeroRectangle(
-                                                    context: context,
-                                                    activeMeal: effectiveActiveMeal,
-                                                    originalMeal: activeMeal,
-                                                    isSwapped: isPlateSwapped,
-                                                    activeSlot: activeSlot,
-                                                    activeSlotId: activeSlotId,
-                                                    completedCount: completedCount,
-                                                    totalCount: totalMealsCount,
-                                                    isCompleted: isMealDone,
-                                                    primaryColor: primaryColor,
-                                                    surfaceColor: surfaceColor,
-                                                    borderColor: borderColor,
-                                                    textColor: textColor,
-                                                    secondaryTextColor:
-                                                        secondaryTextColor,
-                                                    isDark: isDark,
-                                                  )
-                                                : _buildDashboardSelfFoodSection(
-                                                    context: context,
-                                                    userId: user.uid,
-                                                    selectedDate: selectedDate,
-                                                    todayStr: todayStr,
-                                                    planId: plan?.planId,
-                                                    planVersion: plan?.version,
-                                                    intake: clinicalIntake,
-                                                    isPendingReview:
-                                                        isPendingDietitianReview,
-                                                    primaryColor: primaryColor,
-                                                    surfaceColor: surfaceColor,
-                                                    borderColor: borderColor,
-                                                    textColor: textColor,
-                                                    secondaryTextColor:
-                                                        secondaryTextColor,
-                                                    isDark: isDark,
-                                                  ),
-                                          ),
-
-                                          const SizedBox(height: 18),
-
-                                          // 2x2 Quick Pastel Vitals Grid (Steps, Water, Current Weight, Sleep Rest) UNDER Track Meals
-                                          GentleReveal(
-                                            delayMs: 50,
-                                            child: BotanicalDailySummaryCard(
-                                              currentWaterGlasses: currentGlasses,
-                                              targetWaterGlasses: targetGlasses,
-                                              stepsCount: stepsVal,
-                                              weightLabel: latestWeightStr,
-                                              sleepLabel: sleepMetricStr,
-                                              onQuickLogFood: () =>
-                                                  _openTrackMyFood(),
-                                              onTapWater: () =>
-                                                  context.push('/water'),
-                                              onTapSteps: () =>
-                                                  context.push('/steps'),
-                                              onTapWeight: () =>
-                                                  context.push('/weight'),
-                                              onTapSleep: () =>
-                                                  context.push('/sleep'),
-                                            ),
-                                          ),
-
-                                          const SizedBox(height: 18),
-                                          homeFollowUpStack,
-                                        ],
-                                      ),
-                                    ),
-
-                                    const SizedBox(width: 24),
-
-                                    // RIGHT CLINICAL CARE & SUMMARY COLUMN (Flex 5)
-                                    Expanded(
-                                      flex: 5,
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          _buildClinicalIntakeBanner(
+                          if (isWide) ...[
+                            // WIDESCREEN 2-COLUMN BALANCED CLINICAL DASHBOARD
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // LEFT PRIMARY COLUMN (Flex 7): Track My Food when Plan Published; Self Food Log until Plan Published
+                                Expanded(
+                                  flex: 7,
+                                  child: GentleReveal(
+                                    child: hasUploadedDietPlan
+                                        ? _buildTrackFoodHeroRectangle(
                                             context: context,
-                                            profile: clinicalIntake,
-                                            primaryColor: primaryColor,
-                                            textColor: textColor,
-                                            secondaryTextColor: secondaryTextColor,
-                                            isDark: isDark,
-                                            isDietitianApproved: isDietitianApproved,
-                                          ),
-                                          const SizedBox(height: 14),
-                                          _buildCareHubShortcutCard(
-                                            context: context,
+                                            activeMeal: effectiveActiveMeal,
+                                            hasUploadedDietPlan:
+                                                hasUploadedDietPlan,
+                                            isSwapped: isPlateSwapped,
+                                            activeSlot: activeSlot,
+                                            activeSlotId: activeSlotId,
+                                            completedCount: completedCount,
+                                            totalCount: totalMealsCount,
+                                            isCompleted: isMealDone,
+                                            upcomingStartDate: (plan
+                                                        .effectiveStartDate
+                                                        .isNotEmpty &&
+                                                    plan.effectiveStartDate
+                                                            .compareTo(
+                                                                todayStr) >
+                                                        0)
+                                                ? plan.effectiveStartDate
+                                                : null,
                                             primaryColor: primaryColor,
                                             surfaceColor: surfaceColor,
                                             borderColor: borderColor,
                                             textColor: textColor,
-                                            secondaryTextColor: secondaryTextColor,
+                                            secondaryTextColor:
+                                                secondaryTextColor,
+                                            isDark: isDark,
+                                          )
+                                        : _buildDashboardSelfFoodSection(
+                                            context: context,
+                                            userId: user.uid,
+                                            selectedDate: selectedDate,
+                                            todayStr: todayStr,
+                                            planId: plan?.planId,
+                                            planVersion: plan?.version,
+                                            intake: clinicalIntake,
+                                            isPendingReview:
+                                                isPendingDietitianReview,
+                                            primaryColor: primaryColor,
+                                            surfaceColor: surfaceColor,
+                                            borderColor: borderColor,
+                                            textColor: textColor,
+                                            secondaryTextColor:
+                                                secondaryTextColor,
+                                            isDark: isDark,
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ] else ...[
-                                // MOBILE & TABLET SINGLE-COLUMN FLOW (< 960px)
-                                _buildClinicalIntakeBanner(
-                                  context: context,
-                                  profile: clinicalIntake,
-                                  primaryColor: primaryColor,
-                                  textColor: textColor,
-                                  secondaryTextColor: secondaryTextColor,
-                                  isDark: isDark,
-                                  isDietitianApproved: isDietitianApproved,
-                                ),
-
-                                const SizedBox(height: 18),
-
-                                // FOOD TRACKING SECTION: Admin-assigned Track My Food OR Assigned-Soon Notice + Self Food Log
-                                GentleReveal(
-                                  child: hasUploadedDietPlan
-                                      ? _buildTrackFoodHeroRectangle(
-                                          context: context,
-                                          activeMeal: effectiveActiveMeal,
-                                          originalMeal: activeMeal,
-                                          isSwapped: isPlateSwapped,
-                                          activeSlot: activeSlot,
-                                          activeSlotId: activeSlotId,
-                                          completedCount: completedCount,
-                                          totalCount: totalMealsCount,
-                                          isCompleted: isMealDone,
-                                          primaryColor: primaryColor,
-                                          surfaceColor: surfaceColor,
-                                          borderColor: borderColor,
-                                          textColor: textColor,
-                                          secondaryTextColor: secondaryTextColor,
-                                          isDark: isDark,
-                                        )
-                                      : _buildDashboardSelfFoodSection(
-                                          context: context,
-                                          userId: user.uid,
-                                          selectedDate: selectedDate,
-                                          todayStr: todayStr,
-                                          planId: plan?.planId,
-                                          planVersion: plan?.version,
-                                          intake: clinicalIntake,
-                                          isPendingReview: isPendingDietitianReview,
-                                          primaryColor: primaryColor,
-                                          surfaceColor: surfaceColor,
-                                          borderColor: borderColor,
-                                          textColor: textColor,
-                                          secondaryTextColor: secondaryTextColor,
-                                          isDark: isDark,
-                                        ),
-                                ),
-
-                                const SizedBox(height: 18),
-
-                                // 2x2 Quick Pastel Vitals Grid (Steps, Water, Current Weight, Sleep Rest) UNDER Track Meals
-                                GentleReveal(
-                                  delayMs: 50,
-                                  child: BotanicalDailySummaryCard(
-                                    currentWaterGlasses: currentGlasses,
-                                    targetWaterGlasses: targetGlasses,
-                                    stepsCount: stepsVal,
-                                    weightLabel: latestWeightStr,
-                                    sleepLabel: sleepMetricStr,
-                                    onQuickLogFood: () => _openTrackMyFood(),
-                                    onTapWater: () => context.push('/water'),
-                                    onTapSteps: () => context.push('/steps'),
-                                    onTapWeight: () => context.push('/weight'),
-                                    onTapSleep: () => context.push('/sleep'),
                                   ),
                                 ),
 
-                                const SizedBox(height: 18),
-                                homeFollowUpStack,
+                                const SizedBox(width: 24),
+
+                                // RIGHT VITALS & CARE COLUMN (Flex 5): Banner + 2x2 Vitals Grid + SKS Habits (+ Grocery if assigned)
+                                Expanded(
+                                  flex: 5,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _buildClinicalIntakeBanner(
+                                        context: context,
+                                        profile: clinicalIntake,
+                                        primaryColor: primaryColor,
+                                        textColor: textColor,
+                                        secondaryTextColor: secondaryTextColor,
+                                        isDark: isDark,
+                                        isDietitianApproved:
+                                            isDietitianApproved,
+                                      ),
+                                      vitalsGridCard,
+                                      const SizedBox(height: 16),
+                                      homeFollowUpStack,
+                                      const SizedBox(height: 16),
+                                      _buildCareHubShortcutCard(
+                                        context: context,
+                                        primaryColor: primaryColor,
+                                        surfaceColor: surfaceColor,
+                                        borderColor: borderColor,
+                                        textColor: textColor,
+                                        secondaryTextColor: secondaryTextColor,
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ],
+                            ),
+                          ] else ...[
+                            // MOBILE & TABLET SINGLE-COLUMN FLOW (< 960px)
+                            _buildClinicalIntakeBanner(
+                              context: context,
+                              profile: clinicalIntake,
+                              primaryColor: primaryColor,
+                              textColor: textColor,
+                              secondaryTextColor: secondaryTextColor,
+                              isDark: isDark,
+                              isDietitianApproved: isDietitianApproved,
+                            ),
 
-                              const SizedBox(height: 148),
-                            ],
-                          ),
-                        ),
+                            const SizedBox(height: 18),
+
+                            // FOOD TRACKING SECTION: Track My Food ONLY when Plan Published; Self Food Log until Published (whether intake approved or not)
+                            GentleReveal(
+                              child: hasUploadedDietPlan
+                                  ? _buildTrackFoodHeroRectangle(
+                                      context: context,
+                                      activeMeal: effectiveActiveMeal,
+                                      hasUploadedDietPlan: hasUploadedDietPlan,
+                                      isSwapped: isPlateSwapped,
+                                      activeSlot: activeSlot,
+                                      activeSlotId: activeSlotId,
+                                      completedCount: completedCount,
+                                      totalCount: totalMealsCount,
+                                      isCompleted: isMealDone,
+                                      upcomingStartDate: (plan
+                                                  .effectiveStartDate
+                                                  .isNotEmpty &&
+                                              plan.effectiveStartDate
+                                                      .compareTo(todayStr) >
+                                                  0)
+                                          ? plan.effectiveStartDate
+                                          : null,
+                                      primaryColor: primaryColor,
+                                      surfaceColor: surfaceColor,
+                                      borderColor: borderColor,
+                                      textColor: textColor,
+                                      secondaryTextColor: secondaryTextColor,
+                                      isDark: isDark,
+                                    )
+                                  : _buildDashboardSelfFoodSection(
+                                      context: context,
+                                      userId: user.uid,
+                                      selectedDate: selectedDate,
+                                      todayStr: todayStr,
+                                      planId: plan?.planId,
+                                      planVersion: plan?.version,
+                                      intake: clinicalIntake,
+                                      isPendingReview: isPendingDietitianReview,
+                                      primaryColor: primaryColor,
+                                      surfaceColor: surfaceColor,
+                                      borderColor: borderColor,
+                                      textColor: textColor,
+                                      secondaryTextColor: secondaryTextColor,
+                                      isDark: isDark,
+                                    ),
+                            ),
+
+                            const SizedBox(height: 18),
+
+                            // 2x2 Quick Pastel Vitals Grid (Steps, Water, Current Weight, Sleep Rest) UNDER Track Meals
+                            vitalsGridCard,
+
+                            const SizedBox(height: 18),
+                            homeFollowUpStack,
+                          ],
+
+                          const SizedBox(height: 100),
+                        ],
                       ),
                     ),
-
-                    // Single-button Quick Hydration dock at bottom-right of Home page
-                    Positioned(
-                      right: isDesktopNav ? 24 : 16,
-                      bottom: isDesktopNav ? 24 : 92,
-                      child: _buildQuickHydrationFloatingButton(
-                        context: context,
-                        userId: user.uid,
-                        todayStr: todayStr,
-                        currentGlasses: currentGlasses,
-                        targetGlasses: targetGlasses,
-                      ),
-                    ),
-                  ],
+                  ),
                 );
               },
             );
@@ -595,8 +577,8 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     );
   }
 
-  /// Self Food Log card rendered directly on Today Dashboard for random / unassigned
-  /// users until the user contacts Admin/Nutritionist and receives an assigned plan.
+  /// Self Food Log shown ONLY before Admin approves clinical intake / publishes diet plan.
+  /// Removed completely once Clinical Intake is approved.
   Widget _buildDashboardSelfFoodSection({
     required BuildContext context,
     required String userId,
@@ -613,287 +595,79 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     required Color secondaryTextColor,
     required bool isDark,
   }) {
-    final now = DateTime.now();
-    final todayNormalized = DateTime(now.year, now.month, now.day);
-    final selectedNormalized =
-        DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
-    final isSelectedToday = selectedNormalized == todayNormalized;
-    final dateDisplay = isSelectedToday
-        ? 'Today, ${DateFormat('d MMM').format(selectedDate)}'
-        : DateFormat('EEE, d MMM').format(selectedDate);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Prominent calm notice directly ABOVE Self Food Log
-        Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: isDark
-                ? AppColors.selectedSurfaceDark
-                : const Color(0xFFEAF5EF),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: primaryColor.withValues(alpha: 0.25),
-              width: 1.1,
+    const amberColor = Color(0xFFD97706);
+    final noticeBanner = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isPendingReview
+              ? amberColor.withValues(alpha: 0.45)
+              : borderColor,
+        ),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: (isPendingReview ? amberColor : primaryColor)
+                  .withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              isPendingReview
+                  ? Icons.hourglass_top_rounded
+                  : Icons.edit_note_rounded,
+              color: isPendingReview ? amberColor : primaryColor,
+              size: 20,
             ),
           ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isPendingReview
-                      ? Icons.hourglass_top_rounded
-                      : Icons.schedule_rounded,
-                  size: 16,
-                  color: primaryColor,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Your meals will be assigned soon. Until then, you can track your own food log.',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Self Food Log',
+                  style: AppTypography.serifHeading(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                     color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Your meals will be assigned soon. Until then, log your daily foods below.',
+                  style: AppTypography.caption(
+                    fontSize: 12.5,
+                    color: secondaryTextColor,
                     height: 1.35,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: surfaceColor,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: borderColor, width: 1.2),
-            boxShadow: AppColors.cardShadow,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: primaryColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.restaurant_menu_rounded,
-                      color: primaryColor,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Self Food Log',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.serifHeading(
-                            fontSize: 20,
-                            color: textColor,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Text(
-                          'Auto-calculated targets from your Height & Weight',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.caption(
-                            fontSize: 12,
-                            color: secondaryTextColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              // Daily Calendar Switcher inside Self Food Log
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.selectedSurfaceDark
-                      : const Color(0xFFF3F7F4),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: borderColor.withValues(alpha: 0.8),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      tooltip: 'Previous day',
-                      icon: Icon(
-                        Icons.chevron_left_rounded,
-                        size: 20,
-                        color: textColor,
-                      ),
-                      onPressed: () {
-                        ref
-                            .read(selectedTrackingDateProvider.notifier)
-                            .setDate(
-                              selectedNormalized.subtract(
-                                const Duration(days: 1),
-                              ),
-                            );
-                      },
-                    ),
-                    Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: selectedNormalized.isAfter(todayNormalized)
-                                ? todayNormalized
-                                : selectedNormalized,
-                            firstDate: DateTime(2024, 1, 1),
-                            lastDate: todayNormalized,
-                            helpText: 'Monitor Daily Self Food Log',
-                          );
-                          if (picked != null && context.mounted) {
-                            ref
-                                .read(selectedTrackingDateProvider.notifier)
-                                .setDate(picked);
-                          }
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.calendar_month_rounded,
-                                size: 16,
-                                color: primaryColor,
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  dateDisplay,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: textColor,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (!isSelectedToday) ...[
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => ref
-                            .read(selectedTrackingDateProvider.notifier)
-                            .setDate(todayNormalized),
-                        child: Container(
-                          margin: const EdgeInsets.only(right: 4),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: primaryColor.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'Today',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: primaryColor,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      tooltip: 'Next day',
-                      icon: Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: isSelectedToday
-                            ? secondaryTextColor.withValues(alpha: 0.35)
-                            : textColor,
-                      ),
-                      onPressed: isSelectedToday
-                          ? null
-                          : () {
-                              final next = selectedNormalized.add(
-                                const Duration(days: 1),
-                              );
-                              ref
-                                  .read(selectedTrackingDateProvider.notifier)
-                                  .setDate(
-                                    next.isAfter(todayNormalized)
-                                        ? todayNormalized
-                                        : next,
-                                  );
-                            },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              SelfFoodDiaryBoard(
-                userId: userId,
-                selectedDateStr: todayStr,
-                planId: planId,
-                planVersion: planVersion,
-                intake: intake,
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
+    );
+
+    return SelfFoodDiaryBoard(
+      userId: userId,
+      selectedDateStr: todayStr,
+      planId: planId,
+      planVersion: planVersion,
+      intake: intake,
+      topBanner: noticeBanner,
     );
   }
 
   Widget _buildHomeHabitAndGrocerySection({
     required BuildContext context,
+    required String userId,
     required Map<String, dynamic>? sksPrescription,
-    required String targetBedtime,
     required bool hasAssignedPlan,
     required List<MealModel> assignedMeals,
     required Color surfaceColor,
@@ -904,6 +678,9 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     final sksStart = (sksPrescription?['start'] as String?)?.trim();
     final sksKeep = (sksPrescription?['keep'] as String?)?.trim();
     final sksStop = (sksPrescription?['stop'] as String?)?.trim();
+    final sksCheckIn =
+        ref.watch(sksDailyCheckInStreamProvider(userId)).value ??
+        const SksDailyCheckIn();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -920,14 +697,21 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
             stopHabit: (sksStop != null && sksStop.isNotEmpty)
                 ? sksStop
                 : 'Taking coffee or tea on empty stomach',
-          ),
-        ),
-        const SizedBox(height: 16),
-        GentleReveal(
-          delayMs: 110,
-          child: BedtimeReminderCard(
-            targetBedtime: targetBedtime,
-            onLogBedtimeMeal: () => _openTrackMyFood('Dinner'),
+            initialStartChecked: sksCheckIn.startChecked,
+            initialKeepChecked: sksCheckIn.keepChecked,
+            initialStopChecked: sksCheckIn.stopChecked,
+            onCheckChanged: ({
+              required bool startChecked,
+              required bool keepChecked,
+              required bool stopChecked,
+            }) {
+              saveSksDailyCheckIn(
+                userId: userId,
+                startChecked: startChecked,
+                keepChecked: keepChecked,
+                stopChecked: stopChecked,
+              );
+            },
           ),
         ),
         if (hasAssignedPlan) ...[
@@ -1017,100 +801,6 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
           ),
         ],
       ],
-    );
-  }
-
-  Widget _buildQuickHydrationFloatingButton({
-    required BuildContext context,
-    required String userId,
-    required String todayStr,
-    required int currentGlasses,
-    required int targetGlasses,
-  }) {
-    return TactileScaleTap(
-      onTap: () {
-        final next = currentGlasses + 1;
-        ref.read(healthTrackerRepositoryProvider).setWater(
-              userId,
-              todayStr,
-              next,
-              targetGlasses: targetGlasses,
-            );
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                'Hydration logged: $next of $targetGlasses glasses today',
-              ),
-              duration: const Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-              action: SnackBarAction(
-                label: 'Undo',
-                onPressed: () {
-                  ref.read(healthTrackerRepositoryProvider).setWater(
-                        userId,
-                        todayStr,
-                        currentGlasses,
-                        targetGlasses: targetGlasses,
-                      );
-                },
-              ),
-            ),
-          );
-      },
-      child: Tooltip(
-        message: 'Quick Hydration (+1 Glass)',
-        child: Material(
-          color: const Color(0xFF0284C7),
-          elevation: 6,
-          shadowColor: const Color(0xFF0284C7).withValues(alpha: 0.42),
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF0EA5E9), Color(0xFF0369A1)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.28),
-                width: 1.2,
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.local_drink_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  '+1 Glass ($currentGlasses/$targetGlasses)',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -1258,7 +948,14 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
           ),
         ),
 
-        // Profile / Settings Button
+        // Notifications Bell + Profile / Settings Button
+        NotificationsBellButton(
+          backgroundColor: isDark
+              ? AppColors.selectedSurfaceDark
+              : AppColors.selectedSurfaceLight,
+          borderColor: borderColor,
+          iconColor: primaryColor,
+        ),
         IconButton(
           onPressed: () {
             if (widget.onNavigateToProfile != null) {
@@ -1375,17 +1072,18 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
     );
   }
 
-  /// 3. BIG RECTANGLE: "Track Food" placed prominently above all features
+  /// 3. BIG RECTANGLE: Clean Track My Food hero card in current app UI
   Widget _buildTrackFoodHeroRectangle({
     required BuildContext context,
     required MealModel activeMeal,
-    required MealModel originalMeal,
+    required bool hasUploadedDietPlan,
     required bool isSwapped,
     MealScheduleSlot? activeSlot,
     required String activeSlotId,
     required int completedCount,
     required int totalCount,
     required bool isCompleted,
+    String? upcomingStartDate,
     required Color primaryColor,
     required Color surfaceColor,
     required Color borderColor,
@@ -1407,227 +1105,165 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
       }
     }
 
-    final targetTimeDisplay = activeSlot?.targetTime ??
-        (activeMeal.time.isNotEmpty ? activeMeal.time : 'Scheduled');
+    final targetTimeDisplay = (activeMeal.time.isNotEmpty
+            ? activeMeal.time
+            : activeSlot?.targetTime) ??
+        'Scheduled';
+    final headerSlotName = (activeMeal.customSlotName?.trim().isNotEmpty == true)
+        ? activeMeal.customSlotName!.trim().toUpperCase()
+        : (activeSlot?.label.toUpperCase() ??
+            activeMeal.mealType.toUpperCase());
+    final dishSubtitle = hasUploadedDietPlan
+        ? activeMeal.name
+        : 'Personalized meal plan syncing soon';
 
     return Container(
       decoration: BoxDecoration(
         color: surfaceColor,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: primaryColor.withValues(alpha: 0.5), width: 2.0),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x18A63E27),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: primaryColor.withValues(alpha: 0.35),
+          width: 1.5,
+        ),
+        boxShadow: AppColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(24),
           onTap: () => _openTrackMyFood(activeSlotId),
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top Tag & Live Slot Indicator
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                // Top Bar: Pill on left + Slot & Admin-synced time on right
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: primaryColor,
-                            borderRadius: BorderRadius.circular(12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: primaryColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.restaurant_menu_rounded,
+                            size: 13,
+                            color: Colors.white,
                           ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.swipe_rounded,
-                                  size: 13, color: Colors.white),
-                              SizedBox(width: 5),
-                              Text(
-                                '5 COMBOS • AUTO-SWIPE',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                  letterSpacing: 1.0,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (activeSlot != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: activeSlot.isCurrentlyActive(_currentDateTime)
-                                  ? const Color(0xFF10B981)
-                                      .withValues(alpha: 0.15)
-                                  : primaryColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: activeSlot.isCurrentlyActive(_currentDateTime)
-                                    ? const Color(0xFF10B981)
-                                    : primaryColor.withValues(alpha: 0.3),
-                                width: 1,
-                              ),
-                            ),
-                            child: Text(
-                              activeSlot.getStatusBadge(_currentDateTime),
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: activeSlot.isCurrentlyActive(_currentDateTime)
-                                    ? const Color(0xFF10B981)
-                                    : primaryColor,
-                                letterSpacing: 0.8,
-                              ),
+                          SizedBox(width: 5),
+                          Text(
+                            'TRACK MY FOOD',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: 0.8,
                             ),
                           ),
-                        if (isSwapped)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFDFBA63)
-                                  .withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFFDFBA63),
-                                width: 1,
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.swap_horiz_rounded,
-                                    size: 12, color: Color(0xFFB45309)),
-                                SizedBox(width: 4),
-                                Text(
-                                  'SWAPPED PLATE • APPROVED',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFFB45309),
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                    InkWell(
-                      onTap: () async {
-                        final slot = activeSlot;
-                        final initial = slot != null
-                            ? slot.toTimeOfDay()
-                            : const TimeOfDay(hour: 12, minute: 0);
-                        final picked = await showTimePicker(
-                          context: context,
-                          initialTime: initial,
-                          builder: (context, child) {
-                            return Theme(
-                              data: Theme.of(context).copyWith(
-                                colorScheme: ColorScheme.light(
-                                  primary: primaryColor,
-                                  onPrimary: Colors.white,
-                                  surface: isDark
-                                      ? AppColors.surfaceDark
-                                      : Colors.white,
-                                  onSurface: textColor,
-                                ),
-                              ),
-                              child: child!,
-                            );
-                          },
-                        );
-                        if (picked != null) {
-                          await ref
-                              .read(patientScheduleProvider.notifier)
-                              .updateSlotTime(activeSlotId, picked);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: primaryColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: primaryColor.withValues(alpha: 0.3),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.schedule_rounded,
-                                size: 13, color: primaryColor),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                '${activeMeal.mealType.toUpperCase()} • $targetTimeDisplay',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryColor,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 3),
-                            Icon(Icons.edit_rounded,
-                                size: 11, color: primaryColor),
-                          ],
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '$headerSlotName • $targetTimeDisplay',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: primaryColor,
+                          letterSpacing: 0.4,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-
-                // Main Content Row: Food Photo + Big Title & Subtitle
-                Row(
-                  children: [
-                    // Food Image Thumbnail
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: SizedBox(
-                        width: 90,
-                        height: 90,
-                        child: Image.asset(
-                          foodImage,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            color: isDark
-                                ? AppColors.selectedSurfaceDark
-                                : AppColors.peachSurface,
-                            child: Icon(Icons.restaurant, color: primaryColor, size: 36),
-                          ),
-                        ),
+                if (upcomingStartDate != null &&
+                    upcomingStartDate.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0EA5E9).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: const Color(0xFF0EA5E9).withValues(alpha: 0.45),
                       ),
                     ),
-                    const SizedBox(width: 18),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.event_available_rounded,
+                            size: 12, color: Color(0xFF0369A1)),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Upcoming • Starts $upcomingStartDate',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0369A1),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
 
-                    // Title & Description
+                // Main Content Row: Food Photo + Serif Track My Food Title + Circular Arrow
+                Row(
+                  children: [
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: SizedBox(
+                            width: 86,
+                            height: 86,
+                            child: Image.asset(
+                              foodImage,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Container(
+                                color: isDark
+                                    ? AppColors.selectedSurfaceDark
+                                    : AppColors.peachSurface,
+                                child: Icon(
+                                  Icons.restaurant,
+                                  color: primaryColor,
+                                  size: 34,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1635,69 +1271,50 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                           Text(
                             'Track My Food',
                             style: AppTypography.serifHeading(
-                              fontSize: 24,
+                              fontSize: 23,
                               fontWeight: FontWeight.bold,
                               color: textColor,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(
-                            activeMeal.name,
+                            dishSubtitle,
                             style: AppTypography.title(
-                              fontSize: 16,
+                              fontSize: 15,
                               color: primaryColor,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 3),
                           Text(
-                            'Swipe 5 food combinations (Hotstar style) & tick below to track.',
+                            isSwapped
+                                ? 'Plate swapped • Tap to open & track your meal.'
+                                : 'Tap to open Track My Food & log your plate.',
                             style: AppTypography.caption(
-                              fontSize: 13,
+                              fontSize: 12.5,
                               color: secondaryTextColor,
+                              height: 1.3,
                             ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          if (activeSlot?.isCurrentlyActive(_currentDateTime) == true && !isCompleted) ...[
-                            const SizedBox(height: 6),
-                            const Row(
-                              children: [
-                                Icon(
-                                  Icons.notifications_active_rounded,
-                                  size: 13,
-                                  color: Color(0xFF10B981),
-                                ),
-                                SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    'Meal Window Active • Savor your food mindfully',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF10B981),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
                         ],
                       ),
                     ),
-
-                    // Open Arrow
+                    const SizedBox(width: 10),
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? AppColors.selectedSurfaceDark
-                            : AppColors.peachSurface,
+                        color: primaryColor.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(Icons.arrow_forward_rounded, color: primaryColor, size: 22),
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        color: primaryColor,
+                        size: 20,
+                      ),
                     ),
                   ],
                 ),
@@ -1720,10 +1337,10 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                     Expanded(
                       child: Text(
                         isCompleted
-                            ? "${activeMeal.name} checked in!"
-                            : "$completedCount of $totalCount meals completed today",
+                            ? '${activeMeal.name} checked in!'
+                            : '$completedCount of $totalCount meals completed today',
                         style: AppTypography.caption(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: isCompleted ? AppColors.success : textColor,
                         ),
@@ -1731,76 +1348,22 @@ class _UserTodayScreenState extends ConsumerState<UserTodayScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    // Swap My Plate Action Button
-                    InkWell(
-                      onTap: () => SwapMyPlateSheet.show(
-                        context,
-                        slotId: activeSlotId,
-                        originalMeal: originalMeal,
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? AppColors.selectedSurfaceDark
-                              : const Color(0xFFF3EDFA),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isSwapped
-                                ? const Color(0xFFDFBA63)
-                                : primaryColor.withValues(alpha: 0.35),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.swap_horiz_rounded,
-                              size: 14,
-                              color: isSwapped
-                                  ? const Color(0xFFB45309)
-                                  : primaryColor,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              isSwapped ? 'Swapped' : 'Swap Plate',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isSwapped
-                                    ? const Color(0xFFB45309)
-                                    : primaryColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'Swipe & Track',
+                          'Track My Food',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.bold,
                             color: primaryColor,
                           ),
                         ),
-                        Icon(Icons.chevron_right_rounded,
-                            size: 16, color: primaryColor),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: primaryColor,
+                        ),
                       ],
                     ),
                   ],

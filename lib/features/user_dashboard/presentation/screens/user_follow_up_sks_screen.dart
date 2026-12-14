@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/controllers/auth_controller.dart';
+import '../../controllers/sks_checkin_controller.dart';
 import '../widgets/sks_habit_card.dart';
 
 /// Patient-facing SKS Habit Prescription screen (Admin internal Follow-Up stays private in Admin Portal).
@@ -23,6 +24,9 @@ class UserFollowUpSksScreen extends ConsumerWidget {
     final startHabit = (sks['start'] as String?)?.trim();
     final keepHabit = (sks['keep'] as String?)?.trim();
     final stopHabit = (sks['stop'] as String?)?.trim();
+    final sksCheckIn =
+        ref.watch(sksDailyCheckInStreamProvider(user.uid)).value ??
+        const SksDailyCheckIn();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -52,6 +56,21 @@ class UserFollowUpSksScreen extends ConsumerWidget {
                   stopHabit: (stopHabit != null && stopHabit.isNotEmpty)
                       ? stopHabit
                       : 'Taking coffee or tea on empty stomach',
+                  initialStartChecked: sksCheckIn.startChecked,
+                  initialKeepChecked: sksCheckIn.keepChecked,
+                  initialStopChecked: sksCheckIn.stopChecked,
+                  onCheckChanged: ({
+                    required bool startChecked,
+                    required bool keepChecked,
+                    required bool stopChecked,
+                  }) {
+                    saveSksDailyCheckIn(
+                      userId: user.uid,
+                      startChecked: startChecked,
+                      keepChecked: keepChecked,
+                      stopChecked: stopChecked,
+                    );
+                  },
                 ),
               ],
             ),

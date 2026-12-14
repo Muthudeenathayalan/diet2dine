@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nourish/core/firebase/firebase_config.dart';
+import 'package:nourish/core/utils/firestore_stream_helpers.dart';
 import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
 
 final healthTrackerRepositoryProvider = Provider<HealthTrackerRepository>((
@@ -109,26 +112,36 @@ class HealthTrackerRepository {
   }) async {
     final docId = '${userId}_$date';
     final docRef = _firestore.collection('water_logs').doc(docId);
-    await _firestore.runTransaction((tx) async {
-      final snap = await tx.get(docRef);
-      if (!snap.exists) {
-        final initialGlasses = deltaGlasses.clamp(0, 30);
-        tx.set(docRef, {
-          'userId': userId,
-          'date': date,
-          'glasses': initialGlasses,
-          'targetGlasses': 8,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      } else {
-        final current = (snap.data()?['glasses'] as num?)?.toInt() ?? 0;
-        final next = (current + deltaGlasses).clamp(0, 30);
-        tx.update(docRef, {
-          'glasses': next,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      }
-    });
+    try {
+      await _firestore.runTransaction((tx) async {
+        final snap = await tx.get(docRef);
+        if (!snap.exists) {
+          final initialGlasses = deltaGlasses.clamp(0, 30);
+          tx.set(docRef, {
+            'userId': userId,
+            'date': date,
+            'glasses': initialGlasses,
+            'targetGlasses': 8,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          final current = (snap.data()?['glasses'] as num?)?.toInt() ?? 0;
+          final next = (current + deltaGlasses).clamp(0, 30);
+          tx.update(docRef, {
+            'glasses': next,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+    } catch (_) {
+      // Fallback for offline / transient transaction failures using atomic merge write
+      await docRef.set({
+        'userId': userId,
+        'date': date,
+        'glasses': FieldValue.increment(deltaGlasses),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
   }
 
   // Steps
@@ -176,15 +189,24 @@ class HealthTrackerRepository {
     }, SetOptions(merge: true));
   }
 
-  Future<void> updateSteps(String userId, String date, int steps) async {
+  Future<void> updateSteps(
+    String userId,
+    String date,
+    int steps, {
+    int? goalSteps,
+  }) async {
     final docId = '${userId}_$date';
-    await _firestore.collection('step_logs').doc(docId).set({
+    final docRef = _firestore.collection('step_logs').doc(docId);
+    final payload = <String, dynamic>{
       'userId': userId,
       'date': date,
       'steps': steps,
-      'goalSteps': 6000,
       'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    };
+    if (goalSteps != null && goalSteps > 0) {
+      payload['goalSteps'] = goalSteps;
+    }
+    await docRef.set(payload, SetOptions(merge: true));
   }
 
   // Sleep
@@ -262,8 +284,12 @@ class HealthTrackerRepository {
   }
 
   Future<void> toggleMedicationTaken(String medId, bool isTaken) async {
+    final now = DateTime.now();
+    final today =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     await _firestore.collection('medications').doc(medId).update({
       'isTakenToday': isTaken,
+      'lastTakenDate': isTaken ? today : null,
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -297,8 +323,21 @@ class HealthTrackerRepository {
     required Set<String> assignedPatientIds,
     int limit = 150,
   }) {
-    if (!isSuperAdmin && assignedPatientIds.isEmpty) {
-      return Stream.value(const []);
+    if (!isSuperAdmin) {
+      return combinePatientStreams<ConsultationBooking>(
+        patientIds: assignedPatientIds,
+        streamForPatient: (pid) => _firestore
+            .collection('consultation_bookings')
+            .where('userId', isEqualTo: pid)
+            .limit(30)
+            .snapshots()
+            .map(
+              (snap) => snap.docs
+                  .map((doc) => ConsultationBooking.fromFirestore(doc))
+                  .toList(),
+            ),
+        sortBy: (a, b) => b.createdAt.compareTo(a.createdAt),
+      );
     }
     return _firestore
         .collection('consultation_bookings')
@@ -307,7 +346,6 @@ class HealthTrackerRepository {
         .map((snap) {
       final list = snap.docs
           .map((doc) => ConsultationBooking.fromFirestore(doc))
-          .where((b) => isSuperAdmin || assignedPatientIds.contains(b.userId))
           .toList();
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
@@ -335,8 +373,20 @@ class HealthTrackerRepository {
     });
 
     if (userId != null && userId.isNotEmpty) {
+      bool stillPending = status == 'Pending';
+      if (!stillPending) {
+        try {
+          final remainingPending = await _firestore
+              .collection('consultation_bookings')
+              .where('userId', isEqualTo: userId)
+              .where('status', isEqualTo: 'Pending')
+              .limit(1)
+              .get();
+          stillPending = remainingPending.docs.isNotEmpty;
+        } catch (_) {}
+      }
       await _firestore.collection('users').doc(userId).set({
-        'hasPendingConsultation': status == 'Pending',
+        'hasPendingConsultation': stillPending,
         'preferredCallTime': ?preferredTimeSlot,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
@@ -479,6 +529,39 @@ class HealthTrackerRepository {
         });
   }
 
+  Stream<List<MedicalReportItem>> streamAllMedicalReports({
+    bool isSuperAdmin = true,
+    Set<String> assignedPatientIds = const {},
+    int limit = 150,
+  }) {
+    if (!isSuperAdmin) {
+      return combinePatientStreams<MedicalReportItem>(
+        patientIds: assignedPatientIds,
+        streamForPatient: (pid) => _firestore
+            .collection('medical_reports')
+            .where('userId', isEqualTo: pid)
+            .limit(40)
+            .snapshots()
+            .map(
+              (snap) => snap.docs
+                  .map((doc) => MedicalReportItem.fromFirestore(doc))
+                  .toList(),
+            ),
+        sortBy: (a, b) => b.createdAt.compareTo(a.createdAt),
+      );
+    }
+    return _firestore
+        .collection('medical_reports')
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .snapshots()
+        .map(
+          (snap) => snap.docs
+              .map((doc) => MedicalReportItem.fromFirestore(doc))
+              .toList(),
+        );
+  }
+
   Future<void> createMedicalReport(MedicalReportItem report) async {
     await _firestore.collection('medical_reports').add(report.toMap());
   }
@@ -493,6 +576,26 @@ class HealthTrackerRepository {
       'clinicalNotes': ?clinicalNotes,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Deletes a diagnostic report from Firestore and cleans up any attached Cloud Storage object.
+  Future<void> deleteMedicalReport({
+    required String reportId,
+    String? storagePath,
+  }) async {
+    if (storagePath != null &&
+        storagePath.isNotEmpty &&
+        storagePath != 'inline_firestore' &&
+        !storagePath.startsWith('data:')) {
+      try {
+        await FirebaseStorage.instance.ref().child(storagePath).delete();
+      } on FirebaseException catch (e) {
+        if (e.code != 'object-not-found') {
+          debugPrint('[HealthTrackerRepository] Storage delete note: ${e.code}');
+        }
+      }
+    }
+    await _firestore.collection('medical_reports').doc(reportId).delete();
   }
 
   // Invoices & Billing
@@ -510,8 +613,33 @@ class HealthTrackerRepository {
         });
   }
 
-  Stream<List<InvoiceItem>> streamAllInvoices({int limit = 150}) {
-    return _firestore.collection('invoices').limit(limit).snapshots().map((snap) {
+  Stream<List<InvoiceItem>> streamAllInvoices({
+    bool isSuperAdmin = true,
+    Set<String> assignedPatientIds = const {},
+    int limit = 150,
+  }) {
+    if (!isSuperAdmin) {
+      return combinePatientStreams<InvoiceItem>(
+        patientIds: assignedPatientIds,
+        streamForPatient: (pid) => _firestore
+            .collection('invoices')
+            .where('userId', isEqualTo: pid)
+            .limit(60)
+            .snapshots()
+            .map(
+              (snap) => snap.docs
+                  .map((doc) => InvoiceItem.fromFirestore(doc))
+                  .toList(),
+            ),
+        sortBy: (a, b) => b.createdAt.compareTo(a.createdAt),
+      );
+    }
+    return _firestore
+        .collection('invoices')
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .snapshots()
+        .map((snap) {
       final list =
           snap.docs.map((doc) => InvoiceItem.fromFirestore(doc)).toList();
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));

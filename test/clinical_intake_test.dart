@@ -121,9 +121,28 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // New user intake starts blank (no pre-filled unrelated clinical biometrics)
+      expect(find.text('37'), findsNothing);
+      expect(find.text('154'), findsNothing);
+      expect(find.text('65'), findsNothing);
+      expect(find.text('--'), findsWidgets);
+
+      // Select Gender + fill required biometrics, Primary Goal & Dietary Preference
+      await tester.tap(find.text('Female'));
+      final step1Fields = find.byType(TextFormField);
+      await tester.enterText(step1Fields.at(0), '29');
+      await tester.enterText(step1Fields.at(1), '164');
+      await tester.enterText(step1Fields.at(2), '58');
+      await tester.ensureVisible(find.text('Weight loss'));
+      await tester.tap(find.text('Weight loss'));
+      await tester.ensureVisible(find.text('Vegetarian'));
+      await tester.tap(find.text('Vegetarian'));
+      await tester.pumpAndSettle();
+
       final continueBtn = find.text('Continue to Step 2');
       expect(continueBtn, findsOneWidget);
 
+      await tester.ensureVisible(continueBtn);
       await tester.tap(continueBtn);
       await tester.pumpAndSettle();
 
@@ -134,7 +153,7 @@ void main() {
       expect(find.text('Continue to Step 3'), findsOneWidget);
     });
 
-    testWidgets('Navigates through all 3 steps with optional phone, Custom primary goal, clean labels, and Circadian Timings',
+    testWidgets('Navigates through all 3 steps with multi-select goals, optional phone, Program Dates in Step 3, and Circadian Timings',
         (tester) async {
       tester.view.physicalSize = const Size(800, 1800);
       tester.view.devicePixelRatio = 1.0;
@@ -150,21 +169,37 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Step 1 shows optional phone number, program dates, note label, and Custom primary goal
+      // Step 1: Fill clean biometrics + select multiple goals; Program dates are NOT in Step 1
+      await tester.tap(find.text('Female'));
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), '29');
+      await tester.enterText(fields.at(1), '164');
+      await tester.enterText(fields.at(2), '58');
+
       expect(find.text('Phone Number (Optional)'), findsOneWidget);
-      expect(find.text('Program Start & End Date'), findsOneWidget);
-      expect(find.text('Start Date'), findsOneWidget);
-      expect(find.text('End Date'), findsOneWidget);
+      expect(find.text('Program Start & End Date'), findsNothing);
       expect(find.textContaining('Your Own Words'), findsNothing);
       expect(
         find.text('Additional Health & Dietary Notes (Optional)'),
         findsOneWidget,
       );
       expect(find.text('Custom'), findsOneWidget);
+      await tester.ensureVisible(find.text('Weight loss'));
+      await tester.tap(find.text('Weight loss'));
       await tester.ensureVisible(find.text('Custom'));
       await tester.tap(find.text('Custom'));
+      await tester.ensureVisible(find.text('Vegetarian'));
+      await tester.tap(find.text('Vegetarian'));
       await tester.pumpAndSettle();
       expect(find.text('Custom Primary Health Goal'), findsOneWidget);
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (w) =>
+              w is TextField &&
+              (w.decoration?.hintText?.contains('Postpartum recovery') ?? false),
+        ),
+        'Post-partum recovery',
+      );
 
       // Step 1 -> Step 2
       final continueBtn1 = find.text('Continue to Step 2');
@@ -183,8 +218,16 @@ void main() {
       await tester.tap(continueBtn2);
       await tester.pumpAndSettle();
 
-      // Verify clean Step 3 Circadian Timings & note field without "Your Own Words"
+      // Verify clean Step 3 Circadian Timings, Program Dates below meal times, & note field
       expect(find.text('3. Circadian Eating Schedule'), findsOneWidget);
+      expect(find.text('Program Start & End Date'), findsOneWidget);
+      expect(find.text('Start Date'), findsOneWidget);
+      expect(find.text('End Date'), findsOneWidget);
+      final dinnerY = tester.getTopLeft(find.text('Dinner Target Time')).dy;
+      final customTimingY = tester.getTopLeft(find.text('Custom Timing Setting (Optional)')).dy;
+      final programDatesY = tester.getTopLeft(find.text('Program Start & End Date')).dy;
+      expect(programDatesY, greaterThan(dinnerY));
+      expect(programDatesY, greaterThan(customTimingY));
       expect(find.text('Rumetha 11 AM Preset'), findsNothing);
       expect(find.text('Circadian Fasting Balance'), findsNothing);
       expect(find.textContaining('Your Own Words'), findsNothing);

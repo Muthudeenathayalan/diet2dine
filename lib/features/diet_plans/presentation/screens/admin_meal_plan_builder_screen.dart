@@ -11,7 +11,7 @@ import '../../../meals/controllers/meal_controller.dart';
 import '../../../meals/models/meal_log_model.dart';
 import '../../../health_trackers/controllers/health_tracker_controllers.dart';
 import '../../controllers/diet_plan_controller.dart';
-import '../../data/clinical_recipes_data.dart';
+import '../../models/clinical_recipe_model.dart';
 import '../../models/diet_plan_model.dart';
 import '../../models/meal_combo_models.dart';
 import '../../models/meal_combo_template_model.dart';
@@ -25,7 +25,7 @@ import '../widgets/patient_combo_assignment_builder.dart';
 import 'admin_diet_plan_editor_screen.dart';
 import 'admin_food_library_screen.dart';
 
-enum _PlanBuilderMode { assignPlan, comboLibrary, customSlots }
+enum _PlanBuilderMode { assignPlan, comboLibrary }
 
 class AdminMealPlanBuilderScreen extends ConsumerStatefulWidget {
   final String? initialUserId;
@@ -65,26 +65,13 @@ class _AdminMealPlanBuilderScreenState
   String? _slotsOwnerUserId;
   String? _seededFromPlanId;
   String? _editingDraftId;
+  String? _autoSeededStep3DatesKey;
 
   @override
   void initState() {
     super.initState();
     _selectedUserId = widget.initialUserId ?? '';
     _selectedStartDate = DateTime.now();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      try {
-        final uid = ref.read(authStateProvider).value?.uid;
-        ref
-            .read(mealComboTemplateRepositoryProvider)
-            .ensureStarterTemplatesSeeded(adminId: uid)
-            .catchError((e) {
-          debugPrint('[PlanBuilder] Starter combo seeding skipped: $e');
-        });
-      } catch (e) {
-        debugPrint('[PlanBuilder] Starter combo seeding skipped cleanly: $e');
-      }
-    });
   }
 
   @override
@@ -266,9 +253,10 @@ class _AdminMealPlanBuilderScreenState
       _ => const TimeOfDay(hour: 10, minute: 30),
     };
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final dt = DateTime(2026, 1, 1, selectedTime.hour, selectedTime.minute);
           final formattedTime = DateFormat('hh:mm a').format(dt);
@@ -346,7 +334,7 @@ class _AdminMealPlanBuilderScreenState
                           context: ctx,
                           initialTime: selectedTime,
                         );
-                        if (picked != null) {
+                        if (picked != null && ctx.mounted) {
                           setDialogState(() => selectedTime = picked);
                         }
                       },
@@ -416,6 +404,12 @@ class _AdminMealPlanBuilderScreenState
         },
       ),
     );
+    } finally {
+      customLabelCtrl.dispose();
+      nameCtrl.dispose();
+      portionCtrl.dispose();
+      noteCtrl.dispose();
+    }
   }
 
   Future<void> _handleSavePlan(
@@ -527,10 +521,11 @@ class _AdminMealPlanBuilderScreenState
     required String targetUserName,
     required String title,
     required String notes,
-    required MealComboTemplateModel breakfast,
-    required MealComboTemplateModel lunch,
-    required MealComboTemplateModel dinner,
+    MealComboTemplateModel? breakfast,
+    MealComboTemplateModel? lunch,
+    MealComboTemplateModel? dinner,
     required Map<String, String> prescribedTimes,
+    List<CustomMealSlotAssignment> customMeals = const [],
     required bool isPublish,
     String? existingDraftId,
     DietPlanModel? activePublished,
@@ -558,34 +553,81 @@ class _AdminMealPlanBuilderScreenState
 
       // Immutable meal snapshots captured at assignment time so later edits to
       // reusable templates do not alter already-assigned plans.
-      final meals = [
-        breakfast.toMealModelSnapshot(
-          mealId: 'breakfast',
-          time: bfTime,
-          order: 0,
-          status: status,
-          version: nextVersion,
-        ),
-        lunch.toMealModelSnapshot(
-          mealId: 'lunch',
-          time: lnTime,
-          order: 1,
-          status: status,
-          version: nextVersion,
-        ),
-        dinner.toMealModelSnapshot(
-          mealId: 'dinner',
-          time: dnTime,
-          order: 2,
-          status: status,
-          version: nextVersion,
-        ),
+      final meals = <MealModel>[
+        if (breakfast != null)
+          breakfast.toMealModelSnapshot(
+            mealId: 'breakfast',
+            time: bfTime,
+            order: 0,
+            status: status,
+            version: nextVersion,
+          ),
+        if (lunch != null)
+          lunch.toMealModelSnapshot(
+            mealId: 'lunch',
+            time: lnTime,
+            order: 1,
+            status: status,
+            version: nextVersion,
+          ),
+        if (dinner != null)
+          dinner.toMealModelSnapshot(
+            mealId: 'dinner',
+            time: dnTime,
+            order: 2,
+            status: status,
+            version: nextVersion,
+          ),
+        for (int i = 0; i < customMeals.length; i++)
+          () {
+            final c = customMeals[i];
+            final snap = c.template.toMealModelSnapshot(
+              mealId: 'custom_${i + 1}_${c.slotKey}',
+              time: c.targetTime,
+              order: 3 + i,
+              status: status,
+              version: nextVersion,
+            );
+            final customSlotName = c.slotLabel.trim();
+            final templateName = snap.name.trim();
+            final effectiveName = customSlotName.isNotEmpty
+                ? (templateName.isEmpty ||
+                        templateName.toLowerCase().startsWith('custom ') ||
+                        templateName.toLowerCase() == customSlotName.toLowerCase()
+                    ? customSlotName
+                    : templateName)
+                : templateName;
+            return snap.copyWith(
+              mealType: c.categoryKey,
+              name: effectiveName,
+              customSlotName: customSlotName.isNotEmpty ? customSlotName : null,
+            );
+          }(),
       ];
+      if (meals.isEmpty) {
+        throw Exception('Please add at least one meal before saving or publishing.');
+      }
+
+      // Chronologically sort meals by time (earliest AM to latest PM)
+      int minutesOfDay(String raw) {
+        final tod = MealTimingSyncPolicy.parseOrFallback(
+          raw,
+          const TimeOfDay(hour: 12, minute: 0),
+        );
+        return tod.hour * 60 + tod.minute;
+      }
+
+      meals.sort((a, b) => minutesOfDay(a.time).compareTo(minutesOfDay(b.time)));
+      for (int i = 0; i < meals.length; i++) {
+        meals[i] = meals[i].copyWith(order: i);
+      }
 
       final selectedComboIds = <String, String>{
-        'breakfast': breakfast.templateId,
-        'lunch': lunch.templateId,
-        'dinner': dinner.templateId,
+        if (breakfast != null) 'breakfast': breakfast.templateId,
+        if (lunch != null) 'lunch': lunch.templateId,
+        if (dinner != null) 'dinner': dinner.templateId,
+        for (int i = 0; i < customMeals.length; i++)
+          'custom_${i + 1}': customMeals[i].template.templateId,
       };
 
       final plan = DietPlanModel(
@@ -614,19 +656,44 @@ class _AdminMealPlanBuilderScreenState
           final err = ref.read(dietPlanControllerProvider).error;
           throw Exception(err ?? 'Failed to publish assigned combo plan.');
         }
-        // Sync active prescribed timings to patients/{uid}.circadianSchedule
-        // without mutating users/{uid}.clinicalIntake patient preferences.
+        // Sync active prescribed timings to patients/{uid}.circadianSchedule + users/{uid}.clinicalIntake
+        // so Admin's updated times immediately sync live to the patient's mobile app!
         try {
+          final circadianMap = <String, String>{
+            'breakfast': bfTime,
+            'lunch': lnTime,
+            'dinner': dnTime,
+            for (final c in customMeals)
+              if (c.targetTime.trim().isNotEmpty) c.categoryKey: c.targetTime.trim(),
+          };
           await FirebaseConfig.firestore
               .collection('patients')
               .doc(targetUserId)
               .set({
-            'circadianSchedule': {
-              'breakfast': bfTime,
-              'lunch': lnTime,
-              'dinner': dnTime,
-            },
+            'circadianSchedule': circadianMap,
             'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          final customOthersTime = customMeals
+              .where((c) => c.categoryKey == MealCategories.others)
+              .map((c) => c.targetTime.trim())
+              .firstOrNull;
+          final bedMealTime = customMeals
+              .where((c) => c.categoryKey == MealCategories.bedtime)
+              .map((c) => c.targetTime.trim())
+              .firstOrNull;
+          await FirebaseConfig.firestore
+              .collection('users')
+              .doc(targetUserId)
+              .set({
+            'clinicalIntake': {
+              'breakfastTime': bfTime,
+              'lunchTime': lnTime,
+              'dinnerTime': dnTime,
+              if (bedMealTime != null && bedMealTime.isNotEmpty)
+                'bedTime': bedMealTime,
+              if (customOthersTime != null && customOthersTime.isNotEmpty)
+                'customScheduleSlotTime': customOthersTime,
+            },
           }, SetOptions(merge: true));
         } catch (_) {}
       } else {
@@ -727,20 +794,19 @@ class _AdminMealPlanBuilderScreenState
             comboId: _editingComboDocId,
             scheduledDate: scheduledDate,
           );
+      if (!mounted) return;
       setState(() {
         _editingCombo = combo.copyWith(status: 'draft');
         _editingComboDocId = savedComboId;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Saved custom ${MealCategories.label(combo.mealType)} combo draft for $targetUserName.',
-            ),
-            backgroundColor: AdminColors.primary,
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Saved custom ${MealCategories.label(combo.mealType)} combo draft for $targetUserName.',
           ),
-        );
-      }
+          backgroundColor: AdminColors.primary,
+        ),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -782,20 +848,27 @@ class _AdminMealPlanBuilderScreenState
       final nextVersion = (activePublished?.version ?? 0) + 1;
       final existingMeals = List<MealModel>.from(activePublished?.meals ?? const []);
       final normalizedCat = MealCategories.normalize(combo.mealType);
+      final targetMealId = normalizedCat == 'others'
+          ? (combo.mealId.isNotEmpty && combo.mealId.toLowerCase() != 'others'
+              ? combo.mealId
+              : 'custom_${DateTime.now().millisecondsSinceEpoch}')
+          : normalizedCat;
 
       final updatedMeal = combo.copyWith(
-        mealId: normalizedCat,
+        mealId: targetMealId,
         mealType: normalizedCat,
         status: nextVersion > 1 ? 'updated' : 'published',
         version: nextVersion,
         order: existingMeals.length,
       );
 
-      final idx = existingMeals.indexWhere(
-        (m) =>
-            MealCategories.normalize(m.mealType) == normalizedCat ||
-            m.mealId.toLowerCase() == normalizedCat,
-      );
+      final idx = normalizedCat == 'others'
+          ? existingMeals.indexWhere((m) => m.mealId == targetMealId)
+          : existingMeals.indexWhere(
+              (m) =>
+                  MealCategories.normalize(m.mealType) == normalizedCat ||
+                  m.mealId.toLowerCase() == normalizedCat,
+            );
       if (idx >= 0) {
         existingMeals[idx] = updatedMeal.copyWith(order: idx);
       } else {
@@ -841,21 +914,20 @@ class _AdminMealPlanBuilderScreenState
             scheduledDate: startStr,
           );
 
+      if (!mounted) return;
       setState(() {
         _editingCombo = updatedMeal;
         _editingComboDocId = null;
       });
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Published "${updatedMeal.name}" (${updatedMeal.effectiveCalories} kcal) to $targetUserName (v$nextVersion) & synced to mobile app!',
-            ),
-            backgroundColor: AdminColors.primary,
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Published "${updatedMeal.name}" (${updatedMeal.effectiveCalories} kcal) to $targetUserName (v$nextVersion) & synced to mobile app!',
           ),
-        );
-      }
+          backgroundColor: AdminColors.primary,
+        ),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -965,9 +1037,10 @@ class _AdminMealPlanBuilderScreenState
     final latestDraft = draftPlans.isNotEmpty ? draftPlans.first : null;
     final comboTemplates =
         ref.watch(mealComboTemplatesProvider).value ??
-        MealComboTemplateRepository.starterTemplates;
+        const <MealComboTemplateModel>[];
     final foodsList =
-        ref.watch(clinicalRecipesProvider).value ?? ClinicalRecipesData.recipes;
+        ref.watch(cloudCustomRecipesProvider).value ??
+        const <ClinicalRecipeModel>[];
 
     final todayLogsStream = isToday
         ? ref.watch(_patientDateMealsProvider('${effectiveSelectedId}_$todayStr'))
@@ -1065,11 +1138,6 @@ class _AdminMealPlanBuilderScreenState
                                   size: 17),
                               label: Text('Combo Library'),
                             ),
-                            ButtonSegment<_PlanBuilderMode>(
-                              value: _PlanBuilderMode.customSlots,
-                              icon: Icon(Icons.tune_rounded, size: 17),
-                              label: Text('Custom Slots'),
-                            ),
                           ],
                           selected: {_workspaceMode},
                           onSelectionChanged: (sel) {
@@ -1088,12 +1156,34 @@ class _AdminMealPlanBuilderScreenState
                         final intakeMap = ref
                             .watch(patientIntakeMapProvider(effectiveSelectedId))
                             .value;
+                        final step3Schedule =
+                            MealTimingSyncPolicy.extractStep3Schedule(intakeMap);
                         final preferredTimes =
-                            MealTimingSyncPolicy.extractPreferredMap(intakeMap);
+                            step3Schedule.toPreferredMealMap();
+                        final step3DatesKey =
+                            '$effectiveSelectedId:${step3Schedule.programStartDate ?? ""}:${step3Schedule.programEndDate ?? ""}';
+                        if (activePublished == null &&
+                            latestDraft == null &&
+                            _autoSeededStep3DatesKey != step3DatesKey &&
+                            (step3Schedule.parsedStartDate != null ||
+                                step3Schedule.resolvedDurationDays != null)) {
+                          _autoSeededStep3DatesKey = step3DatesKey;
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!mounted) return;
+                            setState(() {
+                              if (step3Schedule.parsedStartDate != null) {
+                                _selectedStartDate =
+                                    step3Schedule.parsedStartDate!;
+                              }
+                              if (step3Schedule.resolvedDurationDays != null) {
+                                _durationDays =
+                                    step3Schedule.resolvedDurationDays!;
+                              }
+                            });
+                          });
+                        }
                         return PatientComboAssignmentBuilder(
-                          key: ValueKey(
-                            'combo_assign_${effectiveSelectedId}_${activePublished?.planId ?? "none"}_${latestDraft?.planId ?? "none"}_${preferredTimes.values.join("_")}',
-                          ),
+                          key: ValueKey('combo_assign_$effectiveSelectedId'),
                           patients: patients,
                           selectedUserId: effectiveSelectedId,
                           onPatientChanged: (val) {
@@ -1101,12 +1191,59 @@ class _AdminMealPlanBuilderScreenState
                               _selectedUserId = val;
                               _loadedTemplateSlots = null;
                               _editingDraftId = null;
+                              _autoSeededStep3DatesKey = null;
                               _editorSeed++;
                             });
                           },
                           templates: comboTemplates,
                           foods: foodsList,
                           patientPreferredTimes: preferredTimes,
+                          patientStep3Schedule: step3Schedule,
+                          onApplyStep3Dates: (start, duration) {
+                            setState(() {
+                              _selectedStartDate = start;
+                              _durationDays = duration;
+                            });
+                          },
+                          onUpdateCircadianTimes: (updatedSchedule) async {
+                            try {
+                              await FirebaseConfig.firestore
+                                  .collection('patients')
+                                  .doc(effectiveSelectedId)
+                                  .set({
+                                'circadianSchedule': updatedSchedule,
+                                'updatedAt': FieldValue.serverTimestamp(),
+                              }, SetOptions(merge: true));
+                              final intakeUpdates = <String, dynamic>{
+                                if (updatedSchedule['wake_up'] != null)
+                                  'wakeUpTime': updatedSchedule['wake_up'],
+                                if (updatedSchedule['breakfast'] != null)
+                                  'breakfastTime': updatedSchedule['breakfast'],
+                                if (updatedSchedule['lunch'] != null)
+                                  'lunchTime': updatedSchedule['lunch'],
+                                if (updatedSchedule['dinner'] != null)
+                                  'dinnerTime': updatedSchedule['dinner'],
+                                if (updatedSchedule['bed_time'] != null)
+                                  'bedTime': updatedSchedule['bed_time'],
+                                if (updatedSchedule['others'] != null)
+                                  'customScheduleSlotTime':
+                                      updatedSchedule['others'],
+                              };
+                              if (intakeUpdates.isNotEmpty) {
+                                await FirebaseConfig.firestore
+                                    .collection('users')
+                                    .doc(effectiveSelectedId)
+                                    .set(
+                                      {'clinicalIntake': intakeUpdates},
+                                      SetOptions(merge: true),
+                                    );
+                              }
+                            } catch (e) {
+                              debugPrint(
+                                '[AdminPlanBuilder] circadian time sync note: $e',
+                              );
+                            }
+                          },
                           activePublishedPlan: activePublished,
                           latestDraftPlan: latestDraft,
                           startDate: _selectedStartDate,
@@ -1129,14 +1266,20 @@ class _AdminMealPlanBuilderScreenState
                           onCreateScratchCombo: (newTpl) async {
                             final messenger = ScaffoldMessenger.of(context);
                             final uid = ref.read(authStateProvider).value?.uid;
+                            final scopedTpl = newTpl.targetUserId == effectiveSelectedId
+                                ? newTpl
+                                : newTpl.copyWith(
+                                    targetUserId: effectiveSelectedId,
+                                    targetUserName: effectiveSelectedName,
+                                  );
                             await ref
                                 .read(mealComboTemplateRepositoryProvider)
-                                .saveTemplate(newTpl, updatedBy: uid);
+                                .saveTemplate(scopedTpl, updatedBy: uid);
                             if (mounted) {
                               messenger.showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    'Created custom combo "${newTpl.name}" and selected for $effectiveSelectedName.',
+                                    'Saved custom ${MealCategories.label(scopedTpl.category)} "${scopedTpl.name}" for $effectiveSelectedName.',
                                   ),
                                   backgroundColor: AdminColors.primary,
                                 ),
@@ -1148,6 +1291,19 @@ class _AdminMealPlanBuilderScreenState
                             await ref
                                 .read(recipeRepositoryProvider)
                                 .saveRecipe(newFood, updatedBy: uid);
+                          },
+                          onDeleteComboTemplate: (tplId) async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            await ref
+                                .read(mealComboTemplateRepositoryProvider)
+                                .deleteTemplate(tplId);
+                            if (mounted) {
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text('Removed combo template.'),
+                                ),
+                              );
+                            }
                           },
                           onSaveOrPublish: ({
                             required String title,
@@ -1172,12 +1328,39 @@ class _AdminMealPlanBuilderScreenState
                             existingDraftId: existingDraftId,
                             activePublished: activePublished,
                           ),
+                          onSaveOrPublishWithCustom: ({
+                            required String title,
+                            required String notes,
+                            MealComboTemplateModel? breakfast,
+                            MealComboTemplateModel? lunch,
+                            MealComboTemplateModel? dinner,
+                            required Map<String, String> prescribedTimes,
+                            required List<CustomMealSlotAssignment> customMeals,
+                            required bool isPublish,
+                            String? existingDraftId,
+                          }) =>
+                              _handleComboAssignmentSaveOrPublish(
+                            targetUserId: effectiveSelectedId,
+                            targetUserName: effectiveSelectedName,
+                            title: title,
+                            notes: notes,
+                            breakfast: breakfast,
+                            lunch: lunch,
+                            dinner: dinner,
+                            prescribedTimes: prescribedTimes,
+                            customMeals: customMeals,
+                            isPublish: isPublish,
+                            existingDraftId: existingDraftId,
+                            activePublished: activePublished,
+                          ),
                         );
                       },
                     ),
                   ] else if (_workspaceMode == _PlanBuilderMode.comboLibrary) ...[
                     ComboLibraryTableEditor(
-                      templates: comboTemplates,
+                      templates: comboTemplates
+                          .where((t) => !t.isPatientSpecific)
+                          .toList(),
                       foods: foodsList,
                       onSaveTemplate: (tpl) async {
                         final messenger = ScaffoldMessenger.of(context);
@@ -1315,7 +1498,7 @@ class _AdminMealPlanBuilderScreenState
                                       const Duration(days: 60),
                                     ),
                                   );
-                                  if (picked != null) {
+                                  if (picked != null && mounted) {
                                     setState(() {
                                       _selectedStartDate = picked;
                                       _editorSeed++;
@@ -1490,8 +1673,8 @@ class _AdminMealPlanBuilderScreenState
                       ),
                       patientId: effectiveSelectedId,
                       patientName: effectiveSelectedName,
-                      recipes: ref.watch(clinicalRecipesProvider).value ??
-                          ClinicalRecipesData.recipes,
+                      recipes: ref.watch(cloudCustomRecipesProvider).value ??
+                          const <ClinicalRecipeModel>[],
                       initialMeal: _editingCombo,
                       initialScheduledDate: startDateStr,
                       isSaving: _isSaving,

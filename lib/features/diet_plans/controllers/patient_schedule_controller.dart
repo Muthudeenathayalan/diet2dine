@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,7 +29,8 @@ class PatientScheduleState {
 
   MealScheduleSlot? getSlot(String slotId) {
     try {
-      final normalized = slotId.toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+      var normalized = slotId.toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+      if (normalized == 'bedtime') normalized = 'bed_time';
       return slots.firstWhere((s) => s.slotId.toLowerCase() == normalized);
     } catch (_) {
       return null;
@@ -50,12 +52,37 @@ class PatientScheduleState {
 
 class PatientScheduleController extends Notifier<PatientScheduleState> {
   static const String _prefKeyPrefix = 'diet2dine_meal_schedule_';
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _cloudSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _planSub;
+
+  String _normalizeSlotId(String slotId) =>
+      slotId.toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
 
   @override
   PatientScheduleState build() {
+    var disposed = false;
+    _cloudSub?.cancel();
+    _cloudSub = null;
+    _planSub?.cancel();
+    _planSub = null;
+    ref.onDispose(() {
+      disposed = true;
+      _cloudSub?.cancel();
+      _cloudSub = null;
+      _planSub?.cancel();
+      _planSub = null;
+    });
+
+    final uid = FirebaseConfig.isFirebaseInitialized
+        ? ref.watch(authStateProvider).value?.uid
+        : null;
     final defaultSlots = MealScheduleSlot.standardSchedule;
     final activeId = _computeActiveSlotId(defaultSlots, DateTime.now());
-    Future.microtask(() => _loadFromPreferences(defaultSlots));
+    Future.microtask(() async {
+      await _loadFromPreferences(defaultSlots);
+      if (disposed || uid == null || uid.isEmpty) return;
+      _listenToPatientSchedule(uid, isDisposed: () => disposed);
+    });
     return PatientScheduleState(
       slots: defaultSlots,
       activeSlotId: activeId,
@@ -95,7 +122,9 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
     final updatedSlots = List<MealScheduleSlot>.from(baseSlots);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final user = ref.read(currentUserModelProvider).value;
+      final user = FirebaseConfig.isFirebaseInitialized
+          ? ref.read(currentUserModelProvider).value
+          : null;
       final userPrefix = user != null ? '${user.uid}_' : '';
 
       // 1. Seed from submitted clinicalIntake timings first (before overrides)
@@ -176,9 +205,9 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
     final dt = DateTime(now.year, now.month, now.day, time.hour, time.minute);
     final formattedTime = DateFormat('hh:mm a').format(dt);
 
-    final normalized = slotId.toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+    final normalized = _normalizeSlotId(slotId);
     final updatedList = state.slots.map((s) {
-      if (s.slotId.toLowerCase() == normalized) {
+      if (_normalizeSlotId(s.slotId) == normalized) {
         return s.copyWith(targetTime: formattedTime);
       }
       return s;
@@ -191,21 +220,7 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
       isCustomized: true,
     );
 
-    try {
-      final user = ref.read(currentUserModelProvider).value;
-      final userPrefix = user != null ? '${user.uid}_' : '';
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('$_prefKeyPrefix$userPrefix$normalized', formattedTime);
-
-      if (user != null) {
-        await FirebaseConfig.firestore
-            .collection('patients')
-            .doc(user.uid)
-            .set({
-          'circadianSchedule': {normalized: formattedTime}
-        }, SetOptions(merge: true));
-      }
-    } catch (_) {}
+    await _persistAndSyncSlots(updatedList, onlySlotId: normalized);
   }
 
   /// Shifts all meal times forward or backward by X minutes (e.g., +30 mins or +60 mins)
@@ -227,12 +242,7 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
       isCustomized: true,
     );
 
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      for (final s in updatedList) {
-        await prefs.setString('$_prefKeyPrefix${s.slotId}', s.targetTime);
-      }
-    } catch (_) {}
+    await _persistAndSyncSlots(updatedList);
   }
 
   /// Load Rumetha's preset (11:00 AM Breakfast, 3:00 PM Lunch, 7:45 PM Dinner)
@@ -245,12 +255,7 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
       isCustomized: true,
     );
 
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      for (final s in slots) {
-        await prefs.setString('$_prefKeyPrefix${s.slotId}', s.targetTime);
-      }
-    } catch (_) {}
+    await _persistAndSyncSlots(slots);
   }
 
   /// Load standard early schedule (8:30 AM Breakfast, 1:00 PM Lunch, 8:00 PM Dinner)
@@ -263,12 +268,160 @@ class PatientScheduleController extends Notifier<PatientScheduleState> {
       isCustomized: true,
     );
 
+    await _persistAndSyncSlots(slots);
+  }
+
+  void _listenToPatientSchedule(
+    String uid, {
+    required bool Function() isDisposed,
+  }) {
+    if (!FirebaseConfig.isFirebaseInitialized || uid.isEmpty) return;
+    try {
+      _cloudSub?.cancel();
+      _cloudSub = FirebaseConfig.firestore
+          .collection('patients')
+          .doc(uid)
+          .snapshots()
+          .listen(
+            (doc) {
+              if (isDisposed()) return;
+              final data = doc.data();
+              final rawSchedule = data?['circadianSchedule'];
+              if (rawSchedule is! Map) return;
+              final updatedSlots = List<MealScheduleSlot>.from(state.slots);
+              var anyChanged = false;
+              for (int i = 0; i < updatedSlots.length; i++) {
+                final s = updatedSlots[i];
+                final norm = _normalizeSlotId(s.slotId);
+                final cloudTime = rawSchedule[norm]?.toString().trim();
+                if (cloudTime != null &&
+                    cloudTime.isNotEmpty &&
+                    cloudTime != s.targetTime) {
+                  updatedSlots[i] = s.copyWith(targetTime: cloudTime);
+                  anyChanged = true;
+                }
+              }
+              if (!anyChanged) return;
+              final activeId = _computeActiveSlotId(
+                updatedSlots,
+                DateTime.now(),
+              );
+              state = state.copyWith(
+                slots: updatedSlots,
+                activeSlotId: activeId,
+              );
+              unawaited(_cacheSlotsToPrefs(updatedSlots, uid: uid));
+            },
+            onError: (Object e) {
+              debugPrint('[PatientScheduleController] cloud stream note: $e');
+            },
+          );
+
+      _planSub?.cancel();
+      _planSub = FirebaseConfig.firestore
+          .collection('diet_plans')
+          .where('userId', isEqualTo: uid)
+          .where('status', isEqualTo: 'published')
+          .snapshots()
+          .listen(
+            (snap) {
+              if (isDisposed() || snap.docs.isEmpty) return;
+              final docs = List<QueryDocumentSnapshot<Map<String, dynamic>>>.from(
+                snap.docs,
+              )..sort((a, b) {
+                  final av = (a.data()['version'] as num?)?.toInt() ?? 0;
+                  final bv = (b.data()['version'] as num?)?.toInt() ?? 0;
+                  return bv.compareTo(av);
+                });
+              final topPlan = docs.first.data();
+              final rawMeals = topPlan['meals'] as List<dynamic>? ?? const [];
+              if (rawMeals.isEmpty) return;
+
+              final planTimeMap = <String, String>{};
+              for (final item in rawMeals) {
+                if (item is! Map) continue;
+                final mt = _normalizeSlotId((item['mealType'] ?? '').toString());
+                final t = (item['time'] ?? '').toString().trim();
+                if (mt.isNotEmpty && t.isNotEmpty) {
+                  planTimeMap[mt] = t;
+                }
+              }
+              if (planTimeMap.isEmpty) return;
+
+              final updatedSlots = List<MealScheduleSlot>.from(state.slots);
+              var anyChanged = false;
+              for (int i = 0; i < updatedSlots.length; i++) {
+                final s = updatedSlots[i];
+                final norm = _normalizeSlotId(s.slotId);
+                final t = planTimeMap[norm];
+                if (t != null && t.isNotEmpty && t != s.targetTime) {
+                  updatedSlots[i] = s.copyWith(targetTime: t);
+                  anyChanged = true;
+                }
+              }
+              if (!anyChanged) return;
+              final activeId = _computeActiveSlotId(
+                updatedSlots,
+                DateTime.now(),
+              );
+              state = state.copyWith(
+                slots: updatedSlots,
+                activeSlotId: activeId,
+              );
+              unawaited(_cacheSlotsToPrefs(updatedSlots, uid: uid));
+            },
+            onError: (Object e) {
+              debugPrint('[PatientScheduleController] plan stream note: $e');
+            },
+          );
+    } catch (e) {
+      debugPrint('[PatientScheduleController] cloud subscribe note: $e');
+    }
+  }
+
+  Future<void> _cacheSlotsToPrefs(
+    List<MealScheduleSlot> slots, {
+    String? uid,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final userPrefix = (uid != null && uid.isNotEmpty) ? '${uid}_' : '';
       for (final s in slots) {
-        await prefs.setString('$_prefKeyPrefix${s.slotId}', s.targetTime);
+        final norm = _normalizeSlotId(s.slotId);
+        await prefs.setString('$_prefKeyPrefix$userPrefix$norm', s.targetTime);
       }
     } catch (_) {}
+  }
+
+  Future<void> _persistAndSyncSlots(
+    List<MealScheduleSlot> slots, {
+    String? onlySlotId,
+  }) async {
+    try {
+      final uid = FirebaseConfig.isFirebaseInitialized
+          ? (ref.read(currentUserModelProvider).value?.uid ??
+                ref.read(authStateProvider).value?.uid)
+          : null;
+      await _cacheSlotsToPrefs(slots, uid: uid);
+
+      if (FirebaseConfig.isFirebaseInitialized && uid != null && uid.isNotEmpty) {
+        final circadianMap = <String, String>{};
+        for (final s in slots) {
+          final norm = _normalizeSlotId(s.slotId);
+          if (onlySlotId == null || norm == onlySlotId) {
+            circadianMap[norm] = s.targetTime;
+          }
+        }
+        if (circadianMap.isNotEmpty) {
+          await FirebaseConfig.firestore.collection('patients').doc(uid).set({
+            'circadianSchedule': circadianMap,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+      }
+    } catch (e) {
+      debugPrint('[PatientScheduleController] persist/sync note: $e');
+    }
   }
 }
 

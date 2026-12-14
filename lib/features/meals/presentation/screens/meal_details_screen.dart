@@ -6,9 +6,11 @@ import '../../../../core/widgets/food_image_avatar.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
 import '../../../diet_plans/data/food_image_catalog.dart';
+import '../../../diet_plans/data/micronutrients_reference_data.dart';
 import '../../../diet_plans/models/meal_combo_models.dart';
 import '../../../diet_plans/models/meal_model.dart';
 import '../../../diet_plans/models/recipe_library_model.dart';
+import '../../../diet_plans/presentation/widgets/serving_measurements_chart_sheet.dart';
 import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
 import '../../controllers/meal_controller.dart';
 import '../../controllers/meal_swap_controller.dart';
@@ -148,7 +150,8 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
           .value;
       if (mealLogs != null) {
         existingLog = mealLogs[widget.meal.mealId] ??
-            mealLogs[widget.meal.mealType.toLowerCase()];
+            mealLogs[widget.meal.mealType.toLowerCase()] ??
+            mealLogs[MealCategories.toTrackingKey(widget.meal.mealType)];
         _isCompleted = existingLog?.isCompleted ?? false;
         if (!_hasSyncedInitialLog && existingLog != null) {
           _hasSyncedInitialLog = true;
@@ -259,55 +262,58 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.selectedSurfaceLight,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    displayedMeal.mealType.toUpperCase(),
-                                    style: AppTypography.caption(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: primaryColor,
-                                    ),
-                                  ),
-                                ),
-                                if (isSwapped) ...[
-                                  const SizedBox(width: 8),
+                            Expanded(
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
+                                      horizontal: 10,
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFDFBA63)
-                                          .withValues(alpha: 0.18),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: const Color(0xFFDFBA63),
-                                        width: 1,
-                                      ),
+                                      color: AppColors.selectedSurfaceLight,
+                                      borderRadius: BorderRadius.circular(999),
                                     ),
-                                    child: const Text(
-                                      'SWAPPED PLATE • APPROVED',
-                                      style: TextStyle(
-                                        fontSize: 10,
+                                    child: Text(
+                                      displayedMeal.mealType.toUpperCase(),
+                                      style: AppTypography.caption(
+                                        fontSize: 12,
                                         fontWeight: FontWeight.bold,
-                                        color: Color(0xFFB45309),
+                                        color: primaryColor,
                                       ),
                                     ),
                                   ),
+                                  if (isSwapped)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFDFBA63)
+                                            .withValues(alpha: 0.18),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: const Color(0xFFDFBA63),
+                                          width: 1,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'SWAPPED PLATE • APPROVED',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFFB45309),
+                                        ),
+                                      ),
+                                    ),
                                 ],
-                              ],
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               displayedMeal.time,
                               style: AppTypography.caption(
@@ -413,23 +419,48 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.scale_rounded,
-                                            size: 16,
-                                            color: primaryColor,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            'Select Quantity',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold,
-                                              color: textColor,
+                                      Expanded(
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.scale_rounded,
+                                              size: 16,
+                                              color: primaryColor,
                                             ),
-                                          ),
-                                        ],
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: Text(
+                                                'Select Quantity',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: textColor,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            InkWell(
+                                              borderRadius: BorderRadius.circular(8),
+                                              onTap: () => ServingMeasurementsChartSheet.show(context),
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 3,
+                                                ),
+                                                child: Text(
+                                                  'Measure Chart',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: primaryColor,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                       // Quantity Stepper
                                       Container(
@@ -577,6 +608,81 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                         ),
                                       ],
                                     ),
+                                  ),
+                                  Builder(
+                                    builder: (_) {
+                                      final microRaw = MicronutrientsReferenceData
+                                          .resolveForFoodName(
+                                        '${displayedMeal.name} ${displayedMeal.description}',
+                                      );
+                                      if (microRaw == null) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      final micro = microRaw.scaled(_quantity);
+                                      if (micro.nonEmptyBadges.isEmpty) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 10),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: surfaceColor,
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(color: borderColor),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Micronutrients (${micro.sourceLabel})',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: primaryColor,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: micro.nonEmptyBadges
+                                                    .map(
+                                                      (b) => Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 3,
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          color: primaryColor
+                                                              .withValues(
+                                                            alpha: 0.08,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                        ),
+                                                        child: Text(
+                                                          '${b.label}: ${b.value}',
+                                                          style: TextStyle(
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color: textColor,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    )
+                                                    .toList(),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ],
                               ),
@@ -729,15 +835,19 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'Daily Meal Activity & Note',
-                                style: AppTypography.title(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: textColor,
+                              Expanded(
+                                child: Text(
+                                  'Daily Meal Activity & Note',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.title(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: textColor,
+                                  ),
                                 ),
                               ),
-                              if (existingLog?.reviewed == true)
+                              if (existingLog?.reviewed == true) ...[
+                                const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -756,6 +866,7 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                     ),
                                   ),
                                 ),
+                              ],
                             ],
                           ),
                           if (existingLog?.dietitianFeedback != null &&
@@ -883,7 +994,7 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                     planId: widget.planId,
                                     planVersion: widget.planVersion,
                                     mealId: widget.meal.mealId,
-                                    mealName: widget.meal.name,
+                                    mealName: displayedMeal.name,
                                     localDate: todayFormatted,
                                     completed: newComp,
                                     totalAssignedMeals: activePlanMealsCount,
@@ -1001,7 +1112,7 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                         color: primaryColor,
                       ),
                       label: Text(
-                        'Need a change? Ask your dietitian',
+                        'Need a change? Chat with Nutritionist',
                         style: AppTypography.button(
                           fontSize: 15,
                           color: primaryColor,

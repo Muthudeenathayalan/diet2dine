@@ -159,6 +159,7 @@ class MealActionController extends Notifier<MealActionState> {
         timezone: timezone,
       );
 
+      if (!ref.mounted) return result;
       ref.invalidate(
         todayMealLogsProvider(
           MealLogParams(userId: userId, localDate: localDate),
@@ -183,9 +184,11 @@ class MealActionController extends Notifier<MealActionState> {
 
       return result;
     } catch (e) {
-      final nextPending = Set<String>.from(state.pendingMealIds)
-        ..remove(mealId);
-      state = state.copyWith(pendingMealIds: nextPending);
+      if (ref.mounted) {
+        final nextPending = Set<String>.from(state.pendingMealIds)
+          ..remove(mealId);
+        state = state.copyWith(pendingMealIds: nextPending);
+      }
       rethrow;
     }
   }

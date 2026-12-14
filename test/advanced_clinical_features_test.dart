@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nourish/features/diet_plans/models/meal_model.dart';
 import 'package:nourish/features/diet_plans/presentation/widgets/smart_grocery_list_modal.dart';
 import 'package:nourish/features/diet_plans/presentation/widgets/printable_diet_sheet_modal.dart';
 import 'package:nourish/features/meals/presentation/widgets/adherence_streak_card.dart';
@@ -64,6 +65,32 @@ void main() {
               patientName: 'Kavitha Ramanathan',
               dailyCalories: '1,450 kcal',
               dailyProtein: '70g',
+              meals: [
+                MealModel(
+                  mealId: 'bf',
+                  name: 'Idli & Sambar',
+                  mealType: 'breakfast',
+                  time: '08:30 AM',
+                  portion: '2 idli',
+                  description: 'Breakfast',
+                ),
+                MealModel(
+                  mealId: 'ln',
+                  name: 'Brown Rice & Dal',
+                  mealType: 'lunch',
+                  time: '01:30 PM',
+                  portion: '1 bowl',
+                  description: 'Lunch',
+                ),
+                MealModel(
+                  mealId: 'dn',
+                  name: 'Phulka & Sabzi',
+                  mealType: 'dinner',
+                  time: '08:00 PM',
+                  portion: '2 phulkas',
+                  description: 'Dinner',
+                ),
+              ],
             ),
           ),
         ),

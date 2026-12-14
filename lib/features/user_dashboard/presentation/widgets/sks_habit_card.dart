@@ -11,6 +11,14 @@ class SksHabitCard extends StatefulWidget {
   final String startHabit;
   final String keepHabit;
   final String stopHabit;
+  final bool initialStartChecked;
+  final bool initialKeepChecked;
+  final bool initialStopChecked;
+  final void Function({
+    required bool startChecked,
+    required bool keepChecked,
+    required bool stopChecked,
+  })? onCheckChanged;
   final VoidCallback? onEditSks;
 
   const SksHabitCard({
@@ -18,6 +26,10 @@ class SksHabitCard extends StatefulWidget {
     this.startHabit = 'Warm water in morning (300 ml)',
     this.keepHabit = 'Keep walking for 40 min daily',
     this.stopHabit = 'Taking coffee or tea on empty stomach',
+    this.initialStartChecked = false,
+    this.initialKeepChecked = false,
+    this.initialStopChecked = true,
+    this.onCheckChanged,
     this.onEditSks,
   });
 
@@ -26,9 +38,44 @@ class SksHabitCard extends StatefulWidget {
 }
 
 class _SksHabitCardState extends State<SksHabitCard> {
-  bool _startChecked = false;
-  bool _keepChecked = false;
-  bool _stopChecked = true; // Honored by default (avoided harmful trigger)
+  late bool _startChecked;
+  late bool _keepChecked;
+  late bool _stopChecked;
+
+  @override
+  void initState() {
+    super.initState();
+    _startChecked = widget.initialStartChecked;
+    _keepChecked = widget.initialKeepChecked;
+    _stopChecked = widget.initialStopChecked;
+  }
+
+  @override
+  void didUpdateWidget(covariant SksHabitCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialStartChecked != oldWidget.initialStartChecked ||
+        widget.initialKeepChecked != oldWidget.initialKeepChecked ||
+        widget.initialStopChecked != oldWidget.initialStopChecked) {
+      setState(() {
+        _startChecked = widget.initialStartChecked;
+        _keepChecked = widget.initialKeepChecked;
+        _stopChecked = widget.initialStopChecked;
+      });
+    }
+  }
+
+  void _toggleHabit({bool? start, bool? keep, bool? stop}) {
+    setState(() {
+      if (start != null) _startChecked = start;
+      if (keep != null) _keepChecked = keep;
+      if (stop != null) _stopChecked = stop;
+    });
+    widget.onCheckChanged?.call(
+      startChecked: _startChecked,
+      keepChecked: _keepChecked,
+      stopChecked: _stopChecked,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -160,7 +207,7 @@ class _SksHabitCardState extends State<SksHabitCard> {
                         icon: Icons.play_circle_fill_rounded,
                         text: widget.startHabit,
                         isChecked: _startChecked,
-                        onToggle: () => setState(() => _startChecked = !_startChecked),
+                        onToggle: () => _toggleHabit(start: !_startChecked),
                         isDark: isDark,
                         textColor: textColor,
                         borderColor: borderColor,
@@ -176,7 +223,7 @@ class _SksHabitCardState extends State<SksHabitCard> {
                         icon: Icons.directions_walk_rounded,
                         text: widget.keepHabit,
                         isChecked: _keepChecked,
-                        onToggle: () => setState(() => _keepChecked = !_keepChecked),
+                        onToggle: () => _toggleHabit(keep: !_keepChecked),
                         isDark: isDark,
                         textColor: textColor,
                         borderColor: borderColor,
@@ -192,7 +239,7 @@ class _SksHabitCardState extends State<SksHabitCard> {
                         icon: Icons.block_rounded,
                         text: widget.stopHabit,
                         isChecked: _stopChecked,
-                        onToggle: () => setState(() => _stopChecked = !_stopChecked),
+                        onToggle: () => _toggleHabit(stop: !_stopChecked),
                         isDark: isDark,
                         textColor: textColor,
                         borderColor: borderColor,
@@ -213,7 +260,7 @@ class _SksHabitCardState extends State<SksHabitCard> {
                     icon: Icons.play_circle_fill_rounded,
                     text: widget.startHabit,
                     isChecked: _startChecked,
-                    onToggle: () => setState(() => _startChecked = !_startChecked),
+                    onToggle: () => _toggleHabit(start: !_startChecked),
                     isDark: isDark,
                     textColor: textColor,
                     borderColor: borderColor,
@@ -227,7 +274,7 @@ class _SksHabitCardState extends State<SksHabitCard> {
                     icon: Icons.directions_walk_rounded,
                     text: widget.keepHabit,
                     isChecked: _keepChecked,
-                    onToggle: () => setState(() => _keepChecked = !_keepChecked),
+                    onToggle: () => _toggleHabit(keep: !_keepChecked),
                     isDark: isDark,
                     textColor: textColor,
                     borderColor: borderColor,
@@ -241,7 +288,7 @@ class _SksHabitCardState extends State<SksHabitCard> {
                     icon: Icons.block_rounded,
                     text: widget.stopHabit,
                     isChecked: _stopChecked,
-                    onToggle: () => setState(() => _stopChecked = !_stopChecked),
+                    onToggle: () => _toggleHabit(stop: !_stopChecked),
                     isDark: isDark,
                     textColor: textColor,
                     borderColor: borderColor,

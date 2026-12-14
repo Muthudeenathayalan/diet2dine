@@ -232,6 +232,23 @@ class _QuestionnaireFormScreenState
 
     final questions = _template!.questions;
     final totalSteps = questions.length;
+    if (totalSteps == 0) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(title: Text(_template!.title)),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'No questions are configured in this questionnaire yet.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
+    final safeStep = _currentStep.clamp(0, totalSteps - 1);
+    final pctComplete = (((safeStep + 1) / totalSteps) * 100).round().clamp(0, 100);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -259,20 +276,23 @@ class _QuestionnaireFormScreenState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        _isReviewStep
-                            ? 'Review & Confirmation'
-                            : 'Step ${_currentStep + 1} of $totalSteps',
-                        style: AppTypography.title(
-                          fontSize: 16,
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.bold,
+                      Flexible(
+                        child: Text(
+                          _isReviewStep
+                              ? 'Review & Confirmation'
+                              : 'Step ${safeStep + 1} of $totalSteps',
+                          style: AppTypography.title(
+                            fontSize: 16,
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       Text(
                         _isReviewStep
                             ? '100% complete'
-                            : '${((_currentStep / totalSteps) * 100).round()}% complete',
+                            : '$pctComplete% complete',
                         style: AppTypography.caption(fontSize: 14),
                       ),
                     ],
@@ -281,9 +301,7 @@ class _QuestionnaireFormScreenState
                   ClipRRect(
                     borderRadius: BorderRadius.circular(6),
                     child: LinearProgressIndicator(
-                      value: _isReviewStep
-                          ? 1.0
-                          : (_currentStep + 1) / totalSteps,
+                      value: _isReviewStep ? 1.0 : (safeStep + 1) / totalSteps,
                       backgroundColor: AppColors.border,
                       valueColor: const AlwaysStoppedAnimation<Color>(
                         AppColors.primary,
@@ -296,7 +314,7 @@ class _QuestionnaireFormScreenState
                   if (_isReviewStep) ...[
                     _buildReviewStep(questions),
                   ] else ...[
-                    _buildQuestionStep(questions[_currentStep]),
+                    _buildQuestionStep(questions[safeStep]),
                   ],
                   const SizedBox(height: 28),
 
@@ -554,7 +572,7 @@ class _QuestionnaireFormScreenState
               firstDate: DateTime(1920),
               lastDate: DateTime.now(),
             );
-            if (picked != null) {
+            if (picked != null && mounted) {
               _onAnswerChanged(q.id, DateFormat('yyyy-MM-dd').format(picked));
             }
           },
@@ -571,6 +589,7 @@ class _QuestionnaireFormScreenState
                 uploaded != null
                     ? 'File Attached: $uploaded'
                     : 'Upload Medical Report (Optional)',
+                overflow: TextOverflow.ellipsis,
                 style: AppTypography.bodyText(fontSize: 16),
               ),
               onPressed: () async {
@@ -608,15 +627,14 @@ class _QuestionnaireFormScreenState
                           createdAt: DateTime.now(),
                         ),
                       );
+                  if (!mounted) return;
                   _onAnswerChanged(q.id, url);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Uploaded ${picked.name} securely.'),
-                        backgroundColor: AppColors.primary,
-                      ),
-                    );
-                  }
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Uploaded ${picked.name} securely.'),
+                      backgroundColor: AppColors.primary,
+                    ),
+                  );
                 } catch (e) {
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -632,9 +650,12 @@ class _QuestionnaireFormScreenState
                 children: [
                   const Icon(Icons.check, color: AppColors.primary, size: 18),
                   const SizedBox(width: 6),
-                  Text(
-                    'Attached: $uploaded',
-                    style: AppTypography.caption(color: AppColors.primary),
+                  Expanded(
+                    child: Text(
+                      'Attached: $uploaded',
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.caption(color: AppColors.primary),
+                    ),
                   ),
                 ],
               ),

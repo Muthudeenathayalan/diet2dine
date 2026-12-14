@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/firebase/firebase_config.dart';
+import '../../../core/utils/firestore_stream_helpers.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/services/account_deletion_service.dart';
 import '../../diet_plans/models/diet_plan_model.dart';
@@ -116,9 +117,14 @@ final scopedInvoicesProvider = StreamProvider<List<InvoiceItem>>((ref) {
   if (currentUser == null || !currentUser.isStaff) {
     return Stream.value(const []);
   }
+  final idsKey = ref.watch(scopedPatientIdsKeyProvider);
+  final patientIds = idsKey.isEmpty ? <String>{} : idsKey.split(',').toSet();
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamAllInvoices()
+      .streamAllInvoices(
+        isSuperAdmin: currentUser.isSuperAdmin,
+        assignedPatientIds: patientIds,
+      )
       .handleError((_) => <InvoiceItem>[]);
 });
 
@@ -161,28 +167,44 @@ class AdminPortalRepository {
     required Set<String> assignedPatientIds,
     int limit = 250,
   }) {
-    if (!isSuperAdmin && assignedPatientIds.isEmpty) {
-      return Stream.value(const []);
+    List<DietPlanModel> latestPerPatient(Iterable<DietPlanModel> plans) {
+      final byPatient = <String, DietPlanModel>{};
+      for (final plan in plans) {
+        final existing = byPatient[plan.userId];
+        if (existing == null || plan.version >= existing.version) {
+          byPatient[plan.userId] = plan;
+        }
+      }
+      return byPatient.values.toList();
     }
+
+    if (!isSuperAdmin) {
+      return combinePatientStreams<DietPlanModel>(
+        patientIds: assignedPatientIds,
+        streamForPatient: (pid) => _firestore
+            .collection('diet_plans')
+            .where('userId', isEqualTo: pid)
+            .where('status', isEqualTo: 'published')
+            .limit(20)
+            .snapshots()
+            .map(
+              (snap) => latestPerPatient(
+                snap.docs.map((d) => DietPlanModel.fromMap(d.data(), d.id)),
+              ),
+            ),
+      );
+    }
+
     return _firestore
         .collection('diet_plans')
         .where('status', isEqualTo: 'published')
         .limit(limit)
         .snapshots()
-        .map((snap) {
-          final byPatient = <String, DietPlanModel>{};
-          for (final doc in snap.docs) {
-            final plan = DietPlanModel.fromMap(doc.data(), doc.id);
-            if (!isSuperAdmin && !assignedPatientIds.contains(plan.userId)) {
-              continue;
-            }
-            final existing = byPatient[plan.userId];
-            if (existing == null || plan.version >= existing.version) {
-              byPatient[plan.userId] = plan;
-            }
-          }
-          return byPatient.values.toList();
-        });
+        .map(
+          (snap) => latestPerPatient(
+            snap.docs.map((d) => DietPlanModel.fromMap(d.data(), d.id)),
+          ),
+        );
   }
 
   Stream<List<DailyLogSummary>> streamRecentDailyLogs({
@@ -190,12 +212,27 @@ class AdminPortalRepository {
     required Set<String> assignedPatientIds,
     int limit = 300,
   }) {
-    if (!isSuperAdmin && assignedPatientIds.isEmpty) {
-      return Stream.value(const []);
-    }
     final cutoff = DateTime.now().subtract(const Duration(days: 30));
     final cutoffStr =
         '${cutoff.year}-${cutoff.month.toString().padLeft(2, '0')}-${cutoff.day.toString().padLeft(2, '0')}';
+
+    if (!isSuperAdmin) {
+      return combinePatientStreams<DailyLogSummary>(
+        patientIds: assignedPatientIds,
+        streamForPatient: (pid) => _firestore
+            .collection('daily_logs')
+            .where('userId', isEqualTo: pid)
+            .where('date', isGreaterThanOrEqualTo: cutoffStr)
+            .limit(31)
+            .snapshots()
+            .map(
+              (snap) => snap.docs
+                  .map((d) => DailyLogSummary.fromMap(d.data(), d.id))
+                  .toList(),
+            ),
+        sortBy: (a, b) => b.date.compareTo(a.date),
+      );
+    }
 
     return _firestore
         .collection('daily_logs')
@@ -203,13 +240,9 @@ class AdminPortalRepository {
         .limit(limit)
         .snapshots()
         .map((snap) {
-          final list = <DailyLogSummary>[];
-          for (final doc in snap.docs) {
-            final summary = DailyLogSummary.fromMap(doc.data(), doc.id);
-            if (isSuperAdmin || assignedPatientIds.contains(summary.userId)) {
-              list.add(summary);
-            }
-          }
+          final list = snap.docs
+              .map((doc) => DailyLogSummary.fromMap(doc.data(), doc.id))
+              .toList();
           list.sort((a, b) => b.date.compareTo(a.date));
           return list;
         });
@@ -361,10 +394,12 @@ class AdminPortalRepository {
   Future<void> deletePatientAndAllData({
     required String patientId,
     required String performedByUid,
+    String? patientEmail,
   }) async {
     await AccountDeletionService.adminDeleteUserAccount(
       userId: patientId,
       performedByUid: performedByUid,
+      userEmail: patientEmail,
       firestore: _firestore,
       functions: _functions,
     );

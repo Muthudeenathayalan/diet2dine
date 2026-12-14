@@ -570,9 +570,9 @@ class _MealConfirmationModalState extends ConsumerState<MealConfirmationModal> {
                                   },
                                   icon: const Icon(Icons.add_circle_rounded,
                                       size: 17),
-                                  label: Text(
-                                    "+ Today's Food",
-                                    style: const TextStyle(
+                                  label: const Text(
+                                    '+ Food I Ate',
+                                    style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.bold,
                                     ),

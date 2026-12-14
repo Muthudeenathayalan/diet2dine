@@ -7,6 +7,9 @@ class FoodMeasurementUnits {
   static const String ml = 'ml';
   static const String l = 'l';
   static const String pieces = 'pieces';
+  static const String glass = 'glass';
+  static const String katori = 'katori';
+  static const String bowl = 'bowl';
   static const String cups = 'cups';
   static const String tablespoons = 'tablespoons';
   static const String teaspoons = 'teaspoons';
@@ -19,6 +22,9 @@ class FoodMeasurementUnits {
     ml,
     l,
     pieces,
+    glass,
+    katori,
+    bowl,
     cups,
     tablespoons,
     teaspoons,
@@ -38,12 +44,18 @@ class FoodMeasurementUnits {
         return 'Litres (L)';
       case pieces:
         return 'Pieces';
+      case glass:
+        return 'Glass (~250 ml)';
+      case katori:
+        return 'Katori (~150 g)';
+      case bowl:
+        return 'Bowl (~250 g)';
       case cups:
-        return 'Cups';
+        return 'Cups (~200 g)';
       case tablespoons:
-        return 'Tablespoons';
+        return 'Tablespoons (~15 g)';
       case teaspoons:
-        return 'Teaspoons';
+        return 'Teaspoons (~5 g)';
       case slices:
         return 'Slices';
       case servings:
@@ -57,12 +69,61 @@ class FoodMeasurementUnits {
     switch (normalize(unit)) {
       case l:
         return 'L';
+      case glass:
+        return 'glass';
+      case katori:
+        return 'katori';
+      case bowl:
+        return 'bowl';
       case tablespoons:
         return 'tbsp';
       case teaspoons:
         return 'tsp';
       default:
         return normalize(unit);
+    }
+  }
+
+  /// Default weight/volume equivalent for one unit (`250 ml` per glass, `150 g` per katori, etc.).
+  static double? defaultMeasureAmount(String unit) {
+    switch (normalize(unit)) {
+      case g:
+        return 1.0;
+      case kg:
+        return 1.0;
+      case ml:
+        return 1.0;
+      case l:
+        return 1.0;
+      case glass:
+        return 250.0;
+      case katori:
+        return 150.0;
+      case bowl:
+        return 250.0;
+      case cups:
+        return 200.0;
+      case tablespoons:
+        return 15.0;
+      case teaspoons:
+        return 5.0;
+      default:
+        return null;
+    }
+  }
+
+  /// Default base unit (`ml` for liquids/glass, `g` for solid household measures, `kg`/`l` for bulk).
+  static String defaultMeasureUnit(String unit) {
+    switch (normalize(unit)) {
+      case glass:
+      case ml:
+        return ml;
+      case l:
+        return l;
+      case kg:
+        return kg;
+      default:
+        return g;
     }
   }
 
@@ -87,7 +148,16 @@ class FoodMeasurementUnits {
     if (lower == 'piece' || lower == 'pieces' || lower == 'pc' || lower == 'pcs' || lower == 'no' || lower == 'nos') {
       return pieces;
     }
-    if (lower == 'cup' || lower == 'cups' || lower == 'katori' || lower == 'bowl' || lower == 'glass') {
+    if (lower == 'glass' || lower == 'glasses') {
+      return glass;
+    }
+    if (lower == 'katori' || lower == 'katoris') {
+      return katori;
+    }
+    if (lower == 'bowl' || lower == 'bowls') {
+      return bowl;
+    }
+    if (lower == 'cup' || lower == 'cups') {
       return cups;
     }
     if (lower == 'tbsp' || lower == 'tablespoon' || lower == 'tablespoons') {
@@ -110,7 +180,7 @@ class FoodMeasurementUnits {
   static ({double quantity, String unit}) parsePortion(String portion) {
     final lower = portion.trim().toLowerCase();
     final metricMatch = RegExp(
-      r'(\d+(?:\.\d+)?)\s*(kg|kgs|gm|gms|grams|gram|g|ml|l|litres|liters|cups?|pieces?|pcs?|nos?|slices?|tbsp|tablespoons?|tsp|teaspoons?|servings?|plates?|glasses?|bowls?)',
+      r'(\d+(?:\.\d+)?)\s*(kg|kgs|gm|gms|grams|gram|g|ml|l|litres|liters|katoris?|bowls?|cups?|pieces?|pcs?|nos?|slices?|tbsp|tablespoons?|tsp|teaspoons?|servings?|plates?|glasses?)',
     ).firstMatch(lower);
     if (metricMatch != null) {
       final qty = double.tryParse(metricMatch.group(1) ?? '') ?? 1.0;
@@ -123,6 +193,7 @@ class FoodMeasurementUnits {
 
 /// Supported Meal Categories across Admin Combo Builder and Mobile Track My Food / My Plan.
 class MealCategories {
+  static const String earlyMorning = 'early_morning';
   static const String breakfast = 'breakfast';
   static const String lunch = 'lunch';
   static const String dinner = 'dinner';
@@ -131,16 +202,20 @@ class MealCategories {
   static const String others = 'others';
 
   static const List<String> all = [
+    earlyMorning,
     breakfast,
     lunch,
-    dinner,
     preWorkout,
+    dinner,
     bedtime,
     others,
   ];
 
   static String normalize(String raw) {
     final lower = raw.trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+    if (lower.contains('early') && lower.contains('morning')) {
+      return earlyMorning;
+    }
     if (lower.startsWith('breakfast')) return breakfast;
     if (lower.startsWith('lunch')) return lunch;
     if (lower.startsWith('dinner')) return dinner;
@@ -154,6 +229,8 @@ class MealCategories {
 
   static String label(String category) {
     switch (normalize(category)) {
+      case earlyMorning:
+        return 'Early Morning';
       case breakfast:
         return 'Breakfast';
       case lunch:
@@ -172,6 +249,8 @@ class MealCategories {
 
   static String defaultTime(String category) {
     switch (normalize(category)) {
+      case earlyMorning:
+        return '05:30 AM';
       case breakfast:
         return '08:30 AM';
       case lunch:
@@ -205,6 +284,7 @@ class NutritionCalculationResult {
   final double proteinGrams;
   final double carbsGrams;
   final double fatsGrams;
+  final double fiberGrams;
   final bool isVerified;
   final bool needsReferenceConversion;
   final String? missingReason;
@@ -214,6 +294,7 @@ class NutritionCalculationResult {
     required this.proteinGrams,
     required this.carbsGrams,
     required this.fatsGrams,
+    this.fiberGrams = 0.0,
     required this.isVerified,
     this.needsReferenceConversion = false,
     this.missingReason,
@@ -224,21 +305,51 @@ class NutritionCalculationResult {
 class FoodNutritionCalculator {
   static double _round1(double val) => (val * 10).round() / 10.0;
 
+  static const Map<String, double> _volumeToMl = {
+    FoodMeasurementUnits.ml: 1.0,
+    FoodMeasurementUnits.l: 1000.0,
+    FoodMeasurementUnits.teaspoons: 5.0,
+    FoodMeasurementUnits.tablespoons: 15.0,
+    FoodMeasurementUnits.katori: 150.0,
+    FoodMeasurementUnits.cups: 200.0,
+    FoodMeasurementUnits.bowl: 250.0,
+    FoodMeasurementUnits.glass: 250.0,
+  };
+
+  /// Standard clinical household-measure-to-grams equivalents for solid/semi-solid foods.
+  static const Map<String, double> _householdToGrams = {
+    FoodMeasurementUnits.g: 1.0,
+    FoodMeasurementUnits.kg: 1000.0,
+    FoodMeasurementUnits.teaspoons: 5.0,
+    FoodMeasurementUnits.tablespoons: 15.0,
+    FoodMeasurementUnits.katori: 150.0,
+    FoodMeasurementUnits.cups: 200.0,
+    FoodMeasurementUnits.bowl: 250.0,
+    FoodMeasurementUnits.glass: 250.0,
+  };
+
   /// Returns the conversion factor between compatible physical units (`target = source * factor`).
-  /// Returns null if units belong to incompatible families (e.g. pieces vs g without verified conversion).
+  /// Supports metric weight/volume conversions and gram/ml household measures
+  /// (`glass`, `katori`, `bowl`, `cups`, `tablespoons`, `teaspoons`).
   static double? compatibleUnitFactor(String fromUnit, String toUnit) {
     final from = FoodMeasurementUnits.normalize(fromUnit);
     final to = FoodMeasurementUnits.normalize(toUnit);
     if (from == to) return 1.0;
-    if (from == FoodMeasurementUnits.kg && to == FoodMeasurementUnits.g) return 1000.0;
-    if (from == FoodMeasurementUnits.g && to == FoodMeasurementUnits.kg) return 0.001;
-    if (from == FoodMeasurementUnits.l && to == FoodMeasurementUnits.ml) return 1000.0;
-    if (from == FoodMeasurementUnits.ml && to == FoodMeasurementUnits.l) return 0.001;
-    if (from == FoodMeasurementUnits.tablespoons && to == FoodMeasurementUnits.teaspoons) {
-      return 3.0;
+    final fromG = _householdToGrams[from];
+    final toG = _householdToGrams[to];
+    if (fromG != null && toG != null) {
+      return fromG / toG;
     }
-    if (from == FoodMeasurementUnits.teaspoons && to == FoodMeasurementUnits.tablespoons) {
-      return 1.0 / 3.0;
+    final fromMl = _volumeToMl[from];
+    final toMl = _volumeToMl[to];
+    if (fromMl != null && toMl != null) {
+      return fromMl / toMl;
+    }
+    // Bridge metric weight <-> volume (g/kg <-> ml/L) at 1g ≈ 1ml when needed
+    final bridgeFrom = _householdToGrams[from] ?? _volumeToMl[from];
+    final bridgeTo = _householdToGrams[to] ?? _volumeToMl[to];
+    if (bridgeFrom != null && bridgeTo != null) {
+      return bridgeFrom / bridgeTo;
     }
     return null;
   }
@@ -283,6 +394,7 @@ class FoodNutritionCalculator {
     required double proteinPerRef,
     required double carbsPerRef,
     required double fatsPerRef,
+    double fiberPerRef = 0.0,
     bool hasVerifiedNutrition = true,
     Map<String, double> unitConversions = const {},
   }) {
@@ -296,6 +408,7 @@ class FoodNutritionCalculator {
         proteinGrams: 0,
         carbsGrams: 0,
         fatsGrams: 0,
+        fiberGrams: 0,
         isVerified: false,
         missingReason: 'Missing verified nutrition data for this food.',
       );
@@ -307,6 +420,7 @@ class FoodNutritionCalculator {
         proteinGrams: 0,
         carbsGrams: 0,
         fatsGrams: 0,
+        fiberGrams: 0,
         isVerified: false,
         missingReason: 'Quantity and reference quantity must be greater than zero.',
       );
@@ -316,21 +430,34 @@ class FoodNutritionCalculator {
     final normRef = FoodMeasurementUnits.normalize(referenceUnit);
     double? multiplier;
 
-    final directFactor = compatibleUnitFactor(normSelected, normRef);
-    if (directFactor != null) {
-      multiplier = (selectedQuantity * directFactor) / referenceQuantity;
+    if (normSelected == normRef) {
+      multiplier = selectedQuantity / referenceQuantity;
     } else {
+      // Honor explicit per-food density conversions first (e.g., 1 cup Red Rice = 180g)
       for (final entry in unitConversions.entries) {
         if (entry.value <= 0) continue;
         final convUnit = FoodMeasurementUnits.normalize(entry.key);
-        final factorFromSelectedToConv = compatibleUnitFactor(normSelected, convUnit);
-        if (factorFromSelectedToConv != null) {
-          multiplier =
-              (selectedQuantity * factorFromSelectedToConv * entry.value) /
-                  referenceQuantity;
+        if (normSelected == convUnit) {
+          multiplier = (selectedQuantity * entry.value) / referenceQuantity;
           break;
         }
       }
+      multiplier ??= () {
+        final directFactor = compatibleUnitFactor(normSelected, normRef);
+        if (directFactor != null) {
+          return (selectedQuantity * directFactor) / referenceQuantity;
+        }
+        for (final entry in unitConversions.entries) {
+          if (entry.value <= 0) continue;
+          final convUnit = FoodMeasurementUnits.normalize(entry.key);
+          final factorFromSelectedToConv = compatibleUnitFactor(normSelected, convUnit);
+          if (factorFromSelectedToConv != null) {
+            return (selectedQuantity * factorFromSelectedToConv * entry.value) /
+                referenceQuantity;
+          }
+        }
+        return null;
+      }();
     }
 
     if (multiplier == null) {
@@ -351,6 +478,7 @@ class FoodNutritionCalculator {
       proteinGrams: _round1(max(0.0, proteinPerRef * multiplier)),
       carbsGrams: _round1(max(0.0, carbsPerRef * multiplier)),
       fatsGrams: _round1(max(0.0, fatsPerRef * multiplier)),
+      fiberGrams: _round1(max(0.0, fiberPerRef * multiplier)),
       isVerified: true,
     );
   }
@@ -417,7 +545,7 @@ class MealComboFoodItem {
       proteinPerRef: proteinPerRef,
       carbsPerRef: carbsPerRef,
       fatsPerRef: fatsPerRef,
-      hasVerifiedNutrition: true,
+      hasVerifiedNutrition: hasVerifiedNutrition,
       unitConversions: unitConversions,
     );
     return copyWith(

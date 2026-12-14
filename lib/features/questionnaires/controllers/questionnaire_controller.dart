@@ -49,15 +49,9 @@ final pendingSubmissionsProvider =
 
       return ref
           .watch(questionnaireRepositoryProvider)
-          .getPendingSubmissionsStream()
-          .map(
-            (list) => list
-                .where(
-                  (sub) =>
-                      currentUser.isSuperAdmin ||
-                      assignedIds.contains(sub.userId),
-                )
-                .toList(),
+          .getPendingSubmissionsStream(
+            isSuperAdmin: currentUser.isSuperAdmin,
+            assignedPatientIds: assignedIds,
           )
           .handleError((_) => <QuestionnaireSubmission>[]);
     });

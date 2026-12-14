@@ -10,6 +10,7 @@ import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/presentation/screens/user_diet_plan_screen.dart';
 import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
 import '../../../meals/presentation/screens/user_progress_screen.dart';
+import '../widgets/user_notifications_sheet.dart';
 import 'user_care_hub_screen.dart';
 import 'user_today_screen.dart';
 
@@ -245,6 +246,8 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
                                   ),
                                   const SizedBox(width: 10),
                                 ],
+                                const NotificationsBellButton(),
+                                const SizedBox(width: 6),
                                 InkWell(
                                   onTap: () => context.push('/app/settings'),
                                   borderRadius: BorderRadius.circular(20),

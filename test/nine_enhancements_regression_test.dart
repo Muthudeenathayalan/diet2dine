@@ -326,9 +326,23 @@ void main() {
         ),
       );
 
+      await tester.pumpAndSettle();
+
       expect(find.text('10:15 AM'), findsWidgets);
       expect(find.text('02:30 PM'), findsWidgets);
       expect(find.text('08:45 PM'), findsWidgets);
+
+      // Admin selects 1 Breakfast, 1 Lunch, and 1 Dinner combo (no auto-selection of unset combos)
+      await tester.tap(find.byIcon(Icons.check_box_outline_blank_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lunch').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.check_box_outline_blank_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dinner').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.check_box_outline_blank_rounded).first);
+      await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Publish 14-Day Plan'));
       await tester.tap(find.text('Publish 14-Day Plan'));

@@ -13,60 +13,132 @@ import 'package:nourish/features/health_trackers/repositories/health_tracker_rep
 class StepTrackerScreen extends ConsumerWidget {
   const StepTrackerScreen({super.key});
 
-  void _showUpdateDialog(
+  Future<void> _showUpdateDialog(
     BuildContext context,
     WidgetRef ref,
     int currentSteps,
-  ) {
-    final controller = TextEditingController(text: currentSteps.toString());
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Update Today\'s Steps',
-          style: AppTypography.serifHeading(fontSize: 20),
-        ),
-        content: NourishTextField(
-          label: 'Steps Walked',
-          hintText: 'e.g. 4500',
-          keyboardType: TextInputType.number,
-          controller: controller,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () async {
-              final steps = int.tryParse(controller.text.trim());
-              if (steps != null) {
-                final user = ref.read(currentUserModelProvider).value;
-                if (user != null) {
-                  final todayStr = DateFormat(
-                    'yyyy-MM-dd',
-                  ).format(DateTime.now());
-                  await ref
-                      .read(healthTrackerRepositoryProvider)
-                      .updateSteps(user.uid, todayStr, steps);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                }
-              }
-            },
-            child: const Text(
-              'Save Steps',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
-      ),
+  ) async {
+    final controller = TextEditingController(
+      text: currentSteps > 0 ? currentSteps.toString() : '',
     );
+    String? errorText;
+    bool isSaving = false;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setState) => AlertDialog(
+            backgroundColor: AppColors.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Text(
+              'Update Today\'s Steps',
+              style: AppTypography.serifHeading(fontSize: 20),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NourishTextField(
+                    label: 'Steps Walked',
+                    hintText: 'e.g. 4500',
+                    keyboardType: TextInputType.number,
+                    controller: controller,
+                    onChanged: (_) => setState(() => errorText = null),
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorText!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                ),
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final steps = int.tryParse(controller.text.trim());
+                        if (steps == null || steps < 0 || steps > 200000) {
+                          setState(() {
+                            errorText =
+                                'Enter a valid step count between 0 and 200,000.';
+                          });
+                          return;
+                        }
+                        final uid =
+                            ref.read(currentUserModelProvider).value?.uid ??
+                            ref.read(authStateProvider).value?.uid;
+                        if (uid == null || uid.isEmpty) {
+                          setState(() {
+                            errorText =
+                                'Please wait a moment or sign in again to save steps.';
+                          });
+                          return;
+                        }
+                        setState(() {
+                          isSaving = true;
+                          errorText = null;
+                        });
+                        try {
+                          final todayStr = DateFormat(
+                            'yyyy-MM-dd',
+                          ).format(DateTime.now());
+                          await ref
+                              .read(healthTrackerRepositoryProvider)
+                              .updateSteps(uid, todayStr, steps);
+                          ref.invalidate(todayStepsProvider);
+                          ref.invalidate(stepHistoryProvider);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Saved $steps steps for today.'),
+                                backgroundColor: AppColors.primary,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setState(() {
+                              isSaving = false;
+                              errorText = 'Could not save steps: $e';
+                            });
+                          }
+                        }
+                      },
+                child: Text(
+                  isSaving ? 'Saving...' : 'Save Steps',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 
   @override
@@ -97,8 +169,9 @@ class StepTrackerScreen extends ConsumerWidget {
               ),
               error: (e, _) => Text('Error: $e'),
               data: (log) {
-                final steps = log?.steps ?? 3420;
-                final goal = log?.goalSteps ?? 6000;
+                final steps = log?.steps ?? 0;
+                final rawGoal = log?.goalSteps ?? 6000;
+                final goal = rawGoal > 0 ? rawGoal : 6000;
                 final km = (steps * 0.00075).toStringAsFixed(2);
                 final cal = (steps * 0.04).toStringAsFixed(0);
                 final fraction = (steps / goal).clamp(0.0, 1.0);
@@ -132,7 +205,7 @@ class StepTrackerScreen extends ConsumerWidget {
                             ),
                           ),
                           Text(
-                            'Daily Walking Goal: 6,000 steps',
+                            'Daily Walking Goal: $goal steps',
                             style: AppTypography.caption(fontSize: 16),
                           ),
                           const SizedBox(height: 16),

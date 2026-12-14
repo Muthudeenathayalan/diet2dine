@@ -44,15 +44,16 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
     if (_cachedProfiles.containsKey(uid)) {
       final cached = _cachedProfiles[uid]!;
       Future.microtask(() {
+        if (!ref.mounted) return;
         _listenToFirestore(uid);
       });
       return cached;
     }
 
     // Default clean patient onboarding profile (never leaks prior patient biometrics).
-    // IMPORTANT: A newly signed-up user has status: 'pending_approval' and clinicalIntake == null;
-    // do NOT mark intake completed until clinicalIntake is explicitly submitted or staff/active plan exists.
-    final isDemoOrAdmin = uid == 'guest_patient' || (user?.isAdmin ?? false);
+    // IMPORTANT: A newly signed-up or guest user must see clean blank fields until
+    // clinicalIntake is explicitly submitted; only staff/admin bypasses onboarding.
+    final isAdminAccount = user?.isAdmin ?? false;
     final cloudIntakeMap = user?.clinicalIntake;
     final hasSubmittedCloudIntake = cloudIntakeMap != null &&
         (cloudIntakeMap['isCompleted'] == true ||
@@ -60,38 +61,38 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
          cloudIntakeMap['status'] == 'pending_approval');
     final hasCloudIntake =
         user != null &&
-        (user.hasActivePlan ||
-            user.dietitianApproved ||
-            hasSubmittedCloudIntake);
+        (user.hasActivePlan || hasSubmittedCloudIntake);
 
     final initialProfile = user?.clinicalIntake != null
         ? ClinicalIntakeProfile.fromMap(user!.clinicalIntake!, uid)
         : ClinicalIntakeProfile(
             userId: uid,
-            gender: 'Not specified',
-            age: user?.age ?? 30,
-            heightCm: 160.0,
-            weightKg: 60.0,
-            primaryGoal: 'Weight loss',
-            dietPreference: 'Vegetarian',
-            allergies: const ['None'],
+            gender: '',
+            age: user?.age ?? 0,
+            heightCm: 0.0,
+            weightKg: 0.0,
+            primaryGoal: '',
+            primaryGoals: const [],
+            dietPreference: '',
+            allergies: const [],
             dislikes: const [],
-            medicalConditions: const ['None'],
+            medicalConditions: const [],
             wakeUpTime: '06:30 AM',
             bedTime: '10:30 PM',
             breakfastTime: '08:30 AM',
             lunchTime: '01:00 PM',
             dinnerTime: '08:00 PM',
-            isCompleted: isDemoOrAdmin || hasCloudIntake,
-            status: isDemoOrAdmin
+            isCompleted: isAdminAccount || hasCloudIntake,
+            status: isAdminAccount
                 ? 'approved'
-                : (user?.dietitianApproved == true
-                      ? 'approved'
-                      : 'incomplete'),
+                : (hasSubmittedCloudIntake
+                    ? (cloudIntakeMap['status'] as String? ?? 'pending_approval')
+                    : 'incomplete'),
           );
 
     // Load persisted state asynchronously
     Future.microtask(() {
+      if (!ref.mounted) return;
       _loadProfile(uid, initialProfile);
       _listenToFirestore(uid);
     });
@@ -104,8 +105,10 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
   String _profileSignature(ClinicalIntakeProfile p) => jsonEncode(p.toMap());
 
   Future<void> _loadProfile(String uid, ClinicalIntakeProfile fallback) async {
+    if (!ref.mounted) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted) return;
       final raw = prefs.getString(_getPrefKey(uid));
       if (raw != null) {
         final map = jsonDecode(raw) as Map<String, dynamic>;
@@ -118,6 +121,7 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
       }
     } catch (_) {}
 
+    if (!ref.mounted) return;
     // Check Firestore cloud source of truth
     if (uid.isEmpty || uid == 'guest_patient') {
       if (state.userId != uid) {
@@ -128,11 +132,13 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
     }
     try {
       final doc = await FirebaseConfig.firestore.collection('users').doc(uid).get();
+      if (!ref.mounted) return;
       if (doc.exists && doc.data() != null) {
         final data = doc.data()!;
         if (data['clinicalIntake'] != null) {
           final intakeMap = Map<String, dynamic>.from(data['clinicalIntake'] as Map);
-          if (data['hasPendingApproval'] != true &&
+          if (intakeMap['isCompleted'] == true &&
+              data['hasPendingApproval'] != true &&
               intakeMap['hasPendingApproval'] != true &&
               intakeMap['pendingChanges'] == null &&
               (data['status'] == 'active' || data['dietitianApproved'] == true)) {
@@ -152,6 +158,7 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
       }
     } catch (_) {}
 
+    if (!ref.mounted) return;
     // Fallback if not loaded
     if (state.userId != uid) {
       state = fallback;
@@ -178,7 +185,8 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
         final data = snapshot.data()!;
         if (data['clinicalIntake'] != null) {
           final intakeMap = Map<String, dynamic>.from(data['clinicalIntake'] as Map);
-          if (data['hasPendingApproval'] != true &&
+          if (intakeMap['isCompleted'] == true &&
+              data['hasPendingApproval'] != true &&
               intakeMap['hasPendingApproval'] != true &&
               intakeMap['pendingChanges'] == null &&
               (data['status'] == 'active' || data['dietitianApproved'] == true)) {
@@ -323,6 +331,8 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
             'updatedAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
 
+      await _persistTargetPatientCircadian(targetUserId, approvedProfile);
+
       final reqs = await FirebaseConfig.firestore
           .collection('help_requests')
           .where('userId', isEqualTo: targetUserId)
@@ -417,72 +427,60 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
     String? adminName,
   }) async {
     try {
-      Map<String, dynamic>? changes;
+      final doc = await FirebaseConfig.firestore
+          .collection('users')
+          .doc(targetUserId)
+          .get();
 
-      if (state.userId == targetUserId && state.pendingChanges != null) {
-        changes = state.pendingChanges;
-      } else {
-        final doc = await FirebaseConfig.firestore
-            .collection('users')
-            .doc(targetUserId)
-            .get();
-        if (doc.exists && doc.data()?['clinicalIntake'] != null) {
-          final cMap = Map<String, dynamic>.from(doc.data()!['clinicalIntake'] as Map);
-          if (cMap['pendingChanges'] != null) {
-            changes = Map<String, dynamic>.from(cMap['pendingChanges'] as Map);
-          }
-        }
+      Map<String, dynamic> baseIntake = {};
+      if (doc.exists && doc.data()?['clinicalIntake'] is Map) {
+        baseIntake = Map<String, dynamic>.from(
+          doc.data()!['clinicalIntake'] as Map,
+        );
+      } else if (state.userId == targetUserId) {
+        baseIntake = state.toMap();
+      }
+
+      Map<String, dynamic>? changes;
+      if (baseIntake['pendingChanges'] is Map) {
+        changes = Map<String, dynamic>.from(baseIntake['pendingChanges'] as Map);
+      } else if (state.userId == targetUserId && state.pendingChanges != null) {
+        changes = Map<String, dynamic>.from(state.pendingChanges!);
       }
 
       if (changes == null) return false;
 
-      // Merge pending changes into newly approved active profile
-      List<String> stringListFrom(dynamic raw, List<String> fallback) {
-        if (raw is List) {
-          return raw.map((e) => e.toString()).toList();
-        }
-        if (raw is String && raw.trim().isNotEmpty) {
-          return raw
-              .split(',')
-              .map((s) => s.trim())
-              .where((s) => s.isNotEmpty)
-              .toList();
-        }
-        return fallback;
-      }
+      final mergedMap = Map<String, dynamic>.from(baseIntake);
+      final updatedDisplayName = changes.remove('requestedDisplayName') as String?;
+      final updatedPhone = changes.remove('requestedPhone') as String?;
+      changes.forEach((key, val) => mergedMap[key] = val);
+      mergedMap['userId'] = targetUserId;
+      mergedMap['isCompleted'] = true;
+      mergedMap['status'] = 'approved';
+      mergedMap['hasPendingApproval'] = false;
+      mergedMap['dietitianApproved'] = true;
+      mergedMap['pendingChanges'] = null;
+      mergedMap['reviewedAt'] = DateTime.now().toIso8601String();
+      mergedMap['reviewedBy'] = adminName ?? 'Your Care Team';
+      mergedMap['completedAt'] ??= DateTime.now().toIso8601String();
 
-      final approvedProfile = ClinicalIntakeProfile(
-        userId: targetUserId,
-        gender: changes['gender'] as String? ?? state.gender,
-        age: (changes['age'] as num?)?.toInt() ?? state.age,
-        heightCm: (changes['heightCm'] as num?)?.toDouble() ?? state.heightCm,
-        weightKg: (changes['weightKg'] as num?)?.toDouble() ?? state.weightKg,
-        primaryGoal: changes['primaryGoal'] as String? ?? state.primaryGoal,
-        dietPreference: changes['dietPreference'] as String? ?? state.dietPreference,
-        allergies: stringListFrom(changes['allergies'], state.allergies),
-        dislikes: stringListFrom(changes['dislikes'], state.dislikes),
-        medicalConditions: stringListFrom(changes['medicalConditions'], state.medicalConditions),
-        wakeUpTime: changes['wakeUpTime'] as String? ?? state.wakeUpTime,
-        bedTime: changes['bedTime'] as String? ?? state.bedTime,
-        breakfastTime: changes['breakfastTime'] as String? ?? state.breakfastTime,
-        lunchTime: changes['lunchTime'] as String? ?? state.lunchTime,
-        dinnerTime: changes['dinnerTime'] as String? ?? state.dinnerTime,
-        isCompleted: true,
-        completedAt: state.completedAt ?? DateTime.now(),
-        status: 'approved',
-        hasPendingApproval: false,
-        pendingChanges: null,
-        reviewedAt: DateTime.now(),
-        reviewedBy: adminName ?? 'Your Care Team',
-      );
+      final approvedProfile =
+          ClinicalIntakeProfile.fromMap(mergedMap, targetUserId);
+      _cachedProfiles[targetUserId] = approvedProfile;
 
       if (state.userId == targetUserId) {
         state = approvedProfile;
+        await _persistState(approvedProfile);
         _syncCircadianSlots(approvedProfile);
       }
 
       // Write authoritatively to Firestore
       await FirebaseConfig.firestore.collection('users').doc(targetUserId).set({
+        if (updatedDisplayName != null && updatedDisplayName.trim().isNotEmpty)
+          'displayName': updatedDisplayName.trim(),
+        if (updatedPhone != null && updatedPhone.trim().isNotEmpty)
+          'phone': updatedPhone.trim(),
+        'age': approvedProfile.age,
         'clinicalIntake': approvedProfile.toMap(),
         'hasCompletedIntake': true,
         'dietitianApproved': true,
@@ -490,6 +488,8 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
         'status': 'active',
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+
+      await _persistTargetPatientCircadian(targetUserId, approvedProfile);
 
       // Resolve the help request notification if open
       final reqs = await FirebaseConfig.firestore
@@ -513,6 +513,27 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
       debugPrint('[ClinicalIntakeController] approvePatientIntake error: $e');
       return false;
     }
+  }
+
+  Future<void> _persistTargetPatientCircadian(
+    String targetUserId,
+    ClinicalIntakeProfile profile,
+  ) async {
+    final customName = (profile.customScheduleSlotName ?? '').trim();
+    final customTime = (profile.customScheduleSlotTime ?? '').trim();
+    await FirebaseConfig.firestore.collection('patients').doc(targetUserId).set({
+      'circadianSchedule': {
+        'breakfast': profile.breakfastTime,
+        'lunch': profile.lunchTime,
+        'dinner': profile.dinnerTime,
+        'bed_time': profile.bedTime,
+        if (customName.isNotEmpty && customTime.isNotEmpty)
+          'custom_slot_name': customName,
+        if (customName.isNotEmpty && customTime.isNotEmpty)
+          'custom_slot_time': customTime,
+      },
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   /// Dietitian/Admin action: Requests clarification or revision on a submitted intake profile.
@@ -583,6 +604,7 @@ class ClinicalIntakeController extends Notifier<ClinicalIntakeProfile> {
   }
 
   void _syncCircadianSlots(ClinicalIntakeProfile profile) {
+    if (!ref.mounted) return;
     final scheduleNotifier = ref.read(patientScheduleProvider.notifier);
 
     final bTime = _parseTimeOfDay(profile.breakfastTime);

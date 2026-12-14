@@ -148,10 +148,10 @@ class MealRepository {
           success: true,
           completed: completed,
           mealId: mealId,
-          currentStreak: data['currentStreak'] as int? ?? 0,
-          todayCompletedCount: data['todayCompletedCount'] as int? ?? 0,
+          currentStreak: (data['currentStreak'] as num?)?.toInt() ?? 0,
+          todayCompletedCount: (data['todayCompletedCount'] as num?)?.toInt() ?? 0,
           totalAssignedMeals:
-              data['totalAssignedMeals'] as int? ?? totalAssignedMeals,
+              (data['totalAssignedMeals'] as num?)?.toInt() ?? totalAssignedMeals,
           celebrationType: data['celebrationType'] as String? ?? 'none',
           supportiveTitle: data['supportiveTitle'] as String? ?? '',
           supportiveMessage: data['supportiveMessage'] as String? ?? '',
@@ -273,6 +273,8 @@ class MealRepository {
 
     for (final doc in logsSnapshot.docs) {
       if (doc.id == mealDocId) continue; // Compute current doc outcome deterministically
+      final rawMealId = doc.data()['mealId'] as String? ?? '';
+      if (doc.id.contains('_diary_') || rawMealId.startsWith('diary_')) continue;
       final d = doc.data()['localDate'] as String?;
       if (d != null) {
         activeDatesSet.add(d);

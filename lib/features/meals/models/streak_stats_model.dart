@@ -16,8 +16,8 @@ class StreakStatsModel {
   factory StreakStatsModel.fromMap(Map<String, dynamic> map, String docId) {
     return StreakStatsModel(
       userId: docId,
-      currentStreak: map['currentStreak'] as int? ?? 0,
-      longestStreak: map['longestStreak'] as int? ?? 0,
+      currentStreak: (map['currentStreak'] as num?)?.toInt() ?? 0,
+      longestStreak: (map['longestStreak'] as num?)?.toInt() ?? 0,
       lastCheckInDate: map['lastCheckInDate'] as String?,
       recentActiveDates:
           (map['recentActiveDates'] as List<dynamic>?)

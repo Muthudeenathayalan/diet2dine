@@ -220,6 +220,7 @@ class _UserProgressScreenState extends ConsumerState<UserProgressScreen> {
                               streakDays: stats.currentStreak,
                               totalMealsLogged: todayLogs.length,
                               totalPrescribedMeals: assignedMealCount,
+                              showBadges: false,
                             ),
                             icon: const Icon(Icons.celebration_rounded, size: 18),
                             label: const Text(
@@ -354,14 +355,7 @@ class _UserProgressScreenState extends ConsumerState<UserProgressScreen> {
                         adherenceRate: computedAdherence,
                         todayCompletedMeals: todayCompleted,
                         totalAssignedMeals: totalMealsTarget,
-                        onViewDetails: () => MonthlyCelebrationModal.show(
-                          context,
-                          patientName: user.displayName,
-                          adherenceRate: computedAdherence,
-                          streakDays: currentStreak,
-                          totalMealsLogged: todayCompleted,
-                          totalPrescribedMeals: totalMealsTarget,
-                        ),
+                        showTierBadge: false,
                       );
                     },
                   ),

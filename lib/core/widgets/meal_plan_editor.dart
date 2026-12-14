@@ -149,9 +149,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
       if (_activeSlotIndex >= _slots.length) {
         _activeSlotIndex = 0;
       }
-      if (patientOrDateChanged || oldWidget.slots.length != widget.slots.length) {
-        _fieldSyncVersion++;
-      }
+      _fieldSyncVersion++;
     }
   }
 

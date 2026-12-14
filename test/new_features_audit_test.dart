@@ -584,6 +584,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
+        expect(find.text('View Breakdown & Badges'), findsNothing);
+        expect(find.textContaining('Tier'), findsNothing);
         expect(find.text('Your Uploaded Logs (Graphs)'), findsOneWidget);
         expect(find.text('Meal Logs'), findsOneWidget);
         expect(find.text('Weight Trend'), findsNothing);
@@ -675,6 +677,29 @@ void main() {
               ),
               clinicalIntakeProvider.overrideWith(ClinicalIntakeController.new),
               mealSwapProvider.overrideWith(MealSwapController.new),
+              cloudCustomRecipesProvider.overrideWith(
+                (ref) => Stream.value(const [
+                  ClinicalRecipeModel(
+                    id: 'custom_poori',
+                    name: 'Poori',
+                    category: 'South Indian',
+                    subCategory: 'Bread',
+                    dietType: 'Veg',
+                    calories: 150,
+                    protein: 3.0,
+                    fat: 8.0,
+                    carbs: 16.0,
+                    fiber: 1.5,
+                    portion: '2 pieces',
+                    referenceQuantity: 2,
+                    referenceUnit: 'pieces',
+                    mealSlots: ['breakfast'],
+                    ingredients: ['Wheat flour'],
+                    preparationSteps: ['Fry until puffed'],
+                    tags: ['Veg'],
+                  ),
+                ]),
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.lightTheme(),
@@ -769,6 +794,29 @@ void main() {
               medicationsProvider.overrideWith((ref) => Stream.value(const <MedicationItem>[])),
               clinicalIntakeProvider.overrideWith(ClinicalIntakeController.new),
               mealSwapProvider.overrideWith(MealSwapController.new),
+              cloudCustomRecipesProvider.overrideWith(
+                (ref) => Stream.value(const [
+                  ClinicalRecipeModel(
+                    id: 'custom_poori',
+                    name: 'Poori',
+                    category: 'South Indian',
+                    subCategory: 'Bread',
+                    dietType: 'Veg',
+                    calories: 150,
+                    protein: 3.0,
+                    fat: 8.0,
+                    carbs: 16.0,
+                    fiber: 1.5,
+                    portion: '2 pieces',
+                    referenceQuantity: 2,
+                    referenceUnit: 'pieces',
+                    mealSlots: ['breakfast'],
+                    ingredients: ['Wheat flour'],
+                    preparationSteps: ['Fry until puffed'],
+                    tags: ['Veg'],
+                  ),
+                ]),
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.lightTheme(),
@@ -779,9 +827,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        // Unassigned user sees notice ABOVE Self Food Log + Self Food Log itself
+        // Unapproved intake sees inline Self Food Log directly on Dashboard
         const noticeText =
-            'Your meals will be assigned soon. Until then, you can track your own food log.';
+            'Your meals will be assigned soon. Until then, log your daily foods below.';
         expect(find.text(noticeText), findsOneWidget);
         expect(find.text('Self Food Log'), findsOneWidget);
         expect(find.text('Track My Food'), findsNothing);
@@ -790,20 +838,22 @@ void main() {
         final selfLogTop = tester.getTopLeft(find.text('Self Food Log')).dy;
         final stepsGridTop = tester.getTopLeft(find.text('Steps')).dy;
         final sksTop = tester.getTopLeft(find.text('SKS Habit Prescription')).dy;
-        expect(selfLogTop, greaterThan(noticeTop));
-        expect(stepsGridTop, greaterThan(selfLogTop));
+        expect(noticeTop, greaterThan(selfLogTop));
+        expect(stepsGridTop, greaterThan(noticeTop));
         expect(sksTop, greaterThan(stepsGridTop));
-        expect(find.text('+1 Glass (0/8)'), findsOneWidget);
-        expect(find.byIcon(Icons.calendar_month_rounded), findsOneWidget);
+        expect(find.textContaining('+1 Glass'), findsNothing);
+        expect(find.text('Bedtime Reminder'), findsNothing);
         expect(find.text('Weekly Grocery & Supplies'), findsNothing);
 
-        // Add Poori inside Dashboard Self Food Log -> "Today's Food" -> My Entry -> delete cleanly
+        // Add Poori inside inline Dashboard Self Food Log -> "Food I Ate" -> My Entry -> delete cleanly
         final addBtn = find.text('Add').first;
         await tester.ensureVisible(addBtn);
+        await tester.pumpAndSettle();
         await tester.tap(addBtn);
         await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
 
-        expect(find.text("Today's Food"), findsOneWidget);
+        expect(find.text('Food I Ate'), findsOneWidget);
         expect(find.text('Add Other Food I Ate'), findsNothing);
 
         final foodField = find.widgetWithText(TextField, 'Food Name');
@@ -906,6 +956,29 @@ void main() {
               medicationsProvider.overrideWith((ref) => Stream.value(const <MedicationItem>[])),
               clinicalIntakeProvider.overrideWith(ClinicalIntakeController.new),
               mealSwapProvider.overrideWith(MealSwapController.new),
+              cloudCustomRecipesProvider.overrideWith(
+                (ref) => Stream.value(const [
+                  ClinicalRecipeModel(
+                    id: 'custom_poori',
+                    name: 'Poori',
+                    category: 'South Indian',
+                    subCategory: 'Bread',
+                    dietType: 'Veg',
+                    calories: 150,
+                    protein: 3.0,
+                    fat: 8.0,
+                    carbs: 16.0,
+                    fiber: 1.5,
+                    portion: '2 pieces',
+                    referenceQuantity: 2,
+                    referenceUnit: 'pieces',
+                    mealSlots: ['breakfast'],
+                    ingredients: ['Wheat flour'],
+                    preparationSteps: ['Fry until puffed'],
+                    tags: ['Veg'],
+                  ),
+                ]),
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.lightTheme(),
@@ -916,7 +989,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Track My Food'), findsOneWidget);
+        expect(find.text('Track My Food'), findsAtLeastNWidgets(1));
+        expect(find.text('TRACK MY FOOD'), findsOneWidget);
+        expect(find.textContaining('Kitchen Stories'), findsNothing);
         expect(find.text('Self Food Log'), findsNothing);
         // Weekly Grocery appears once Admin assigns meals & reflects diet plan items
         expect(find.text('Weekly Grocery & Supplies'), findsOneWidget);
@@ -945,6 +1020,16 @@ void main() {
           email: 'karthik.aligned@diet2dine.test',
           displayName: 'Karthik',
           role: 'user',
+          clinicalIntake: {
+            'isCompleted': true,
+            'status': 'approved',
+            'gender': 'Female',
+            'age': 30,
+            'heightCm': 160.0,
+            'weightKg': 60.0,
+            'primaryGoal': 'Weight loss',
+            'primaryGoals': ['Weight loss', 'Energy Boost'],
+          },
         );
 
         await tester.pumpWidget(
@@ -1013,6 +1098,29 @@ void main() {
               medicationsProvider.overrideWith((ref) => Stream.value(const <MedicationItem>[])),
               clinicalIntakeProvider.overrideWith(ClinicalIntakeController.new),
               mealSwapProvider.overrideWith(MealSwapController.new),
+              cloudCustomRecipesProvider.overrideWith(
+                (ref) => Stream.value(const [
+                  ClinicalRecipeModel(
+                    id: 'custom_poori',
+                    name: 'Poori',
+                    category: 'South Indian',
+                    subCategory: 'Bread',
+                    dietType: 'Veg',
+                    calories: 150,
+                    protein: 3.0,
+                    fat: 8.0,
+                    carbs: 16.0,
+                    fiber: 1.5,
+                    portion: '2 pieces',
+                    referenceQuantity: 2,
+                    referenceUnit: 'pieces',
+                    mealSlots: ['breakfast'],
+                    ingredients: ['Wheat flour'],
+                    preparationSteps: ['Fry until puffed'],
+                    tags: ['Veg'],
+                  ),
+                ]),
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.lightTheme(),

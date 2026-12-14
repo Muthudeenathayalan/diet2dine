@@ -20,6 +20,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   bool _sent = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -29,24 +30,34 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    setState(() => _errorMessage = null);
+    final email = _emailController.text.trim();
     final ok = await ref
         .read(authControllerProvider.notifier)
-        .sendPasswordReset(_emailController.text);
+        .sendPasswordReset(email);
     if (!mounted) return;
     if (ok) {
       setState(() => _sent = true);
     } else {
-      final err = ref.read(authControllerProvider).error;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            err != null
-                ? 'Could not send reset email: $err'
-                : 'Unable to send reset email. Please check the address and try again.',
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      final rawErr = ref.read(authControllerProvider).error?.toString() ?? '';
+      String friendly;
+      if (rawErr.contains('invalid-email')) {
+        friendly = 'Please enter a valid email address.';
+      } else if (rawErr.contains('user-not-found')) {
+        friendly = 'No account was found with that email address.';
+      } else if (rawErr.contains('too-many-requests')) {
+        friendly =
+            'Too many reset attempts. Please wait a few moments and try again.';
+      } else if (rawErr.contains('network-request-failed')) {
+        friendly =
+            'Network error. Please check your internet connection and try again.';
+      } else if (rawErr.isNotEmpty) {
+        friendly = rawErr.replaceAll('Exception: ', '');
+      } else {
+        friendly =
+            'Unable to send reset email. Please check the address and try again.';
+      }
+      setState(() => _errorMessage = friendly);
     }
   }
 
@@ -96,7 +107,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            'We sent password recovery instructions to ${_emailController.text}. Please check your inbox.',
+                            'We sent password recovery instructions to ${_emailController.text.trim()}. Please check your inbox and spam/junk folder.',
                             textAlign: TextAlign.center,
                             style: AppTypography.bodyText(fontSize: 16),
                           ),
@@ -104,12 +115,22 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           NourishButton(
                             text: 'Back to Sign In',
                             onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go('/login');
-            }
-          },
+                              if (context.canPop()) {
+                                context.pop();
+                              } else {
+                                context.go('/login');
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextButton(
+                            onPressed: isLoading
+                                ? null
+                                : () => setState(() {
+                                      _sent = false;
+                                      _errorMessage = null;
+                                    }),
+                            child: const Text('Try another email or resend'),
                           ),
                         ],
                       )
@@ -127,7 +148,39 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                               'Enter your account email and we will send you a link to reset your password.',
                               style: AppTypography.caption(fontSize: 15),
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 20),
+                            if (_errorMessage != null) ...[
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppColors.errorLight,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: AppColors.error),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.info_outline,
+                                      color: AppColors.error,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        _errorMessage!,
+                                        style: AppTypography.caption(
+                                          fontSize: 14,
+                                          color: AppColors.error,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
                             NourishTextField(
                               label: 'Email address',
                               hint: 'your.name@example.com',

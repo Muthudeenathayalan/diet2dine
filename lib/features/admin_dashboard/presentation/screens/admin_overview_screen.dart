@@ -55,20 +55,39 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
     final activeDietPlans = publishedPlans.length;
     final pendingConsultations =
         consultations.where((c) => c.status == 'Pending').length;
-    final pendingIntakeCount = pendingSubmissions.length;
+    final pendingSubUids =
+        pendingSubmissions.map((s) => s.userId).toSet();
+    final extraPendingIntakes = patients
+        .where(
+          (p) =>
+              !pendingSubUids.contains(p.uid) &&
+              (p.hasPendingApproval ||
+                  (!p.hasActivePlan && p.status == 'submitted')),
+        )
+        .length;
+    final pendingIntakeCount = pendingSubUids.length + extraPendingIntakes;
     final openRequestsCount =
         allRequests.where((r) => r.status == 'open').length;
 
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
     final todayLogs = recentLogs.where((l) => l.date == todayStr).toList();
+    final todayLogsByUser = {for (final l in todayLogs) l.userId: l};
     final todayMealsLogged = todayLogs.fold<int>(
       0,
       (sum, log) => sum + log.completedMealCount,
     );
-    final expectedTodayMeals = todayLogs.fold<int>(
-      0,
-      (sum, log) => sum + (log.totalMealCount > 0 ? log.totalMealCount : 4),
-    );
+    final activePlanPatients = patients.where((p) => p.hasActivePlan).toList();
+    int expectedTodayMeals = 0;
+    for (final p in activePlanPatients) {
+      final log = todayLogsByUser[p.uid];
+      expectedTodayMeals +=
+          (log != null && log.totalMealCount > 0) ? log.totalMealCount : 3;
+    }
+    for (final log in todayLogs) {
+      if (!activePlanPatients.any((p) => p.uid == log.userId)) {
+        expectedTodayMeals += log.totalMealCount > 0 ? log.totalMealCount : 3;
+      }
+    }
     final todayCompliancePct = expectedTodayMeals > 0
         ? ((todayMealsLogged / expectedTodayMeals) * 100).round().clamp(0, 100)
         : 0;
@@ -968,10 +987,10 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
     List<UserModel> patients,
     int pendingCount,
   ) {
-    final triagePatients = patients
+    final allTriagePatients = patients
         .where((p) => !p.hasActivePlan || p.hasPendingApproval)
-        .take(5)
         .toList();
+    final triagePatients = allTriagePatients.take(5).toList();
 
     return NourishCard(
       padding: const EdgeInsets.all(20),
@@ -992,19 +1011,19 @@ class _AdminOverviewScreenState extends ConsumerState<AdminOverviewScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: triagePatients.isEmpty
+                  color: allTriagePatients.isEmpty
                       ? AdminColors.successLight
                       : AdminColors.amberLight,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  triagePatients.isEmpty
+                  allTriagePatients.isEmpty
                       ? 'All Plans Active'
-                      : '${triagePatients.length} Need Care Plan',
+                      : '${allTriagePatients.length} Need Care Plan',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: triagePatients.isEmpty
+                    color: allTriagePatients.isEmpty
                         ? AdminColors.success
                         : AdminColors.amber,
                   ),

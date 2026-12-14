@@ -285,11 +285,11 @@ final patientMedicationsProvider =
     });
 
 final workoutLogsProvider = StreamProvider<List<WorkoutLogEntry>>((ref) {
-  final user = ref.watch(currentUserModelProvider).value;
-  if (user == null) return Stream.value(const <WorkoutLogEntry>[]);
+  final uid = _resolvedUserId(ref);
+  if (uid == null) return Stream.value(const <WorkoutLogEntry>[]);
   return ref
       .watch(healthTrackerRepositoryProvider)
-      .streamWorkoutLogs(user.uid)
+      .streamWorkoutLogs(uid)
       .handleError((_) => const <WorkoutLogEntry>[]);
 });
 

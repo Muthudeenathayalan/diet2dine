@@ -161,7 +161,7 @@ class _ConsultNutritionistScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-            // Header Card
+            // About Nutritionist Bio Card (Rumetha G.S.)
             NourishCard(
               backgroundColor: AppColors.peachSurface,
               padding: const EdgeInsets.all(20),
@@ -189,20 +189,48 @@ class _ConsultNutritionistScreenState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Diet 2 Dine Clinical Care',
+                              'About Nutritionist • Rumetha G.S.',
                               style: AppTypography.title(
-                                fontSize: 18,
+                                fontSize: 17.5,
                                 color: AppColors.primary,
                               ),
                             ),
                             Text(
-                              'Upload your details then book now for a 1-on-1 session',
-                              style: AppTypography.caption(fontSize: 14),
+                              'Founder & Head Nutritionist • M.Sc. Food & Nutrition',
+                              style: AppTypography.caption(fontSize: 12.5),
                             ),
                           ],
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    "Hello! I'm Rumetha G.S., Founder & Head Nutritionist at Diet2Dine, with a Master's degree in Food and Nutrition and over 6+ years of experience.",
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textMain,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    "Having worked with 3,000+ clients across diverse health backgrounds, I believe that good nutrition is not about starving yourself or following restrictive diets. It is about understanding your body, making informed food choices, and building sustainable habits that fit into your everyday lifestyle.\n\nMy approach focuses on personalized nutrition plans tailored to your health goals, food preferences, lifestyle, and medical requirements. Whether your goal is weight management, improving metabolic health, managing lifestyle-related conditions, or simply feeling healthier, I’m here to help you make lasting changes through practical, science-backed nutrition.\n\nAt Diet2Dine, we believe in nourishing your body, not depriving it.",
+                    style: AppTypography.body(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ).copyWith(height: 1.5),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    "Let's make your journey towards better health sustainable, enjoyable, and achievable!",
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),
@@ -315,15 +343,19 @@ class _ConsultNutritionistScreenState
                             color: AppColors.primary,
                           ),
                           onTap: () async {
+                            final now = DateTime.now();
+                            final today = DateTime(now.year, now.month, now.day);
+                            final last = today.add(const Duration(days: 30));
+                            final safeInitial = _selectedDate.isBefore(today)
+                                ? today
+                                : (_selectedDate.isAfter(last) ? last : _selectedDate);
                             final picked = await showDatePicker(
                               context: context,
-                              initialDate: _selectedDate,
-                              firstDate: DateTime.now(),
-                              lastDate: DateTime.now().add(
-                                const Duration(days: 30),
-                              ),
+                              initialDate: safeInitial,
+                              firstDate: today,
+                              lastDate: last,
                             );
-                            if (picked != null) {
+                            if (picked != null && mounted) {
                               setState(() => _selectedDate = picked);
                             }
                           },

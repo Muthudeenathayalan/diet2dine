@@ -262,6 +262,7 @@ class _ComboLibraryTableEditorState extends State<ComboLibraryTableEditor> {
               autofocus: true,
               decoration: InputDecoration(
                 labelText: '1 $unitShort equals how many $refShort?',
+                hintText: 'e.g. 0.01 (if 100g = 1 serving) or 2',
                 border: const OutlineInputBorder(),
               ),
             ),
@@ -597,14 +598,14 @@ class _ComboLibraryTableEditorState extends State<ComboLibraryTableEditor> {
     final catTemplates = _templatesForCategory(_activeCategory);
     final totals = MealComboNutritionTotals.fromItems(_items);
     final q = _foodSearchCtrl.text.trim().toLowerCase();
-    final filteredFoods = (q.isEmpty
-            ? widget.foods
-            : widget.foods.where((f) {
-                return f.name.toLowerCase().contains(q) ||
-                    f.category.toLowerCase().contains(q);
-              }).toList())
-        .take(10)
-        .toList();
+    final filteredFoods = q.isEmpty
+        ? widget.foods.take(25).toList()
+        : widget.foods.where((f) {
+            return f.name.toLowerCase().contains(q) ||
+                f.category.toLowerCase().contains(q) ||
+                f.ingredients.any((i) => i.toLowerCase().contains(q)) ||
+                f.tags.any((t) => t.toLowerCase().contains(q));
+          }).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -628,11 +629,8 @@ class _ComboLibraryTableEditorState extends State<ComboLibraryTableEditor> {
                 children: [
                   Wrap(
                     spacing: 8,
-                    children: const [
-                      MealCategories.breakfast,
-                      MealCategories.lunch,
-                      MealCategories.dinner,
-                    ].map((cat) {
+                    runSpacing: 8,
+                    children: MealCategories.all.map((cat) {
                       final count = _templatesForCategory(cat).length;
                       final sel = _activeCategory == cat;
                       return ChoiceChip(
@@ -705,26 +703,30 @@ class _ComboLibraryTableEditorState extends State<ComboLibraryTableEditor> {
                           ),
                           const SizedBox(width: 8),
                         ],
-                        InkWell(
-                          onTap: () => setState(() => _loadTemplate(tpl)),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                tpl.name,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: InkWell(
+                            onTap: () => setState(() => _loadTemplate(tpl)),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tpl.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                '${tpl.totalCalories} kcal • P ${tpl.totalProtein.toStringAsFixed(0)}g C ${tpl.totalCarbs.toStringAsFixed(0)}g F ${tpl.totalFats.toStringAsFixed(0)}g',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AdminColors.secondaryText,
+                                Text(
+                                  '${tpl.totalCalories} kcal • P ${tpl.totalProtein.toStringAsFixed(0)}g C ${tpl.totalCarbs.toStringAsFixed(0)}g F ${tpl.totalFats.toStringAsFixed(0)}g',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AdminColors.secondaryText,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),

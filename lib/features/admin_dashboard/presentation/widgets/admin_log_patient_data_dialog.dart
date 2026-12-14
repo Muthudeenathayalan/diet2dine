@@ -44,20 +44,20 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
   late DateTime _selectedDate;
   bool _isLoading = false;
 
-  // Daily Data Fields
-  bool _breakfast = true;
-  bool _lunch = true;
+  // Daily Data Fields (start clean — populated only from existing Firestore logs)
+  bool _breakfast = false;
+  bool _lunch = false;
   bool _snacks = false;
-  bool _dinner = true;
+  bool _dinner = false;
 
-  int _waterGlasses = 8;
+  int _waterGlasses = 0;
   String get _staffDisplayName {
     final name = FirebaseAuth.instance.currentUser?.displayName?.trim();
     return (name != null && name.isNotEmpty) ? name : 'Clinical Dietitian';
   }
 
-  final _stepsController = TextEditingController(text: '4500');
-  final _weightController = TextEditingController(text: '68.0');
+  final _stepsController = TextEditingController();
+  final _weightController = TextEditingController();
   late final TextEditingController _notesController = TextEditingController(
     text: 'Clinical data logged by $_staffDisplayName via consultation',
   );
@@ -271,29 +271,33 @@ class _AdminLogPatientDataDialogState extends State<AdminLogPatientDataDialog> {
         }, SetOptions(merge: true));
       }
 
-      // 4. Save Weight log (both top-level and subcollection for real-time mobile sync)
+      // 4. Save Weight log (deterministic doc ID per date to avoid duplicates)
       if (weightKg != null && weightKg > 0) {
-        await firestore.collection('weight_logs').add({
+        await firestore
+            .collection('weight_logs')
+            .doc('${patientUid}_$dateKey')
+            .set({
           'userId': patientUid,
           'weightKg': weightKg,
           'weight': weightKg,
           'date': dateKey,
           'timestamp': FieldValue.serverTimestamp(),
           'loggedAt': FieldValue.serverTimestamp(),
-        });
+        }, SetOptions(merge: true));
 
         await firestore
             .collection('users')
             .doc(patientUid)
             .collection('weight_logs')
-            .add({
+            .doc(dateKey)
+            .set({
           'userId': patientUid,
           'weightKg': weightKg,
           'weight': weightKg,
           'date': dateKey,
           'timestamp': FieldValue.serverTimestamp(),
           'loggedAt': FieldValue.serverTimestamp(),
-        });
+        }, SetOptions(merge: true));
       }
 
       // 4. Save Audit Log Entry

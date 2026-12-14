@@ -14,7 +14,9 @@ class DailyMacroRingsStrip extends StatelessWidget {
   final double consumedFats;
   final double targetFats;
   final String? goalContextLabel;
+  final bool hasTargets;
   final VoidCallback? onEditTarget;
+  final VoidCallback? onCompleteIntake;
 
   const DailyMacroRingsStrip({
     super.key,
@@ -27,7 +29,9 @@ class DailyMacroRingsStrip extends StatelessWidget {
     required this.consumedFats,
     required this.targetFats,
     this.goalContextLabel,
+    this.hasTargets = true,
     this.onEditTarget,
+    this.onCompleteIntake,
   });
 
   @override
@@ -56,8 +60,10 @@ class DailyMacroRingsStrip extends StatelessWidget {
                 child: _MacroRingTile(
                   label: 'Calories',
                   valueText: '$consumedCalories',
-                  targetText: '$targetCalories kcal',
-                  progress: targetCalories > 0
+                  targetText: hasTargets && targetCalories > 0
+                      ? '$targetCalories kcal'
+                      : '-- kcal',
+                  progress: hasTargets && targetCalories > 0
                       ? (consumedCalories / targetCalories).clamp(0.0, 1.0)
                       : 0.0,
                   color: const Color(0xFF10B981),
@@ -69,8 +75,10 @@ class DailyMacroRingsStrip extends StatelessWidget {
                 child: _MacroRingTile(
                   label: 'Protein',
                   valueText: consumedProtein.toStringAsFixed(1),
-                  targetText: '${targetProtein.toStringAsFixed(1)} g',
-                  progress: targetProtein > 0
+                  targetText: hasTargets && targetProtein > 0
+                      ? '${targetProtein.toStringAsFixed(1)} g'
+                      : '-- g',
+                  progress: hasTargets && targetProtein > 0
                       ? (consumedProtein / targetProtein).clamp(0.0, 1.0)
                       : 0.0,
                   color: const Color(0xFF10B981),
@@ -82,8 +90,10 @@ class DailyMacroRingsStrip extends StatelessWidget {
                 child: _MacroRingTile(
                   label: 'Carbs',
                   valueText: consumedCarbs.toStringAsFixed(1),
-                  targetText: '${targetCarbs.toStringAsFixed(1)} g',
-                  progress: targetCarbs > 0
+                  targetText: hasTargets && targetCarbs > 0
+                      ? '${targetCarbs.toStringAsFixed(1)} g'
+                      : '-- g',
+                  progress: hasTargets && targetCarbs > 0
                       ? (consumedCarbs / targetCarbs).clamp(0.0, 1.0)
                       : 0.0,
                   color: const Color(0xFF10B981),
@@ -95,8 +105,10 @@ class DailyMacroRingsStrip extends StatelessWidget {
                 child: _MacroRingTile(
                   label: 'Fats',
                   valueText: consumedFats.toStringAsFixed(1),
-                  targetText: '${targetFats.toStringAsFixed(1)} g',
-                  progress: targetFats > 0
+                  targetText: hasTargets && targetFats > 0
+                      ? '${targetFats.toStringAsFixed(1)} g'
+                      : '-- g',
+                  progress: hasTargets && targetFats > 0
                       ? (consumedFats / targetFats).clamp(0.0, 1.0)
                       : 0.0,
                   color: const Color(0xFF10B981),
@@ -106,7 +118,47 @@ class DailyMacroRingsStrip extends StatelessWidget {
               ),
             ],
           ),
-          if (onEditTarget != null) ...[
+          if (!hasTargets) ...[
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: onCompleteIntake ?? onEditTarget,
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                  ),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.assignment_outlined,
+                      size: 14,
+                      color: Color(0xFFB45309),
+                    ),
+                    SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Complete Clinical Health Form to calculate daily targets',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF92400E),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else if (onEditTarget != null) ...[
             const SizedBox(height: 10),
             InkWell(
               onTap: onEditTarget,

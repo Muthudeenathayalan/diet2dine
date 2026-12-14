@@ -39,6 +39,10 @@ class RecipeRepository {
       carbs: recipe.carbs,
       fiber: recipe.fiber,
       portion: recipe.portion,
+      referenceQuantity: recipe.referenceQuantity,
+      referenceUnit: recipe.referenceUnit,
+      unitConversions: recipe.unitConversions,
+      isNutritionVerified: recipe.isNutritionVerified,
       mealSlots: recipe.mealSlots,
       ingredients: recipe.ingredients,
       preparationSteps: recipe.preparationSteps,
@@ -59,6 +63,13 @@ class RecipeRepository {
 
 final recipeRepositoryProvider = Provider<RecipeRepository>((ref) {
   return RecipeRepository();
+});
+
+/// Streams ONLY Admin-created foods from Firestore `master_recipes` (starts empty
+/// in Plan Builder so clinicians author foods from scratch without preset bloat).
+final cloudCustomRecipesProvider =
+    StreamProvider<List<ClinicalRecipeModel>>((ref) {
+  return ref.watch(recipeRepositoryProvider).streamCloudRecipes();
 });
 
 /// Merges cloud `master_recipes` overrides/additions with curated `ClinicalRecipesData`.

@@ -401,7 +401,7 @@ class _AdminCommandSearchModalState
                                       ),
                                       const SizedBox(height: 3),
                                       Text(
-                                        '${p.email} • Age: ${p.age ?? 40} • ${p.hasActivePlan ? "Plan Active" : "No Plan"}',
+                                        '${p.email} • Age: ${p.age ?? "--"} • ${p.hasActivePlan ? "Plan Active" : "No Plan"}',
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: secondaryTextColor,
@@ -421,9 +421,11 @@ class _AdminCommandSearchModalState
                                   ),
                                   color: primaryColor,
                                   onPressed: () {
+                                    final rootNavigator =
+                                        Navigator.of(context, rootNavigator: true);
                                     Navigator.of(context).pop();
                                     AdminPatientQuickDrawer.show(
-                                      context,
+                                      rootNavigator.context,
                                       patient: p,
                                     );
                                   },

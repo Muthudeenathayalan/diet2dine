@@ -518,9 +518,10 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
     bool isAvailable = existing?.isAvailable ?? true;
     bool saving = false;
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: AdminColors.surfaceLight,
           title: Text(
@@ -650,7 +651,9 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
                           );
                         }
                       } catch (e) {
-                        setLocal(() => saving = false);
+                        if (ctx.mounted) {
+                          setLocal(() => saving = false);
+                        }
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text('Error saving staff: $e')),
@@ -671,6 +674,13 @@ class _AdminDietitiansScreenState extends ConsumerState<AdminDietitiansScreen> {
         ),
       ),
     );
+    } finally {
+      nameCtrl.dispose();
+      emailCtrl.dispose();
+      passwordCtrl.dispose();
+      specCtrl.dispose();
+      phoneCtrl.dispose();
+    }
   }
 
   Future<void> _showAssignPatientsDialog(

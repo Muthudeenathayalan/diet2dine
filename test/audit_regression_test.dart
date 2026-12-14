@@ -3,13 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nourish/core/firebase/firebase_config.dart';
 import 'package:nourish/core/widgets/dietitian_care_card.dart';
+import 'package:nourish/features/admin_dashboard/presentation/screens/admin_reports_billing_screen.dart';
+import 'package:nourish/features/admin_dashboard/repositories/admin_portal_repository.dart';
 import 'package:nourish/features/auth/controllers/auth_controller.dart';
 import 'package:nourish/features/auth/models/user_model.dart';
+import 'package:nourish/features/auth/services/account_deletion_service.dart';
 import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dart';
 import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
+import 'package:nourish/features/diet_plans/models/meal_model.dart';
 import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
 import 'package:nourish/features/diet_plans/models/meal_combo_template_model.dart';
 import 'package:nourish/features/diet_plans/models/meal_schedule_slot.dart';
+import 'package:nourish/features/diet_plans/presentation/widgets/printable_diet_sheet_modal.dart';
 import 'package:nourish/features/diet_plans/services/clinical_document_parser_service.dart';
 import 'package:nourish/features/health_trackers/controllers/health_tracker_controllers.dart';
 import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
@@ -18,14 +23,33 @@ import 'package:nourish/features/help_requests/controllers/help_request_controll
 import 'package:nourish/features/help_requests/models/help_request_model.dart';
 import 'package:nourish/features/help_requests/presentation/screens/user_get_help_screen.dart';
 import 'package:nourish/features/meals/controllers/meal_controller.dart';
+import 'package:nourish/features/meals/controllers/self_food_diary_controller.dart';
 import 'package:nourish/features/meals/models/food_combination_model.dart';
 import 'package:nourish/features/meals/models/meal_log_model.dart';
 import 'package:nourish/features/meals/models/meal_tracking_date_policy.dart';
 import 'package:nourish/features/meals/models/streak_stats_model.dart';
 import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
 import 'package:nourish/features/questionnaires/models/clinical_intake_profile.dart';
+import 'package:nourish/core/widgets/nourish_text_field.dart';
+import 'package:nourish/features/auth/presentation/screens/forgot_password_screen.dart';
+import 'package:nourish/features/auth/presentation/screens/login_screen.dart';
 import 'package:nourish/features/user_dashboard/presentation/screens/user_care_hub_screen.dart';
+import 'package:nourish/features/user_dashboard/presentation/screens/user_profile_settings_screen.dart';
 import 'package:nourish/features/user_dashboard/presentation/screens/user_today_screen.dart';
+import 'package:nourish/features/user_dashboard/presentation/widgets/daily_macro_rings_strip.dart';
+
+class _SpyAuthController extends AuthController {
+  String? lastResetEmail;
+
+  @override
+  AsyncValue<void> build() => const AsyncValue.data(null);
+
+  @override
+  Future<bool> sendPasswordReset(String email) async {
+    lastResetEmail = email;
+    return true;
+  }
+}
 
 class _TestIntakeNotifier extends ClinicalIntakeController {
   @override
@@ -131,9 +155,9 @@ void main() {
       expect(snapshot.foodItems.length, 1);
     });
 
-    test('Spark guardrails default Cloud Functions and Storage to disabled', () {
-      expect(FirebaseConfig.hasCloudFunctions, isFalse);
-      expect(FirebaseConfig.hasStorage, isFalse);
+    test('Blaze config enables Cloud Functions and Storage by default', () {
+      expect(FirebaseConfig.hasCloudFunctions, isTrue);
+      expect(FirebaseConfig.hasStorage, isTrue);
     });
 
     test('Rumetha presets and date tracking policy behave deterministically', () {
@@ -210,7 +234,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Requests & Messages'), findsOneWidget);
+      expect(find.text('Chat with Nutritionist'), findsOneWidget);
+      expect(find.text('Requests & Messages'), findsNothing);
       expect(find.text('Nutritionist Care Bot'), findsNothing);
       expect(find.text('Dinner portion question'), findsWidgets);
       expect(find.text('Answered'), findsOneWidget);
@@ -253,6 +278,8 @@ void main() {
 
       expect(find.text('Phone Number *'), findsOneWidget);
       expect(find.text('Phone Number (Optional)'), findsNothing);
+      expect(find.textContaining('Rumetha G.S.'), findsWidgets);
+      expect(find.textContaining('Founder & Head Nutritionist at Diet2Dine'), findsOneWidget);
       expect(find.text('Book a Call History (1)'), findsOneWidget);
       expect(find.textContaining('Nutritionist: Nutritionist Priya'), findsOneWidget);
     });
@@ -290,19 +317,58 @@ void main() {
       expect(find.text('Consult a Nutritionist'), findsOneWidget);
       expect(find.text('Book Now'), findsOneWidget);
       expect(find.byType(DietitianCareCard), findsNothing);
-      expect(
-        find.text(
-          'Your meals will be assigned soon. Until then, you can track your own food log.',
-        ),
-        findsOneWidget,
-      );
+      // Intake approval alone keeps Self Food Log active until Admin publishes a food plan
+      expect(find.text('Self Food Log'), findsAtLeastNWidgets(1));
       expect(find.text('Clinical Intake Approved by Nutritionist'), findsNothing);
       expect(find.text('INTAKE APPROVED BY NUTRITIONIST'), findsNothing);
-      // SKS Habits, Bedtime Reminder, and one-button Quick Hydration live on Home
+      // SKS Habits live on Home; Bedtime Reminder & Quick Hydration button removed from Home
       expect(find.textContaining('Warm water in morning'), findsOneWidget);
-      expect(find.textContaining('+1 Glass (0/8)'), findsOneWidget);
+      expect(find.text('Bedtime Reminder'), findsNothing);
+      expect(find.textContaining('+1 Glass'), findsNothing);
       // Weekly Grocery is hidden when meals are not assigned yet
       expect(find.text('Weekly Grocery & Supplies'), findsNothing);
+
+      // Once Admin publishes a food plan, Self Food Log disappears from Home & Track My Food shows
+      final publishedPlan = DietPlanModel(
+        planId: 'plan_reg_1',
+        userId: 'p_reg_test',
+        title: 'Published Care Plan',
+        effectiveStartDate: '2026-12-06',
+        effectiveEndDate: '2026-12-19',
+        status: 'published',
+        meals: const [
+          MealModel(
+            mealId: 'breakfast',
+            name: 'Idli Combo 1',
+            mealType: 'breakfast',
+            time: '09:30 AM',
+            portion: '2 idli',
+            description: 'Published breakfast',
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('today_published_plan_scope'),
+          overrides: [
+            currentUserModelProvider.overrideWithValue(const AsyncValue.data(patient)),
+            clinicalIntakeProvider.overrideWith(() => _TestIntakeNotifier()),
+            userActivePlanProvider.overrideWith((ref, p) => Stream.value(publishedPlan)),
+            todayMealLogsProvider.overrideWith((ref, p) => Stream.value(const <String, MealLogModel>{})),
+            streakStatsProvider.overrideWith((ref, uid) => Stream<StreakStatsModel?>.value(null)),
+            todayWaterProvider.overrideWith((ref) => Stream<WaterLog?>.value(null)),
+            weightLogsProvider.overrideWith((ref) => Stream.value(const <WeightLog>[])),
+            todayStepsProvider.overrideWith((ref) => Stream<StepLog?>.value(null)),
+            todaySleepProvider.overrideWith((ref) => Stream<SleepLog?>.value(null)),
+            bglLogsProvider.overrideWith((ref) => Stream.value(const <BglLog>[])),
+            medicationsProvider.overrideWith((ref) => Stream.value(const <MedicationItem>[])),
+          ],
+          child: const MaterialApp(home: UserTodayScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Self Food Log'), findsNothing);
+      expect(find.text('Track My Food'), findsAtLeastNWidgets(1));
 
       await tester.pumpWidget(
         ProviderScope(
@@ -326,6 +392,240 @@ void main() {
         find.text('30-Day Milestone Analysis & Doctor Letter'),
         findsNothing,
       );
+    });
+
+    testWidgets('LoginScreen hides Create Account & disables password autofill; ForgotPasswordScreen trims and sends reset link', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(home: LoginScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text("Don't have an account? Create Account"), findsNothing);
+      final fields = tester.widgetList<NourishTextField>(find.byType(NourishTextField)).toList();
+      expect(fields.length, 2);
+      for (final f in fields) {
+        expect(f.autofillHints, isEmpty);
+        expect(f.enableSuggestions, isFalse);
+        expect(f.autocorrect, isFalse);
+      }
+
+      final spyAuth = _SpyAuthController();
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('forgot_pw_reg_scope'),
+          overrides: [
+            authControllerProvider.overrideWith(() => spyAuth),
+          ],
+          child: const MaterialApp(home: ForgotPasswordScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField).first, '  diettodine@gmail.com  ');
+      await tester.tap(find.text('Send Reset Link'));
+      await tester.pumpAndSettle();
+
+      expect(spyAuth.lastResetEmail, 'diettodine@gmail.com');
+      expect(find.text('Password Reset Sent'), findsOneWidget);
+      expect(find.text('Try another email or resend'), findsOneWidget);
+    });
+
+    testWidgets(
+        'MacroTargetSummary & DailyMacroRingsStrip gate unsubmitted intake and compute real BMR/goal targets',
+        (tester) async {
+      final blank = ClinicalIntakeProfile.fromMap(const {}, 'u_blank');
+      expect(blank.hasValidBiometrics, isFalse);
+      final uncalc = MacroTargetSummary.compute(intake: blank);
+      expect(uncalc.hasBiometrics, isFalse);
+      expect(uncalc.calories, 0);
+      expect(uncalc.contextSummary, contains('Complete Clinical Health Form'));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DailyMacroRingsStrip(
+              consumedCalories: 0,
+              targetCalories: uncalc.calories,
+              consumedProtein: 0,
+              targetProtein: uncalc.proteinGrams,
+              consumedCarbs: 0,
+              targetCarbs: uncalc.carbsGrams,
+              consumedFats: 0,
+              targetFats: uncalc.fatsGrams,
+              hasTargets: uncalc.hasBiometrics,
+              onCompleteIntake: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1904 kcal'), findsNothing);
+      expect(find.text('Complete Clinical Health Form to calculate daily targets'),
+          findsOneWidget);
+
+      const valid = ClinicalIntakeProfile(
+        userId: 'u_valid',
+        isCompleted: true,
+        status: 'submitted',
+        gender: 'Female',
+        age: 30,
+        heightCm: 162,
+        weightKg: 60,
+        primaryGoals: ['Weight Loss & Caloric Deficit'],
+        customGoal: 'Improve sleep',
+      );
+      expect(valid.hasValidBiometrics, isTrue);
+      final calc = MacroTargetSummary.compute(intake: valid);
+      expect(calc.hasBiometrics, isTrue);
+      expect(calc.calories, greaterThan(0));
+      expect(calc.contextSummary, contains('Fat Loss'));
+    });
+
+    testWidgets(
+        'PrintableDietSheetModal renders actual published meals without mock dishes and FoodCombinationModel skips 0-kcal add-ons',
+        (tester) async {
+      const zeroAddonCombo = FoodCombinationModel(
+        id: 'combo_water_addon',
+        comboNumber: 1,
+        category: 'breakfast',
+        title: 'Warm Water & Soaked Almonds',
+        portion: '1 glass + 5 pcs',
+        calories: 35,
+        proteinGrams: 1.5,
+        carbsGrams: 1.0,
+        fatsGrams: 3.0,
+        fibreGrams: 0.8,
+        itemDetails: [
+          ComboFoodItem(
+            id: 'a1',
+            name: 'Warm Water',
+            quantity: '1',
+            unit: 'glass',
+            calories: 0,
+            isAddOn: true,
+          ),
+          ComboFoodItem(
+            id: 'a2',
+            name: 'Soaked Almonds',
+            quantity: '5',
+            unit: 'pieces',
+            calories: 35,
+            proteinGrams: 1.5,
+            carbsGrams: 1.0,
+            fatsGrams: 3.0,
+          ),
+        ],
+        clinicalTip: '',
+        imageAsset: '',
+        tags: [],
+      );
+      final computed = zeroAddonCombo.calculateNutrients(
+        unselectedItemIds: const {},
+      );
+      expect(computed.totalCalories, 35);
+
+      const meals = [
+        MealModel(
+          mealId: 'm1',
+          mealType: 'breakfast',
+          name: 'Oats & Berries',
+          time: '08:30 AM',
+          portion: '1 bowl',
+          description: 'Rolled oats with chia',
+          calories: 320,
+          proteinGrams: 12,
+          carbsGrams: 48,
+          fatsGrams: 8,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: PrintableDietSheetModal(
+              patientName: 'Ananya',
+              dailyCalories: '1600 kcal',
+              dailyProtein: '80 g',
+              dietitianName: 'Dr. Kavitha RD',
+              meals: meals,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Oats & Berries'), findsOneWidget);
+      expect(find.textContaining('Ananya'), findsWidgets);
+      expect(find.textContaining('1,450 kcal'), findsNothing);
+      expect(find.textContaining('Pumpkin Millet Pasta'), findsNothing);
+    });
+
+    testWidgets(
+        'MedicalReportItem preserves uploader/patient names and AdminReportsBillingScreen shows Medical Reports tab',
+        (tester) async {
+      final report = MedicalReportItem(
+        id: 'rep_1',
+        userId: 'u_p1',
+        title: 'HbA1c Lab Panel',
+        category: 'Lab Report',
+        fileName: 'hba1c.pdf',
+        storagePath: 'users/u_p1/reports/hba1c.pdf',
+        fileUrl: 'https://example.com/hba1c.pdf',
+        uploadedBy: 'user',
+        uploadedByName: 'Priya Sharma',
+        patientName: 'Priya Sharma',
+        status: 'Pending Review',
+        createdAt: DateTime(2026, 12, 14),
+      );
+      final map = report.toMap();
+      expect(map['uploadedByName'], 'Priya Sharma');
+      expect(map['patientName'], 'Priya Sharma');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentUserModelProvider.overrideWithValue(
+              AsyncValue.data(
+                UserModel(
+                  uid: 'admin_1',
+                  email: 'admin@diet2dine.com',
+                  displayName: 'Admin',
+                  role: 'super_admin',
+                ),
+              ),
+            ),
+            allPatientsProvider.overrideWith((ref) => Stream.value(const [])),
+            scopedInvoicesProvider.overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: AdminReportsBillingScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Medical Reports'), findsOneWidget);
+    });
+
+    testWidgets(
+        'UserProfileSettingsScreen hides Delete Account button for guest mode',
+        (tester) async {
+      expect(AccountDeletionService.deleteUserStorageFiles, isNotNull);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentUserModelProvider.overrideWithValue(const AsyncValue.data(null)),
+            clinicalIntakeProvider.overrideWith(() => _TestIntakeNotifier()),
+          ],
+          child: const MaterialApp(home: UserProfileSettingsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete Account & All Data'), findsNothing);
     });
   });
 }

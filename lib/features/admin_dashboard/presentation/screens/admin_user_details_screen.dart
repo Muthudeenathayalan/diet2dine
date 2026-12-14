@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -18,18 +20,21 @@ import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dar
 import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
 import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
 import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/diet_plans/controllers/patient_schedule_controller.dart';
 import 'package:nourish/features/diet_plans/presentation/widgets/admin_document_upload_sheet.dart';
 import 'package:nourish/features/diet_plans/services/clinical_document_parser_service.dart';
 import 'package:nourish/features/health_trackers/controllers/health_tracker_controllers.dart';
 import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
 import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
 import 'package:nourish/features/meals/controllers/meal_controller.dart';
+import 'package:nourish/features/meals/controllers/self_food_diary_controller.dart';
+import 'package:nourish/features/meals/models/food_combination_model.dart';
 import 'package:nourish/features/meals/models/meal_log_model.dart';
+import 'package:nourish/features/meals/presentation/widgets/add_combo_item_modal.dart';
 import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
 import 'package:nourish/features/questionnaires/controllers/questionnaire_controller.dart';
 import 'package:nourish/features/questionnaires/models/clinical_intake_profile.dart';
 import 'package:nourish/features/questionnaires/models/submission_model.dart';
+import 'package:nourish/features/user_dashboard/controllers/sks_checkin_controller.dart';
 import '../../models/dietitian_model.dart';
 import '../../repositories/admin_portal_repository.dart';
 import '../widgets/admin_log_patient_data_dialog.dart';
@@ -63,78 +68,72 @@ class _AdminUserDetailsScreenState
   bool _isLoading = true;
   int _selectedTabIndex = 0;
   String _activeSubTab = 'Profile';
+  String _selectedSelfLogDateStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
-  // Clinical Demographics & Biometrics
+  // Clinical Demographics & Biometrics (null until loaded from patient profile/logs)
   Map<String, dynamic>? _intakeData;
   String _phone = 'Not provided';
   String _gender = 'Not specified';
-  double _currentWeight = 65.0;
-  final double _startWeight = 68.4;
-  double _targetWeight = 58.0;
-  double _heightCm = 154.0;
-  String _primaryGoal = 'Metabolic Reversal & Caloric Deficit';
+  double? _currentWeight;
+  double? _startWeight;
+  double? _targetWeight;
+  double? _heightCm;
+  String _primaryGoal = 'Not specified';
   String _medicationStatus = 'No active Rx logged';
-  String _preferredCallTime = '11:00 AM - 01:00 PM';
+  String _preferredCallTime = 'Not set';
   List<String> _medicalConditions = [];
 
-  // Vitals State
-  final _fastingBglController = TextEditingController(text: '96');
-  final _postMealBglController = TextEditingController(text: '132');
-  final _hba1cController = TextEditingController(text: '5.7');
-  final _systolicBpController = TextEditingController(text: '118');
-  final _diastolicBpController = TextEditingController(text: '78');
-  final _pulseController = TextEditingController(text: '72');
+  // Vitals State (empty until loaded from patient's vitals logs)
+  final _fastingBglController = TextEditingController();
+  final _postMealBglController = TextEditingController();
+  final _hba1cController = TextEditingController();
+  final _systolicBpController = TextEditingController();
+  final _diastolicBpController = TextEditingController();
+  final _pulseController = TextEditingController();
   bool _isSavingVitals = false;
 
-  // Live Food Entry Controllers
-  final _breakfastNameController =
-      TextEditingController(text: 'Idli with sambar');
-  final _breakfastPortionController = TextEditingController(
-      text: '2 steamed idlis with 1 cup sambar & mint chutney');
-  final _breakfastTimeController = TextEditingController(text: '08:30 AM');
+  // Live Food Entry Controllers (empty until loaded from patient's active plan)
+  final _breakfastNameController = TextEditingController();
+  final _breakfastPortionController = TextEditingController();
+  final _breakfastTimeController = TextEditingController();
 
-  final _lunchNameController = TextEditingController(
-      text: 'Simmered Yellow Moong Dal with Wilted Greens');
-  final _lunchPortionController = TextEditingController(
-      text: '1 cup dal (250g) + 1/2 cup soft brown rice + cucumber salad');
-  final _lunchTimeController = TextEditingController(text: '12:45 PM');
+  final _lunchNameController = TextEditingController();
+  final _lunchPortionController = TextEditingController();
+  final _lunchTimeController = TextEditingController();
 
-  final _snackNameController = TextEditingController(
-      text: 'Probiotic Greek Yogurt with Crushed Walnuts');
-  final _snackPortionController =
-      TextEditingController(text: '1 cup (180g) with 4 walnut halves');
-  final _snackTimeController = TextEditingController(text: '04:30 PM');
+  final _snackNameController = TextEditingController();
+  final _snackPortionController = TextEditingController();
+  final _snackTimeController = TextEditingController();
 
-  final _dinnerNameController =
-      TextEditingController(text: 'Methi Thepla with Cucumber Mint Raita');
-  final _dinnerPortionController = TextEditingController(
-      text: '2 soft multigrain theplas + 1/2 cup fresh raita');
-  final _dinnerTimeController = TextEditingController(text: '07:30 PM');
+  final _dinnerNameController = TextEditingController();
+  final _dinnerPortionController = TextEditingController();
+  final _dinnerTimeController = TextEditingController();
 
-  final _dietitianAdviceController = TextEditingController(
-      text:
-          'Chew slowly and sip lukewarm water before lunch. Rest for 15 minutes after eating.');
+  final _dietitianAdviceController = TextEditingController();
 
   // Live Trackers State
-  int _waterGlasses = 5;
+  int _waterGlasses = 0;
   int _targetWaterGlasses = 8;
-  final _weightController = TextEditingController(text: '68.4');
-  final _targetWeightController = TextEditingController(text: '65.0');
-  final _stepsController = TextEditingController(text: '4320');
+  final _weightController = TextEditingController();
+  final _targetWeightController = TextEditingController();
+  final _stepsController = TextEditingController();
   final _goalStepsController = TextEditingController(text: '6000');
 
   bool _isSavingWater = false;
   bool _isSavingWeight = false;
   bool _isSavingSteps = false;
 
-  double get _currentBmi {
-    if (_heightCm <= 0) return 24.5;
-    final hM = _heightCm / 100.0;
-    return double.parse((_currentWeight / (hM * hM)).toStringAsFixed(1));
+  double? get _currentBmi {
+    final w = _currentWeight;
+    final h = _heightCm;
+    if (w == null || w <= 0 || h == null || h <= 0) return null;
+    final hM = h / 100.0;
+    return double.parse((w / (hM * hM)).toStringAsFixed(1));
   }
 
   String get _bmiCategory {
     final b = _currentBmi;
+    if (b == null) return 'Not calculated';
     if (b < 18.5) return 'Underweight';
     if (b < 25.0) return 'Healthy Weight';
     if (b < 30.0) return 'Overweight';
@@ -142,8 +141,9 @@ class _AdminUserDetailsScreenState
   }
 
   String get _idealWeightRange {
-    if (_heightCm <= 0) return '50 - 62 kg';
-    final hM = _heightCm / 100.0;
+    final h = _heightCm;
+    if (h == null || h <= 0) return 'Requires height';
+    final hM = h / 100.0;
     final minW = (18.5 * hM * hM).toStringAsFixed(1);
     final maxW = (24.9 * hM * hM).toStringAsFixed(1);
     return '$minW - $maxW kg';
@@ -158,7 +158,7 @@ class _AdminUserDetailsScreenState
   void _openUploadDocumentSheet() {
     AdminDocumentUploadSheet.show(
       context,
-      onPlanParsedAndApproved: (ParsedClinicalPlan plan) {
+      onPlanParsedAndApproved: (ParsedClinicalPlan plan) async {
         setState(() {
           for (final m in plan.meals) {
             final t = m.mealType.toLowerCase();
@@ -190,17 +190,27 @@ class _AdminUserDetailsScreenState
           }
         });
 
-        // Also update circadian timing slots
-        for (final slot in plan.circadianSlots) {
-          ref.read(patientScheduleProvider.notifier).updateSlotTime(
-                slot.slotId,
-                slot.toTimeOfDay(),
-              );
+        // Also update target patient's circadian timing slots in Firestore
+        if (plan.circadianSlots.isNotEmpty) {
+          final circadianUpdates = <String, String>{
+            for (final slot in plan.circadianSlots)
+              slot.slotId: slot.targetTime,
+          };
+          try {
+            await FirebaseConfig.firestore
+                .collection('patients')
+                .doc(_patient?.uid ?? widget.userId)
+                .set({
+              'circadianSchedule': circadianUpdates,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          } catch (_) {}
         }
 
         // Auto-save and publish the parsed plan for this patient
-        _saveFoodPlan();
+        await _saveFoodPlan();
 
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -273,12 +283,14 @@ class _AdminUserDetailsScreenState
         if (data['clinicalIntake'] != null) {
           _intakeData = Map<String, dynamic>.from(data['clinicalIntake'] as Map);
           if (_intakeData!['weightKg'] != null) {
-            _currentWeight = (_intakeData!['weightKg'] as num).toDouble();
-            _weightController.text = _currentWeight.toString();
+            final iw = (_intakeData!['weightKg'] as num).toDouble();
+            _currentWeight = iw;
+            _startWeight ??= iw;
+            _weightController.text = iw.toString();
           }
           if (_intakeData!['targetWeightKg'] != null) {
             _targetWeight = (_intakeData!['targetWeightKg'] as num).toDouble();
-            _targetWeightController.text = _targetWeight.toString();
+            _targetWeightController.text = _targetWeight!.toString();
           }
           if (_intakeData!['heightCm'] != null) {
             _heightCm = (_intakeData!['heightCm'] as num).toDouble();
@@ -303,10 +315,16 @@ class _AdminUserDetailsScreenState
       final weightSnap = await FirebaseConfig.firestore
           .collection('weight_logs')
           .where('userId', isEqualTo: widget.userId)
-          .limit(10)
+          .limit(20)
           .get();
       if (weightSnap.docs.isNotEmpty) {
-        final latest = weightSnap.docs.first.data();
+        final sortedWeights = [...weightSnap.docs]..sort((a, b) {
+            final ta = (a.data()['timestamp'] ?? a.data()['loggedAt']) as Timestamp?;
+            final tb = (b.data()['timestamp'] ?? b.data()['loggedAt']) as Timestamp?;
+            return (tb?.millisecondsSinceEpoch ?? 0)
+                .compareTo(ta?.millisecondsSinceEpoch ?? 0);
+          });
+        final latest = sortedWeights.first.data();
         final w = ((latest['weightKg'] ?? latest['weight']) as num?)?.toDouble();
         if (w != null && w > 0) {
           _currentWeight = w;
@@ -418,18 +436,37 @@ class _AdminUserDetailsScreenState
   }
 
   Future<void> _saveVitalsLog() async {
+    final fasting = double.tryParse(_fastingBglController.text.trim());
+    final postMeal = double.tryParse(_postMealBglController.text.trim());
+    final hba1c = double.tryParse(_hba1cController.text.trim());
+    final sys = int.tryParse(_systolicBpController.text.trim());
+    final dia = int.tryParse(_diastolicBpController.text.trim());
+    final pulse = int.tryParse(_pulseController.text.trim());
+    if (fasting == null &&
+        postMeal == null &&
+        hba1c == null &&
+        sys == null &&
+        dia == null &&
+        pulse == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter at least one vital sign before saving.'),
+        ),
+      );
+      return;
+    }
     setState(() => _isSavingVitals = true);
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
     try {
-      final vitalsData = {
+      final vitalsData = <String, dynamic>{
         'userId': widget.userId,
         'date': todayStr,
-        'fastingBgl': double.tryParse(_fastingBglController.text.trim()) ?? 96,
-        'postMealBgl': double.tryParse(_postMealBglController.text.trim()) ?? 132,
-        'hba1c': double.tryParse(_hba1cController.text.trim()) ?? 5.7,
-        'systolicBp': int.tryParse(_systolicBpController.text.trim()) ?? 118,
-        'diastolicBp': int.tryParse(_diastolicBpController.text.trim()) ?? 78,
-        'pulse': int.tryParse(_pulseController.text.trim()) ?? 72,
+        'fastingBgl': ?fasting,
+        'postMealBgl': ?postMeal,
+        'hba1c': ?hba1c,
+        'systolicBp': ?sys,
+        'diastolicBp': ?dia,
+        'pulse': ?pulse,
         'loggedBy':
             ref.read(authStateProvider).value?.displayName ?? 'Dietitian',
         'updatedAt': FieldValue.serverTimestamp(),
@@ -609,12 +646,19 @@ class _AdminUserDetailsScreenState
   }
 
   Future<void> _saveWeightLog() async {
+    final currentKg = double.tryParse(_weightController.text.trim());
+    if (currentKg == null || currentKg <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a valid weight in kg before saving.'),
+        ),
+      );
+      return;
+    }
     setState(() => _isSavingWeight = true);
     try {
-      final currentKg =
-          double.tryParse(_weightController.text.trim()) ?? 68.4;
       final targetKg =
-          double.tryParse(_targetWeightController.text.trim()) ?? 65.0;
+          double.tryParse(_targetWeightController.text.trim()) ?? _targetWeight;
       await ref.read(healthTrackerRepositoryProvider).logWeight(
             widget.userId,
             currentKg,
@@ -892,7 +936,6 @@ class _AdminUserDetailsScreenState
           child: Container(color: AdminColors.border, height: 1),
         ),
         title: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
             CircleAvatar(
               radius: 15,
@@ -906,11 +949,14 @@ class _AdminUserDetailsScreenState
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              livePatient.displayName,
-              style: AppTypography.title(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
+            Flexible(
+              child: Text(
+                livePatient.displayName,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.title(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -1062,6 +1108,7 @@ class _AdminUserDetailsScreenState
                     _buildClinicalNotesSection(livePatient), // 8: Clinical Notes
                     _buildAuditJourneySection(livePatient, streakAsync), // 9: Appointments & Journey
                     _buildFollowUpAdminSection(livePatient), // 10: Follow-Up (Admin Only)
+                    _buildSelfFoodLogSection(livePatient), // 11: Self Food Log
                   ],
                 ),
                 const SizedBox(height: 32),
@@ -1460,12 +1507,15 @@ class _AdminUserDetailsScreenState
                           onChanged: (val) async {
                             if (val != null) {
                               setState(() => _primaryGoal = val);
-                              await FirebaseConfig.firestore
+                                await FirebaseConfig.firestore
                                   .collection('users')
                                   .doc(p.uid)
                                   .set({
                                 'primaryGoal': val,
-                                'clinicalIntake': {'primaryGoal': val},
+                                'clinicalIntake': {
+                                  'primaryGoal': val,
+                                  'primaryGoals': [val],
+                                },
                                 'updatedAt': FieldValue.serverTimestamp(),
                               }, SetOptions(merge: true));
                             }
@@ -1488,10 +1538,16 @@ class _AdminUserDetailsScreenState
 
               final weightTile = _essentialMetricBox(
                 label: 'WEIGHT & BMI',
-                primary:
-                    '${liveWeightKg.toStringAsFixed(1)} kg  →  ${_targetWeight.toStringAsFixed(1)} kg',
-                secondary:
-                    'BMI $_currentBmi ($_bmiCategory) • ${_heightCm.toStringAsFixed(0)} cm',
+                primary: liveWeightKg != null && _targetWeight != null
+                    ? '${liveWeightKg.toStringAsFixed(1)} kg  →  ${_targetWeight!.toStringAsFixed(1)} kg'
+                    : liveWeightKg != null
+                        ? '${liveWeightKg.toStringAsFixed(1)} kg'
+                        : 'Not logged yet',
+                secondary: _currentBmi != null && _heightCm != null
+                    ? 'BMI $_currentBmi ($_bmiCategory) • ${_heightCm!.toStringAsFixed(0)} cm'
+                    : (_heightCm != null
+                        ? '${_heightCm!.toStringAsFixed(0)} cm height'
+                        : 'Awaiting weight/height intake'),
               );
 
               final rawEnd = _intakeData?['programEndDate']?.toString() ??
@@ -1629,6 +1685,7 @@ class _AdminUserDetailsScreenState
       const _TabDef('Medical Reports', 7),
       const _TabDef('Appointments', 9),
       const _TabDef('Clinical Notes', 8),
+      const _TabDef('Self Food Log', 11),
     ];
 
     return Container(
@@ -1717,9 +1774,16 @@ class _AdminUserDetailsScreenState
     UserModel p, [
     AsyncValue<List<WeightLog>>? weightLogsAsync,
   ]) {
-    final liveWeight = weightLogsAsync?.value?.isNotEmpty == true
-        ? weightLogsAsync!.value!.first.weightKg
-        : _currentWeight;
+    final logs = weightLogsAsync?.value ?? const <WeightLog>[];
+    final double? liveWeight =
+        logs.isNotEmpty ? logs.first.weightKg : _currentWeight;
+    final double? startW = logs.isNotEmpty
+        ? logs.last.weightKg
+        : _startWeight;
+    final double? targetW = _targetWeight;
+    final double? weightDelta = (liveWeight != null && startW != null)
+        ? (liveWeight - startW)
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1729,8 +1793,12 @@ class _AdminUserDetailsScreenState
             Expanded(
               child: _buildMetricCard(
                 title: 'Current Weight',
-                value: '${liveWeight.toStringAsFixed(1)} kg',
-                subtitle: 'BMI: $_currentBmi ($_bmiCategory)',
+                value: liveWeight != null
+                    ? '${liveWeight.toStringAsFixed(1)} kg'
+                    : 'Not logged',
+                subtitle: _currentBmi != null
+                    ? 'BMI: $_currentBmi ($_bmiCategory)'
+                    : 'BMI: Pending intake',
                 icon: Icons.monitor_weight_outlined,
                 color: const Color(0xFFE65100),
                 bgColor: const Color(0xFFFFF3E0),
@@ -1740,7 +1808,7 @@ class _AdminUserDetailsScreenState
             Expanded(
               child: _buildMetricCard(
                 title: 'Start Weight',
-                value: '$_startWeight kg',
+                value: startW != null ? '${startW.toStringAsFixed(1)} kg' : '—',
                 subtitle: 'Baseline Weigh-in',
                 icon: Icons.history_rounded,
                 color: const Color(0xFF1565C0),
@@ -1751,7 +1819,7 @@ class _AdminUserDetailsScreenState
             Expanded(
               child: _buildMetricCard(
                 title: 'Target Goal',
-                value: '$_targetWeight kg',
+                value: targetW != null ? '${targetW.toStringAsFixed(1)} kg' : 'Not set',
                 subtitle: 'Ideal: $_idealWeightRange',
                 icon: Icons.flag_rounded,
                 color: const Color(0xFF2E7D32),
@@ -1762,10 +1830,12 @@ class _AdminUserDetailsScreenState
             Expanded(
               child: _buildMetricCard(
                 title: 'Weight Change',
-                value: '${(liveWeight - _startWeight).toStringAsFixed(1)} kg',
-                subtitle: liveWeight <= _startWeight
-                    ? 'Trending Downward ↓'
-                    : 'Initial Phase',
+                value: weightDelta != null
+                    ? '${weightDelta.toStringAsFixed(1)} kg'
+                    : '—',
+                subtitle: weightDelta == null
+                    ? 'Awaiting weigh-ins'
+                    : (weightDelta <= 0 ? 'Trending Downward ↓' : 'Initial Phase'),
                 icon: Icons.trending_down_rounded,
                 color: const Color(0xFF0D9488),
                 bgColor: const Color(0xFFCCFBF1),
@@ -2049,7 +2119,9 @@ class _AdminUserDetailsScreenState
             Expanded(
               child: _buildMetricCard(
                 title: 'Fasting BGL',
-                value: '${_fastingBglController.text} mg/dL',
+                value: _fastingBglController.text.trim().isNotEmpty
+                    ? '${_fastingBglController.text.trim()} mg/dL'
+                    : 'Not logged',
                 subtitle: 'Target: 70 - 99 mg/dL (Normal)',
                 icon: Icons.bloodtype_outlined,
                 color: const Color(0xFFDC2626),
@@ -2060,7 +2132,9 @@ class _AdminUserDetailsScreenState
             Expanded(
               child: _buildMetricCard(
                 title: 'Post-Meal BGL (2h)',
-                value: '${_postMealBglController.text} mg/dL',
+                value: _postMealBglController.text.trim().isNotEmpty
+                    ? '${_postMealBglController.text.trim()} mg/dL'
+                    : 'Not logged',
                 subtitle: 'Target: < 140 mg/dL (Normal)',
                 icon: Icons.water_drop_outlined,
                 color: const Color(0xFFD97706),
@@ -2071,7 +2145,9 @@ class _AdminUserDetailsScreenState
             Expanded(
               child: _buildMetricCard(
                 title: 'HbA1c Level',
-                value: '${_hba1cController.text}%',
+                value: _hba1cController.text.trim().isNotEmpty
+                    ? '${_hba1cController.text.trim()}%'
+                    : 'Not logged',
                 subtitle: 'Target: < 6.0% (Controlled)',
                 icon: Icons.science_outlined,
                 color: const Color(0xFF7C3AED),
@@ -2082,9 +2158,13 @@ class _AdminUserDetailsScreenState
             Expanded(
               child: _buildMetricCard(
                 title: 'Blood Pressure',
-                value:
-                    '${_systolicBpController.text} / ${_diastolicBpController.text}',
-                subtitle: 'Pulse: ${_pulseController.text} bpm',
+                value: (_systolicBpController.text.trim().isNotEmpty &&
+                        _diastolicBpController.text.trim().isNotEmpty)
+                    ? '${_systolicBpController.text.trim()} / ${_diastolicBpController.text.trim()}'
+                    : 'Not logged',
+                subtitle: _pulseController.text.trim().isNotEmpty
+                    ? 'Pulse: ${_pulseController.text.trim()} bpm'
+                    : 'Pulse: Not logged',
                 icon: Icons.favorite_outline_rounded,
                 color: const Color(0xFF059669),
                 bgColor: const Color(0xFFD1FAE5),
@@ -2092,6 +2172,8 @@ class _AdminUserDetailsScreenState
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        _buildAdminBglTrendCard(p),
         const SizedBox(height: 16),
 
         NourishCard(
@@ -2240,10 +2322,14 @@ class _AdminUserDetailsScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
                         padding: const EdgeInsets.all(8),
@@ -2258,9 +2344,12 @@ class _AdminUserDetailsScreenState
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Text(
-                        'Active Prescriptions & Supplements',
-                        style: AppTypography.serifHeading(fontSize: 18),
+                      Flexible(
+                        child: Text(
+                          'Active Prescriptions & Supplements',
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.serifHeading(fontSize: 18),
+                        ),
                       ),
                     ],
                   ),
@@ -2287,10 +2376,10 @@ class _AdminUserDetailsScreenState
                 ...meds.map((m) => ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
-                        m.isTakenToday
+                        m.effectiveTakenToday
                             ? Icons.check_circle_rounded
                             : Icons.medication_liquid_outlined,
-                        color: m.isTakenToday
+                        color: m.effectiveTakenToday
                             ? AdminColors.success
                             : AdminColors.primaryLight,
                       ),
@@ -2298,7 +2387,7 @@ class _AdminUserDetailsScreenState
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text('Timing: ${m.timing}'),
                       trailing: Switch(
-                        value: m.isTakenToday,
+                        value: m.effectiveTakenToday,
                         onChanged: (val) => ref
                             .read(healthTrackerRepositoryProvider)
                             .toggleMedicationTaken(m.id, val),
@@ -2315,9 +2404,10 @@ class _AdminUserDetailsScreenState
     final nameCtrl = TextEditingController();
     final dosageCtrl = TextEditingController();
     String timing = 'Morning';
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Prescribe / Log Medication'),
           content: Column(
@@ -2370,6 +2460,10 @@ class _AdminUserDetailsScreenState
         ),
       ),
     );
+    } finally {
+      nameCtrl.dispose();
+      dosageCtrl.dispose();
+    }
   }
 
   bool _hasSksAssigned() {
@@ -2944,27 +3038,43 @@ class _AdminUserDetailsScreenState
               children: [
                 _buildActiveBadge(
                   'BMI',
-                  '${intakeMap?["bmi"] ?? 27.4}',
+                  intakeMap?["bmi"] != null
+                      ? '${intakeMap!["bmi"]}'
+                      : 'Not provided',
                   Icons.monitor_weight_outlined,
                 ),
                 _buildActiveBadge(
                   'Weight',
-                  '${intakeMap?["weightKg"] ?? 65.0} kg',
+                  intakeMap?["weightKg"] != null
+                      ? '${intakeMap!["weightKg"]} kg'
+                      : 'Not provided',
                   Icons.accessibility_new_rounded,
                 ),
                 _buildActiveBadge(
                   'Primary Goal',
-                  '${intakeMap?["primaryGoal"] ?? "Thyroid Care & Caloric Deficit"}',
+                  (intakeMap?["primaryGoal"] as String?)?.trim().isNotEmpty ==
+                          true
+                      ? '${intakeMap!["primaryGoal"]}'
+                      : 'Not specified',
                   Icons.track_changes_rounded,
                 ),
                 _buildActiveBadge(
                   'Diet Preference',
-                  '${intakeMap?["dietPreference"] ?? "Non-Vegetarian"}',
+                  (intakeMap?["dietPreference"] as String?)
+                              ?.trim()
+                              .isNotEmpty ==
+                          true
+                      ? '${intakeMap!["dietPreference"]}'
+                      : 'Not specified',
                   Icons.restaurant_rounded,
                 ),
                 _buildActiveBadge(
                   'Meal Schedule',
-                  '${intakeMap?["breakfastTime"] ?? "11:00 AM"} / ${intakeMap?["lunchTime"] ?? "03:00 PM"} / ${intakeMap?["dinnerTime"] ?? "08:30 PM"}',
+                  (intakeMap?["breakfastTime"] != null ||
+                          intakeMap?["lunchTime"] != null ||
+                          intakeMap?["dinnerTime"] != null)
+                      ? '${intakeMap?["breakfastTime"] ?? "--"} / ${intakeMap?["lunchTime"] ?? "--"} / ${intakeMap?["dinnerTime"] ?? "--"}'
+                      : 'Not set',
                   Icons.access_time_rounded,
                 ),
               ],
@@ -3051,7 +3161,7 @@ class _AdminUserDetailsScreenState
           todaySteps: stepsAsync?.value,
           todaySleep: sleepLog,
           weightLogs: weightLogsAsync?.value ?? const [],
-          targetWeightKg: _targetWeight,
+          targetWeightKg: _targetWeight ?? 0,
           bglLogs: bglLogs,
           onOpenPatientLogs: () =>
               AdminPatientDatewiseLogsDialog.show(context, patient: p),
@@ -3359,7 +3469,9 @@ class _AdminUserDetailsScreenState
           const SizedBox(height: 14),
           Builder(
             builder: (context) {
-              final logs = mealHistoryAsync.value ?? const <MealLogModel>[];
+              final logs = (mealHistoryAsync.value ?? const <MealLogModel>[])
+                  .where((l) => !l.mealId.startsWith('diary_'))
+                  .toList();
               final completedCount = logs.where((l) => l.isCompleted).length;
               final adherencePct = logs.isEmpty
                   ? 0
@@ -3614,31 +3726,36 @@ class _AdminUserDetailsScreenState
 
   Future<void> _promptDietitianFeedback(String userId, MealLogModel log) async {
     final ctrl = TextEditingController(text: log.dietitianFeedback ?? '');
-    final submitted = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Feedback for ${log.localDate} (${log.mealId})'),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Clinician Feedback',
-            hintText: 'Add encouraging or corrective note for the patient...',
+    final String? submitted;
+    try {
+      submitted = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Feedback for ${log.localDate} (${log.mealId})'),
+          content: TextField(
+            controller: ctrl,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Clinician Feedback',
+              hintText: 'Add encouraging or corrective note for the patient...',
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+              child: const Text('Save Feedback'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-            child: const Text('Save Feedback'),
-          ),
-        ],
-      ),
-    );
-    if (submitted == null) return;
+      );
+    } finally {
+      ctrl.dispose();
+    }
+    if (submitted == null || !mounted) return;
     final reviewerUid = ref.read(authStateProvider).value?.uid ?? 'admin';
     await ref.read(mealRepositoryProvider).reviewMealEntry(
           userId: userId,
@@ -3675,15 +3792,18 @@ class _AdminUserDetailsScreenState
 
     final weightLogs = weightLogsAsync?.value ?? [];
     final double currentKg =
-        weightLogs.isNotEmpty ? weightLogs.first.weightKg : _currentWeight;
+        weightLogs.isNotEmpty ? weightLogs.first.weightKg : (_currentWeight ?? 0);
     final double targetKg =
         weightLogs.isNotEmpty && weightLogs.first.targetWeightKg != null
             ? weightLogs.first.targetWeightKg!
-            : _targetWeight;
+            : (_targetWeight ?? 0);
     final double weightProgress = (currentKg > 0 && targetKg > 0)
-        ? (targetKg <= currentKg
-              ? (targetKg / currentKg).clamp(0.1, 1.0)
-              : (currentKg / targetKg).clamp(0.1, 1.0))
+        ? (weightLogs.length >= 2 &&
+                (weightLogs.last.weightKg - targetKg).abs() > 0.1
+            ? ((weightLogs.last.weightKg - currentKg).abs() /
+                    (weightLogs.last.weightKg - targetKg).abs())
+                .clamp(0.0, 1.0)
+            : (currentKg == targetKg ? 1.0 : 0.0))
         : 0.0;
 
     // Build real meal telemetry strictly from published plan or today's actual logs
@@ -4264,21 +4384,30 @@ class _AdminUserDetailsScreenState
                   String url = '';
                   String storagePath =
                       'users/${p.uid}/reports/${DateTime.now().millisecondsSinceEpoch}_${picked.name}';
-                  try {
-                    final refStorage =
-                        FirebaseStorage.instance.ref().child(storagePath);
-                    await refStorage.putData(
-                      bytes,
-                      SettableMetadata(contentType: mimeType),
-                    );
-                    url = await refStorage.getDownloadURL();
-                  } catch (storageErr) {
-                    if (bytes.length <= 600 * 1024) {
-                      storagePath = 'inline_firestore';
-                      url = 'data:$mimeType;base64,${base64Encode(bytes)}';
-                    } else {
-                      rethrow;
+                  if (FirebaseConfig.canUseCloudStorage) {
+                    try {
+                      final refStorage =
+                          FirebaseStorage.instance.ref().child(storagePath);
+                      await refStorage.putData(
+                        bytes,
+                        SettableMetadata(contentType: mimeType),
+                      );
+                      url = await refStorage.getDownloadURL();
+                    } catch (_) {
+                      if (bytes.length <= 600 * 1024) {
+                        storagePath = 'inline_firestore';
+                        url = 'data:$mimeType;base64,${base64Encode(bytes)}';
+                      } else {
+                        rethrow;
+                      }
                     }
+                  } else if (bytes.length <= 600 * 1024) {
+                    storagePath = 'inline_firestore';
+                    url = 'data:$mimeType;base64,${base64Encode(bytes)}';
+                  } else {
+                    throw Exception(
+                      'File exceeds 600 KB inline limit while Cloud Storage is disabled.',
+                    );
                   }
                   await ref
                       .read(healthTrackerRepositoryProvider)
@@ -4292,6 +4421,8 @@ class _AdminUserDetailsScreenState
                           fileUrl: url,
                           storagePath: storagePath,
                           uploadedBy: staff?.uid ?? '',
+                          uploadedByName: staff?.displayName ?? 'Clinical Staff',
+                          patientName: p.displayName,
                           status: 'Reviewed',
                           createdAt: DateTime.now(),
                         ),
@@ -4344,19 +4475,29 @@ class _AdminUserDetailsScreenState
                       r.fileName.toLowerCase().endsWith('.jpeg') ||
                       r.fileName.toLowerCase().endsWith('.png') ||
                       r.fileUrl.startsWith('data:image/');
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      isImage
-                          ? Icons.image_outlined
-                          : Icons.picture_as_pdf_rounded,
-                      color: AdminColors.primary,
-                    ),
-                    title: Text(r.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(
-                      '${r.category} • ${r.fileName} • Uploaded $dateText',
-                    ),
+                  final canDelete =
+                      (staff?.isStaff ?? false) || r.uploadedBy == staff?.uid;
+                    final uploaderLabel =
+                        (r.uploadedByName?.trim().isNotEmpty == true)
+                            ? r.uploadedByName!.trim()
+                            : (r.uploadedBy == p.uid
+                                  ? p.displayName
+                                  : (r.uploadedBy.isNotEmpty
+                                        ? r.uploadedBy
+                                        : 'Patient'));
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        isImage
+                            ? Icons.image_outlined
+                            : Icons.picture_as_pdf_rounded,
+                        color: AdminColors.primary,
+                      ),
+                      title: Text(r.title,
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(
+                        '${r.category} • ${r.fileName} • Uploaded by $uploaderLabel • $dateText',
+                      ),
                     trailing: Wrap(
                       spacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -4389,6 +4530,21 @@ class _AdminUserDetailsScreenState
                                   status: 'Reviewed',
                                 ),
                             child: const Text('Mark Reviewed'),
+                          ),
+                        if (canDelete)
+                          IconButton(
+                            tooltip: 'Delete Report',
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: Color(0xFFDC2626),
+                              size: 20,
+                            ),
+                            onPressed: () => _confirmAndDeleteAdminReport(
+                              context,
+                              p,
+                              r,
+                              isAuthorized: canDelete,
+                            ),
                           ),
                       ],
                     ),
@@ -4779,6 +4935,1033 @@ class _AdminUserDetailsScreenState
         ],
       ),
     );
+  }
+
+  Widget _buildAdminBglTrendCard(UserModel p) {
+    final bglAsync = ref.watch(patientBglLogsProvider(p.uid));
+
+    return NourishCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEE2E2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.bar_chart_rounded,
+                  color: Color(0xFFDC2626),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Blood Glucose (BGL) Bar Chart',
+                      style: AppTypography.serifHeading(fontSize: 18),
+                    ),
+                    Text(
+                      'Real-time patient glucose readings synced from mobile & web logs (Target: 70–140 mg/dL)',
+                      style: AppTypography.caption(fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F5E9),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'Target 70–140 mg/dL',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF15803D),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          bglAsync.when(
+            loading: () => const SizedBox(
+              height: 190,
+              child: Center(
+                child: CircularProgressIndicator(color: AdminColors.primary),
+              ),
+            ),
+            error: (e, _) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'Unable to load BGL history: $e',
+                style: const TextStyle(color: Color(0xFFDC2626), fontSize: 13),
+              ),
+            ),
+            data: (logs) {
+              if (logs.isEmpty) {
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AdminColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AdminColors.border),
+                  ),
+                  child: Text(
+                    'No BGL readings logged yet for ${p.displayName}. Readings saved in the app or via Log Patient Data appear on this graph automatically.',
+                    style: AppTypography.caption(fontSize: 13),
+                  ),
+                );
+              }
+
+              final sorted = List<BglLog>.from(logs)
+                ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+              final chartLogs = sorted.length > 20
+                  ? sorted.sublist(sorted.length - 20)
+                  : sorted;
+              final values = chartLogs.map((e) => e.levelMgDl).toList();
+              final latest = chartLogs.last;
+              final avg = values.reduce((a, b) => a + b) / values.length;
+              final minVal = values.reduce(math.min);
+              final maxVal = values.reduce(math.max);
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      _bglStatChip(
+                        'Latest',
+                        '${latest.levelMgDl.toStringAsFixed(0)} mg/dL (${latest.displayContext})',
+                        const Color(0xFFDC2626),
+                      ),
+                      _bglStatChip(
+                        'Average',
+                        '${avg.toStringAsFixed(0)} mg/dL',
+                        AdminColors.primary,
+                      ),
+                      _bglStatChip(
+                        'Range',
+                        '${minVal.toStringAsFixed(0)}–${maxVal.toStringAsFixed(0)} mg/dL',
+                        const Color(0xFFD97706),
+                      ),
+                      _bglStatChip(
+                        'Entries',
+                        '${logs.length} total',
+                        AdminColors.textSecondary,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 220,
+                    child: CustomPaint(
+                      painter: _AdminBglTrendPainter(chartLogs),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        DateFormat('MMM d').format(chartLogs.first.timestamp),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AdminColors.textSecondary,
+                        ),
+                      ),
+                      if (chartLogs.length >= 3)
+                        Text(
+                          DateFormat('MMM d').format(
+                            chartLogs[chartLogs.length ~/ 2].timestamp,
+                          ),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AdminColors.textSecondary,
+                          ),
+                        ),
+                      Text(
+                        DateFormat('MMM d').format(chartLogs.last.timestamp),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AdminColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: chartLogs.reversed.take(6).map((entry) {
+                      final color = entry.levelMgDl > 180
+                          ? const Color(0xFFDC2626)
+                          : (entry.levelMgDl > 140
+                              ? const Color(0xFFD97706)
+                              : (entry.levelMgDl < 70
+                                  ? const Color(0xFF2563EB)
+                                  : const Color(0xFF15803D)));
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: color.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Text(
+                          '${entry.levelMgDl.toStringAsFixed(0)} mg/dL • ${entry.displayContext} • ${DateFormat('MMM d, h:mm a').format(entry.timestamp)}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: color,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bglStatChip(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
+      ),
+      child: Text(
+        '$label: $value',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmAndDeleteAdminReport(
+    BuildContext context,
+    UserModel patient,
+    MedicalReportItem report, {
+    required bool isAuthorized,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!isAuthorized) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Only authorized clinical staff can delete this report.'),
+            backgroundColor: Color(0xFFDC2626),
+          ),
+        );
+      }
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Delete Medical Report?',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Permanently delete "${report.title}" for ${patient.displayName}? This removes the diagnostic file from both the patient app and clinical portal.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.delete_outline_rounded, size: 17),
+            label: const Text('Delete Report'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await ref.read(healthTrackerRepositoryProvider).deleteMedicalReport(
+            reportId: report.id,
+            storagePath: report.storagePath,
+          );
+      ref.invalidate(patientMedicalReportsProvider(patient.uid));
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Deleted report "${report.title}".'),
+            backgroundColor: AdminColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Failed to delete report: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildSelfFoodLogSection(UserModel p) {
+    final logsAsync = ref.watch(_patientSelfDiaryLogsProvider(p.uid));
+
+    return logsAsync.when(
+      loading: () => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: CircularProgressIndicator(color: AdminColors.primary),
+        ),
+      ),
+      error: (err, _) => NourishCard(
+        padding: const EdgeInsets.all(20),
+        child: Text(
+          'Unable to load Self Food Log: $err',
+          style: const TextStyle(color: Color(0xFFDC2626), fontSize: 13.5),
+        ),
+      ),
+      data: (docsMap) {
+        final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+        final allDates = <String>{todayStr, ...docsMap.keys}.toList()
+          ..sort((a, b) => b.compareTo(a));
+        if (!allDates.contains(_selectedSelfLogDateStr)) {
+          _selectedSelfLogDateStr = allDates.first;
+        }
+        final activeDate = _selectedSelfLogDateStr;
+        final dayData = docsMap[activeDate] ?? const <String, dynamic>{};
+        final rawSlots = (dayData['selfDiarySlots'] as Map?)
+                ?.cast<String, dynamic>() ??
+            const <String, dynamic>{};
+
+        final slotItems = <String, List<ComboFoodItem>>{};
+        int dayKcal = 0;
+        double dayProtein = 0;
+        double dayCarbs = 0;
+        double dayFats = 0;
+        double dayFiber = 0;
+        double dayIron = 0;
+        double dayCalcium = 0;
+        double dayVitC = 0;
+        double dayPotassium = 0;
+        double dayFolate = 0;
+        int totalLoggedItems = 0;
+        for (final slot in selfFoodDiarySlots) {
+          final listRaw = rawSlots[slot.id];
+          final items = <ComboFoodItem>[];
+          if (listRaw is List) {
+            for (final entry in listRaw) {
+              if (entry is Map) {
+                final item = ComboFoodItem.fromMap(
+                  Map<String, dynamic>.from(entry),
+                );
+                items.add(item);
+                totalLoggedItems++;
+                dayKcal += item.calories;
+                dayProtein += item.proteinGrams;
+                dayCarbs += item.carbsGrams;
+                dayFats += item.fatsGrams;
+                dayFiber += item.fibreGrams;
+                dayIron += item.ironMg;
+                dayCalcium += item.calciumMg;
+                dayVitC += item.vitaminCMg;
+                dayPotassium += item.potassiumMg;
+                dayFolate += item.folateMcg;
+              }
+            }
+          }
+          slotItems[slot.id] = items;
+        }
+        final storedMicros = dayData['micronutrients'] as Map? ?? const {};
+        if (dayFiber == 0 && (dayData['totalFiber'] as num?) != null) {
+          dayFiber = (dayData['totalFiber'] as num).toDouble();
+        }
+        if (dayIron == 0 && (storedMicros['ironMg'] as num?) != null) {
+          dayIron = (storedMicros['ironMg'] as num).toDouble();
+        }
+        if (dayCalcium == 0 && (storedMicros['calciumMg'] as num?) != null) {
+          dayCalcium = (storedMicros['calciumMg'] as num).toDouble();
+        }
+        if (dayVitC == 0 && (storedMicros['vitaminCMg'] as num?) != null) {
+          dayVitC = (storedMicros['vitaminCMg'] as num).toDouble();
+        }
+        if (dayPotassium == 0 &&
+            (storedMicros['potassiumMg'] as num?) != null) {
+          dayPotassium = (storedMicros['potassiumMg'] as num).toDouble();
+        }
+        if (dayFolate == 0 && (storedMicros['folateMcg'] as num?) != null) {
+          dayFolate = (storedMicros['folateMcg'] as num).toDouble();
+        }
+        final isVerifiedDay = dayData['adminVerified'] == true;
+        final verifiedBy =
+            (dayData['verifiedByAdminName'] as String? ?? '').trim();
+        final verificationNote =
+            (dayData['verificationNote'] as String? ?? '').trim();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            NourishCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE6F4EA),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.restaurant_menu_rounded,
+                          color: AdminColors.primary,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Self Food Log (${p.displayName})',
+                              style: AppTypography.serifHeading(fontSize: 18),
+                            ),
+                            Text(
+                              'Patient-logged daily food diary synced live — dietitians can also log or adjust items per meal slot.',
+                              style: AppTypography.caption(fontSize: 12.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final initial =
+                              DateTime.tryParse(activeDate) ?? DateTime.now();
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: initial,
+                            firstDate: DateTime(2024),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 30),
+                            ),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() {
+                              _selectedSelfLogDateStr =
+                                  DateFormat('yyyy-MM-dd').format(picked);
+                            });
+                          }
+                        },
+                        icon: const Icon(
+                          Icons.calendar_month_rounded,
+                          size: 16,
+                        ),
+                        label: Text(activeDate == todayStr
+                            ? 'Today ($activeDate)'
+                            : activeDate),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: allDates.take(10).map((d) {
+                        final isSel = d == activeDate;
+                        final dSlots = docsMap[d]?['selfDiarySlots'];
+                        final hasEntries = dSlots is Map &&
+                            dSlots.values.any((v) => v is List && v.isNotEmpty);
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(
+                              d == todayStr
+                                  ? 'Today'
+                                  : DateFormat('MMM d').format(
+                                      DateTime.tryParse(d) ?? DateTime.now(),
+                                    ),
+                            ),
+                            selected: isSel,
+                            avatar: hasEntries
+                                ? const Icon(
+                                    Icons.check_circle,
+                                    size: 14,
+                                    color: Color(0xFF16A34A),
+                                  )
+                                : null,
+                            onSelected: (_) {
+                              setState(() => _selectedSelfLogDateStr = d);
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      _bglStatChip(
+                        'Calories',
+                        '$dayKcal kcal',
+                        AdminColors.primary,
+                      ),
+                      _bglStatChip(
+                        'Protein',
+                        '${dayProtein.toStringAsFixed(1)} g',
+                        const Color(0xFF0284C7),
+                      ),
+                      _bglStatChip(
+                        'Carbs',
+                        '${dayCarbs.toStringAsFixed(1)} g',
+                        const Color(0xFFD97706),
+                      ),
+                      _bglStatChip(
+                        'Fats',
+                        '${dayFats.toStringAsFixed(1)} g',
+                        const Color(0xFF7C3AED),
+                      ),
+                      _bglStatChip(
+                        'Fiber',
+                        '${dayFiber.toStringAsFixed(1)} g',
+                        const Color(0xFF059669),
+                      ),
+                      if (dayIron > 0)
+                        _bglStatChip(
+                          'Iron',
+                          '${dayIron.toStringAsFixed(1)} mg',
+                          const Color(0xFFB45309),
+                        ),
+                      if (dayCalcium > 0)
+                        _bglStatChip(
+                          'Calcium',
+                          '${dayCalcium.round()} mg',
+                          const Color(0xFF0284C7),
+                        ),
+                      if (dayVitC > 0)
+                        _bglStatChip(
+                          'Vitamin C',
+                          '${dayVitC.toStringAsFixed(1)} mg',
+                          const Color(0xFFEA580C),
+                        ),
+                      if (dayPotassium > 0)
+                        _bglStatChip(
+                          'Potassium',
+                          '${dayPotassium.round()} mg',
+                          const Color(0xFF7C3AED),
+                        ),
+                      if (dayFolate > 0)
+                        _bglStatChip(
+                          'Folate',
+                          '${dayFolate.round()} mcg',
+                          const Color(0xFF0D9488),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isVerifiedDay
+                          ? const Color(0xFFECFDF5)
+                          : const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isVerifiedDay
+                            ? const Color(0xFFA7F3D0)
+                            : const Color(0xFFFDE68A),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isVerifiedDay
+                              ? Icons.verified_rounded
+                              : Icons.pending_actions_rounded,
+                          size: 20,
+                          color: isVerifiedDay
+                              ? const Color(0xFF059669)
+                              : const Color(0xFFD97706),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isVerifiedDay
+                                    ? '1-Day Full Nutrients Verified${verifiedBy.isNotEmpty ? ' by $verifiedBy' : ''}'
+                                    : totalLoggedItems > 0
+                                        ? '$totalLoggedItems item(s) logged — Ready for Admin Verification'
+                                        : 'No food items logged yet for $activeDate',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: isVerifiedDay
+                                      ? const Color(0xFF065F46)
+                                      : const Color(0xFF92400E),
+                                ),
+                              ),
+                              if (verificationNote.isNotEmpty)
+                                Text(
+                                  'Note: $verificationNote',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF047857),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isVerifiedDay
+                                ? const Color(0xFF059669)
+                                : AdminColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          ),
+                          icon: Icon(
+                            isVerifiedDay
+                                ? Icons.edit_note_rounded
+                                : Icons.verified_user_rounded,
+                            size: 16,
+                          ),
+                          label: Text(
+                            isVerifiedDay
+                                ? 'Verified'
+                                : "Verify Day's Log",
+                          ),
+                          onPressed: () => _verifySelfFoodDayDialog(
+                            patient: p,
+                            date: activeDate,
+                            currentlyVerified: isVerifiedDay,
+                            existingNote: verificationNote,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            ...selfFoodDiarySlots.map((slot) {
+              final items = slotItems[slot.id] ?? const <ComboFoodItem>[];
+              final slotKcal = items.fold<int>(0, (s, i) => s + i.calories);
+              final dummyCombo = FoodCombinationModel(
+                id: 'diary_${slot.id}_$activeDate',
+                comboNumber: 1,
+                category: slot.id,
+                title: slot.label,
+                portion: 'Self Log',
+                calories: 0,
+                proteinGrams: 0,
+                carbsGrams: 0,
+                fatsGrams: 0,
+                fibreGrams: 0,
+                itemDetails: const [],
+                clinicalTip: '',
+                imageAsset: 'assets/images/rice_dal.jpg',
+                tags: const [],
+              );
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: NourishCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  slot.label,
+                                  style: AppTypography.title(fontSize: 16),
+                                ),
+                                Text(
+                                  items.isEmpty
+                                      ? 'No entries logged for $activeDate'
+                                      : '${items.length} item(s) • $slotKcal kcal',
+                                  style: AppTypography.caption(fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AdminColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                            icon: const Icon(Icons.add_rounded, size: 16),
+                            label: const Text('Log Food'),
+                            onPressed: () => AddComboItemModal.show(
+                              context,
+                              combo: dummyCombo,
+                              onSaveItem: (newItem) async {
+                                final updatedSlots = <String, List<ComboFoodItem>>{
+                                  for (final e in slotItems.entries)
+                                    e.key: List<ComboFoodItem>.from(e.value),
+                                };
+                                updatedSlots[slot.id] = [
+                                  ...(updatedSlots[slot.id] ?? []),
+                                  newItem,
+                                ];
+                                await _saveAdminSelfFoodSlots(
+                                  patient: p,
+                                  date: activeDate,
+                                  slotId: slot.id,
+                                  allSlots: updatedSlots,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (items.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        ...items.map((item) {
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AdminColors.background,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AdminColors.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${item.quantity} ${item.unit} • ${item.calories} kcal • P ${item.proteinGrams.toStringAsFixed(1)}g • C ${item.carbsGrams.toStringAsFixed(1)}g • F ${item.fatsGrams.toStringAsFixed(1)}g • Fiber ${item.fibreGrams.toStringAsFixed(1)}g',
+                                        style: AppTypography.caption(
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Remove item',
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 18,
+                                    color: Color(0xFFDC2626),
+                                  ),
+                                  onPressed: () async {
+                                    final updatedSlots =
+                                        <String, List<ComboFoodItem>>{
+                                      for (final e in slotItems.entries)
+                                        e.key: List<ComboFoodItem>.from(e.value),
+                                    };
+                                    updatedSlots[slot.id] = (updatedSlots[slot.id] ??
+                                            const <ComboFoodItem>[])
+                                        .where((x) => x.id != item.id)
+                                        .toList();
+                                    await _saveAdminSelfFoodSlots(
+                                      patient: p,
+                                      date: activeDate,
+                                      slotId: slot.id,
+                                      allSlots: updatedSlots,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _saveAdminSelfFoodSlots({
+    required UserModel patient,
+    required String date,
+    required String slotId,
+    required Map<String, List<ComboFoodItem>> allSlots,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    int dayKcal = 0;
+    double dayP = 0;
+    double dayC = 0;
+    double dayF = 0;
+    double dayFiber = 0;
+    double dayIron = 0;
+    double dayCalcium = 0;
+    double dayVitC = 0;
+    double dayPotassium = 0;
+    double dayFolate = 0;
+    final serializedSlots = <String, dynamic>{};
+    allSlots.forEach((k, list) {
+      serializedSlots[k] = list.map((e) => e.toMap()).toList();
+      for (final i in list) {
+        dayKcal += i.calories;
+        dayP += i.proteinGrams;
+        dayC += i.carbsGrams;
+        dayF += i.fatsGrams;
+        dayFiber += i.fibreGrams;
+        dayIron += i.ironMg;
+        dayCalcium += i.calciumMg;
+        dayVitC += i.vitaminCMg;
+        dayPotassium += i.potassiumMg;
+        dayFolate += i.folateMcg;
+      }
+    });
+    double r1(double v) => double.parse(v.toStringAsFixed(1));
+    final slotList = allSlots[slotId] ?? const <ComboFoodItem>[];
+    final slotKcal = slotList.fold<int>(0, (s, i) => s + i.calories);
+    final slotP = slotList.fold<double>(0, (s, i) => s + i.proteinGrams);
+    final slotC = slotList.fold<double>(0, (s, i) => s + i.carbsGrams);
+    final slotF = slotList.fold<double>(0, (s, i) => s + i.fatsGrams);
+
+    try {
+      final db = FirebaseConfig.firestore;
+      final userRef = db.collection('users').doc(patient.uid);
+      final mealId = 'diary_$slotId';
+      final batch = db.batch();
+      batch.set(
+        userRef.collection('meal_logs').doc('${date}_$mealId'),
+        {
+          'userId': patient.uid,
+          'planId': patient.currentPlanId ?? 'self_food_diary',
+          'planVersion': patient.currentPlanVersion ?? 1,
+          'mealId': mealId,
+          'mealName': slotList.isEmpty
+              ? 'No items logged'
+              : '${slotList.map((i) => i.displayText).join(', ')} • $slotKcal kcal',
+          'localDate': date,
+          'completed': slotList.isNotEmpty,
+          'status': slotList.isNotEmpty ? 'completed' : 'skipped',
+          'patientNote': slotList.isEmpty
+              ? 'Cleared self-logged food entries'
+              : 'Self Food Log: $slotKcal kcal (P ${slotP.toStringAsFixed(1)}g, C ${slotC.toStringAsFixed(1)}g, F ${slotF.toStringAsFixed(1)}g)',
+          'logTimestamp': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+      batch.set(
+        userRef.collection('daily_logs').doc(date),
+        {
+          'userId': patient.uid,
+          'date': date,
+          'selfDiarySlots': serializedSlots,
+          'totalCalories': dayKcal,
+          'totalProtein': r1(dayP),
+          'totalCarbs': r1(dayC),
+          'totalFats': r1(dayF),
+          'totalFiber': r1(dayFiber),
+          'micronutrients': {
+            'ironMg': r1(dayIron),
+            'calciumMg': r1(dayCalcium),
+            'vitaminCMg': r1(dayVitC),
+            'potassiumMg': r1(dayPotassium),
+            'folateMcg': r1(dayFolate),
+          },
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+      await batch.commit();
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Updated Self Food Log for ${patient.displayName} ($date).'),
+            backgroundColor: AdminColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Unable to save Self Food Log: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
+  }
+  Future<void> _verifySelfFoodDayDialog({
+    required UserModel patient,
+    required String date,
+    required bool currentlyVerified,
+    required String existingNote,
+  }) async {
+    final noteCtrl = TextEditingController(text: existingNote);
+    final messenger = ScaffoldMessenger.of(context);
+    final adminName =
+        ref.read(currentUserModelProvider).value?.displayName ?? 'Nutritionist';
+    try {
+      final result = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text("Verify $date Full Food Log"),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Confirm the logged food items and 1-day nutrient totals for ${patient.displayName}. An optional clinical verification note will be visible in the patient app.',
+                  style: AppTypography.caption(fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: noteCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Verification Note (Optional)',
+                    hintText:
+                        'e.g. Protein & fiber targets met cleanly today.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (currentlyVerified)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'revoke'),
+                child: const Text(
+                  'Unverify',
+                  style: TextStyle(color: AdminColors.error),
+                ),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.pop(ctx, 'verify'),
+              icon: const Icon(Icons.verified_rounded, size: 16),
+              label: const Text('Confirm & Verify Day'),
+            ),
+          ],
+        ),
+      );
+      if (result == null) return;
+      final isVerify = result == 'verify';
+      await FirebaseConfig.firestore
+          .collection('users')
+          .doc(patient.uid)
+          .collection('daily_logs')
+          .doc(date)
+          .set(
+        {
+          'userId': patient.uid,
+          'date': date,
+          'adminVerified': isVerify,
+          'verifiedByAdminName': isVerify ? adminName : '',
+          'verificationNote': isVerify ? noteCtrl.text.trim() : '',
+          'verifiedAt': isVerify ? FieldValue.serverTimestamp() : null,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isVerify
+                ? 'Verified $date full food log & nutrients for ${patient.displayName}.'
+                : 'Removed verification flag for $date.',
+          ),
+          backgroundColor: AdminColors.primary,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Verification update failed: $e'),
+          backgroundColor: AdminColors.error,
+        ),
+      );
+    } finally {
+      noteCtrl.dispose();
+    }
   }
 }
 
@@ -5220,6 +6403,8 @@ class _SksUserEditorCardState extends ConsumerState<_SksUserEditorCard> {
   @override
   Widget build(BuildContext context) {
     final p = widget.patient;
+    final checkInAsync = ref.watch(sksDailyCheckInStreamProvider(p.uid));
+    final checkIn = checkInAsync.value ?? const SksDailyCheckIn();
     return NourishCard(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -5325,6 +6510,11 @@ class _SksUserEditorCardState extends ConsumerState<_SksUserEditorCard> {
             },
           ),
           const SizedBox(height: 14),
+          _buildTodaySksCheckInStrip(
+            checkIn,
+            isLoading: checkInAsync.isLoading && !checkInAsync.hasValue,
+          ),
+          const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
@@ -5377,4 +6567,244 @@ class _SksUserEditorCardState extends ConsumerState<_SksUserEditorCard> {
       ),
     );
   }
+
+  Widget _buildTodaySksCheckInStrip(
+    SksDailyCheckIn checkIn, {
+    bool isLoading = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AdminColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AdminColors.border),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.fact_check_outlined,
+                size: 16,
+                color: AdminColors.primary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Today\'s Patient Check-In:',
+                style: AppTypography.caption(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          if (isLoading)
+            Text(
+              'Syncing...',
+              style: AppTypography.caption(fontSize: 12),
+            )
+          else ...[
+            _sksStatusPill(
+              label: 'START',
+              done: checkIn.startChecked,
+              doneLabel: 'Completed',
+              pendingLabel: 'Pending',
+              activeColor: const Color(0xFF059669),
+            ),
+            _sksStatusPill(
+              label: 'KEEP',
+              done: checkIn.keepChecked,
+              doneLabel: 'Completed',
+              pendingLabel: 'Pending',
+              activeColor: const Color(0xFF2563EB),
+            ),
+            _sksStatusPill(
+              label: 'STOP',
+              done: checkIn.stopChecked,
+              doneLabel: 'Avoided',
+              pendingLabel: 'Triggered',
+              activeColor: const Color(0xFFDC2626),
+            ),
+            if (checkIn.updatedAt != null)
+              Text(
+                'Updated ${DateFormat('h:mm a').format(checkIn.updatedAt!)}',
+                style: AppTypography.caption(fontSize: 11),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sksStatusPill({
+    required String label,
+    required bool done,
+    required String doneLabel,
+    required String pendingLabel,
+    required Color activeColor,
+  }) {
+    final bg = done
+        ? activeColor.withValues(alpha: 0.12)
+        : AdminColors.background;
+    final fg = done ? activeColor : AdminColors.textSecondary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: done ? activeColor.withValues(alpha: 0.4) : AdminColors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            done ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+            size: 13,
+            color: fg,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            '$label: ${done ? doneLabel : pendingLabel}',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+class _AdminBglTrendPainter extends CustomPainter {
+  final List<BglLog> logs;
+  _AdminBglTrendPainter(this.logs);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (logs.isEmpty) return;
+    const leftPad = 42.0;
+    const topPad = 24.0;
+    const bottomPad = 12.0;
+    const rightPad = 14.0;
+    final chartW = math.max(10.0, size.width - leftPad - rightPad);
+    final chartH = math.max(10.0, size.height - topPad - bottomPad);
+
+    final rawMax = logs.map((e) => e.levelMgDl).reduce(math.max);
+    const yMin = 0.0;
+    final yMax = math.max(180.0, (rawMax + 25).ceilToDouble());
+    const spanMin = yMin;
+    final span = math.max(40.0, yMax - spanMin);
+
+    double yFor(double v) {
+      final frac = ((v - spanMin) / span).clamp(0.0, 1.0);
+      return topPad + chartH - frac * chartH;
+    }
+
+    // Target glycemic band (70-140 mg/dL)
+    final bandTop = yFor(140);
+    final bandBottom = yFor(70);
+    canvas.drawRect(
+      Rect.fromLTRB(leftPad, bandTop, leftPad + chartW, bandBottom),
+      Paint()..color = const Color(0xFF16A34A).withValues(alpha: 0.09),
+    );
+
+    final gridPaint = Paint()
+      ..color = const Color(0xFFE2E8F0)
+      ..strokeWidth = 1;
+    final axisPaint = Paint()
+      ..color = const Color(0xFFCBD5E1)
+      ..strokeWidth = 1.2;
+    final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
+
+    for (final marker in [0.0, 70.0, 140.0, yMax]) {
+      final y = yFor(marker);
+      canvas.drawLine(
+        Offset(leftPad, y),
+        Offset(leftPad + chartW, y),
+        marker == 0.0 ? axisPaint : gridPaint,
+      );
+      textPainter.text = TextSpan(
+        text: marker.toStringAsFixed(0),
+        style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+      );
+      textPainter.layout();
+      textPainter.paint(canvas, Offset(2, y - textPainter.height / 2));
+    }
+
+    final slotW = chartW / logs.length;
+    final barW = math.min(34.0, math.max(8.0, slotW * 0.56));
+    final baseY = yFor(0);
+
+    for (var i = 0; i < logs.length; i++) {
+      final val = logs[i].levelMgDl;
+      final barColor = val > 180
+          ? const Color(0xFFDC2626)
+          : (val > 140
+              ? const Color(0xFFD97706)
+              : (val < 70
+                  ? const Color(0xFF2563EB)
+                  : const Color(0xFF15803D)));
+
+      final cx = leftPad + i * slotW + slotW / 2;
+      final topY = yFor(val);
+      final rect = RRect.fromRectAndCorners(
+        Rect.fromLTRB(cx - barW / 2, topY, cx + barW / 2, baseY),
+        topLeft: const Radius.circular(6),
+        topRight: const Radius.circular(6),
+      );
+      canvas.drawRRect(rect, Paint()..color = barColor);
+
+      if (logs.length <= 14 || i == logs.length - 1) {
+        textPainter.text = TextSpan(
+          text: val.toStringAsFixed(0),
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: barColor,
+          ),
+        );
+        textPainter.layout();
+        textPainter.paint(
+          canvas,
+          Offset(cx - textPainter.width / 2, math.max(2.0, topY - 14)),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdminBglTrendPainter oldDelegate) =>
+      oldDelegate.logs != logs;
+}
+
+final _patientSelfDiaryLogsProvider =
+    StreamProvider.family<Map<String, Map<String, dynamic>>, String>((
+  ref,
+  userId,
+) {
+  return FirebaseConfig.firestore
+      .collection('users')
+      .doc(userId)
+      .collection('daily_logs')
+      .orderBy('date', descending: true)
+      .limit(45)
+      .snapshots()
+      .map((snap) {
+        final out = <String, Map<String, dynamic>>{};
+        for (final doc in snap.docs) {
+          final data = doc.data();
+          final dateKey = (data['date'] as String?) ?? doc.id;
+          out[dateKey] = data;
+        }
+        return out;
+      })
+      .handleError((_) => const <String, Map<String, dynamic>>{});
+});

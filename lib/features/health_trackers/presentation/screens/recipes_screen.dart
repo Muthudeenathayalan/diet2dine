@@ -271,8 +271,8 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                               ? 4
                               : (width >= 600 ? 3 : 2);
                           final aspectRatio = width >= 960
-                              ? 0.80
-                              : (width >= 600 ? 0.76 : 0.68);
+                              ? 0.78
+                              : (width >= 600 ? 0.72 : 0.60);
                           return GridView.builder(
                             padding: const EdgeInsets.all(16),
                             physics: const BouncingScrollPhysics(),

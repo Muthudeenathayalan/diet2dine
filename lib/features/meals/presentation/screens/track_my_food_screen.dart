@@ -12,16 +12,20 @@ import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dar
 import 'package:nourish/features/diet_plans/controllers/patient_schedule_controller.dart';
 import 'package:nourish/features/diet_plans/data/food_image_catalog.dart';
 import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
+import 'package:nourish/features/diet_plans/models/meal_model.dart';
 import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
+import 'package:nourish/features/diet_plans/models/meal_combo_template_model.dart';
 import 'package:nourish/features/diet_plans/models/meal_timing_sync_policy.dart';
+import 'package:nourish/features/diet_plans/repositories/meal_combo_template_repository.dart';
 import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
+import 'package:nourish/features/questionnaires/models/clinical_intake_profile.dart';
 import 'package:nourish/features/meals/controllers/food_tracking_carousel_controller.dart';
 import 'package:nourish/features/meals/controllers/meal_controller.dart';
 import 'package:nourish/features/meals/models/food_combination_model.dart';
 import 'package:nourish/features/meals/models/meal_log_model.dart';
 import 'package:nourish/features/meals/models/meal_tracking_date_policy.dart';
-import 'package:nourish/features/meals/repositories/food_combinations_data.dart';
-import 'package:nourish/features/diet_plans/data/clinical_recipes_data.dart';
+import 'package:nourish/features/diet_plans/models/clinical_recipe_model.dart';
+import 'package:nourish/features/diet_plans/repositories/recipe_repository.dart';
 import 'package:nourish/features/diet_plans/presentation/widgets/clinical_recipe_details_sheet.dart';
 import 'package:nourish/features/diet_plans/presentation/widgets/clinical_recipe_search_sheet.dart';
 import 'package:nourish/features/meals/presentation/widgets/add_combo_item_modal.dart';
@@ -54,19 +58,116 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     });
   }
 
+  String _slugifySlot(String raw) {
+    final cleaned = raw
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    return cleaned.isEmpty ? 'custom' : cleaned;
+  }
+
+  String _slotKeyForMeal(MealModel m) {
+    final customName = m.customSlotName?.trim();
+    if (customName != null && customName.isNotEmpty) {
+      final slug = _slugifySlot(customName);
+      switch (slug) {
+        case 'early_morning':
+          return 'early_morning';
+        case 'breakfast':
+          return 'breakfast';
+        case 'lunch':
+          return 'lunch';
+        case 'pre_workout':
+        case 'preworkout':
+          return 'pre_workout';
+        case 'dinner':
+          return 'dinner';
+        case 'bedtime':
+        case 'bed_time':
+          return 'bed_time';
+        default:
+          return 'custom_slot_$slug';
+      }
+    }
+    return MealCategories.toTrackingKey(m.mealType);
+  }
+
+  int _minutesOfDay(String rawTime) {
+    final tod = MealTimingSyncPolicy.parseOrFallback(
+      rawTime,
+      const TimeOfDay(hour: 12, minute: 0),
+    );
+    return tod.hour * 60 + tod.minute;
+  }
+
+  String _defaultLabelForSlotKey(String slotKey) {
+    switch (slotKey) {
+      case 'early_morning':
+        return 'Early Morning';
+      case 'breakfast':
+        return 'Breakfast';
+      case 'lunch':
+        return 'Lunch';
+      case 'pre_workout':
+        return 'Pre-Workout';
+      case 'dinner':
+        return 'Dinner';
+      case 'bed_time':
+        return 'Bedtime';
+      default:
+        return 'Meal Slot';
+    }
+  }
+
+  IconData _iconForSlotKey(String slotKey, String label) {
+    final lower = '${slotKey.toLowerCase()} ${label.toLowerCase()}';
+    if (lower.contains('early')) return Icons.wb_twilight_rounded;
+    if (lower.contains('breakfast')) return Icons.wb_sunny_rounded;
+    if (lower.contains('lunch')) return Icons.lunch_dining_rounded;
+    if (lower.contains('workout')) return Icons.fitness_center_rounded;
+    if (lower.contains('dinner')) return Icons.nights_stay_rounded;
+    if (lower.contains('bed')) return Icons.bedtime_rounded;
+    if (lower.contains('tea') ||
+        lower.contains('detox') ||
+        lower.contains('water') ||
+        lower.contains('drink')) {
+      return Icons.local_cafe_rounded;
+    }
+    return Icons.restaurant_menu_rounded;
+  }
+
   List<FoodCombinationModel> _assignedCombosForCategory(
     DietPlanModel? plan,
-    String activeCategory,
-  ) {
-    if (plan == null || plan.isArchived) return const [];
+    String activeCategory, {
+    List<MealComboTemplateModel> customTemplates = const [],
+  }) {
+    if (plan == null || plan.isArchived || plan.meals.isEmpty) {
+      return const [];
+    }
     final normalizedActive = MealCategories.normalize(activeCategory);
-    final matching = plan.meals
-        .where((m) => MealCategories.normalize(m.mealType) == normalizedActive)
-        .toList();
-    if (matching.isEmpty) return const [];
+    final isCustomSlotTab = activeCategory.startsWith('custom_slot_');
+    final results = <FoodCombinationModel>[];
+    final seenIds = <String>{};
 
-    return List.generate(matching.length, (idx) {
+    final matching = plan.meals
+        .where((m) {
+          final mealSlotKey = _slotKeyForMeal(m);
+          if (mealSlotKey == activeCategory) return true;
+          if (!isCustomSlotTab &&
+              (m.customSlotName == null || m.customSlotName!.trim().isEmpty)) {
+            return MealCategories.normalize(m.mealType) == normalizedActive;
+          }
+          return false;
+        })
+        .toList();
+    final mappedTplId = plan.selectedComboIds[normalizedActive];
+    if (mappedTplId != null && mappedTplId.isNotEmpty) {
+      seenIds.add(mappedTplId);
+    }
+    for (var idx = 0; idx < matching.length; idx++) {
       final meal = matching[idx];
+      seenIds.add(meal.name.toLowerCase());
       final items = meal.foodItems.isNotEmpty
           ? meal.foodItems.map((fi) {
               final qtyText = fi.quantity == fi.quantity.roundToDouble()
@@ -80,6 +181,8 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                 unit: FoodMeasurementUnits.shortLabel(fi.unit),
                 calories: fi.calories,
                 proteinGrams: fi.proteinGrams,
+                carbsGrams: fi.carbsGrams,
+                fatsGrams: fi.fatsGrams,
                 imageUrl: FoodImageCatalog.resolve(
                   foodId: fi.foodId,
                   explicitImageUrl: fi.imageUrl,
@@ -96,6 +199,8 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                 unit: '',
                 calories: meal.effectiveCalories ?? 0,
                 proteinGrams: meal.effectiveProtein ?? 0.0,
+                carbsGrams: meal.effectiveCarbs ?? 0.0,
+                fatsGrams: meal.effectiveFats ?? 0.0,
                 imageUrl: FoodImageCatalog.resolve(
                   foodId: meal.mealId,
                   explicitImageUrl: meal.imageUrl,
@@ -104,38 +209,118 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
               ),
             ];
 
-      return FoodCombinationModel(
-        id: 'assigned_${meal.mealId}',
-        comboNumber: idx + 1,
-        category: MealCategories.toTrackingKey(meal.mealType),
-        title: meal.name,
-        portion: meal.portion,
-        calories: meal.effectiveCalories ?? 0,
-        proteinGrams: meal.effectiveProtein ?? 0.0,
-        carbsGrams: meal.effectiveCarbs ?? 0.0,
-        fatsGrams: meal.effectiveFats ?? 0.0,
-        fibreGrams: 0.0,
-        itemDetails: items,
-        clinicalTip: meal.dietitianNote.isNotEmpty
-            ? meal.dietitianNote
-            : 'Assigned directly by your Diet2Dine care team (${meal.time}).',
-        imageAsset: items.isNotEmpty && items.first.imageUrl != null
-            ? items.first.imageUrl!
-            : (FoodImageCatalog.resolve(
-                    foodId: meal.mealId,
-                    explicitImageUrl: meal.imageUrl,
-                    foodName: meal.name) ??
-                FoodImageCatalog.idli),
-        tags: ['DIETITIAN ASSIGNED', meal.time],
+      final cleanCustomLabel = meal.customSlotName?.trim();
+      final resolvedTitle = (cleanCustomLabel != null &&
+              cleanCustomLabel.isNotEmpty &&
+              (meal.name.trim().isEmpty ||
+                  meal.name.trim().toLowerCase().startsWith('custom ')))
+          ? cleanCustomLabel
+          : meal.name;
+      results.add(
+        FoodCombinationModel(
+          id: 'assigned_${meal.mealId}',
+          comboNumber: results.length + 1,
+          category: _slotKeyForMeal(meal),
+          title: resolvedTitle,
+          portion: meal.portion,
+          calories: meal.effectiveCalories ?? 0,
+          proteinGrams: meal.effectiveProtein ?? 0.0,
+          carbsGrams: meal.effectiveCarbs ?? 0.0,
+          fatsGrams: meal.effectiveFats ?? 0.0,
+          fibreGrams: 0.0,
+          itemDetails: items,
+          clinicalTip: meal.dietitianNote.isNotEmpty
+              ? meal.dietitianNote
+              : 'Assigned directly by your Diet2Dine care team (${meal.time}).',
+          imageAsset: items.isNotEmpty && items.first.imageUrl != null
+              ? items.first.imageUrl!
+              : (FoodImageCatalog.resolve(
+                      foodId: meal.mealId,
+                      explicitImageUrl: meal.imageUrl,
+                      foodName: resolvedTitle) ??
+                  FoodImageCatalog.idli),
+          tags: [
+            (cleanCustomLabel != null && cleanCustomLabel.isNotEmpty)
+                ? cleanCustomLabel.toUpperCase()
+                : 'DIETITIAN ASSIGNED',
+            meal.time,
+          ],
+        ),
       );
-    });
+    }
+
+    if (!isCustomSlotTab) {
+      final assignedTemplateIds = <String>{
+        ...plan.selectedComboIds.values,
+      };
+      for (final tpl in customTemplates) {
+        if (!assignedTemplateIds.contains(tpl.templateId)) {
+          continue;
+        }
+        if (MealCategories.normalize(tpl.category) != normalizedActive) continue;
+        if (seenIds.contains(tpl.templateId) ||
+            seenIds.contains(tpl.name.toLowerCase())) {
+          continue;
+        }
+        final meal = tpl.toMealModelSnapshot();
+        final items = tpl.foodItems.map((fi) {
+          final qtyText = fi.quantity == fi.quantity.roundToDouble()
+              ? fi.quantity.toInt().toString()
+              : fi.quantity.toStringAsFixed(1);
+          return ComboFoodItem(
+            id: '${tpl.templateId}_${fi.itemId}',
+            foodId: fi.foodId,
+            name: fi.name,
+            quantity: qtyText,
+            unit: FoodMeasurementUnits.shortLabel(fi.unit),
+            calories: fi.calories,
+            proteinGrams: fi.proteinGrams,
+            carbsGrams: fi.carbsGrams,
+            fatsGrams: fi.fatsGrams,
+            imageUrl: FoodImageCatalog.resolve(
+              foodId: fi.foodId,
+              explicitImageUrl: fi.imageUrl,
+              foodName: fi.name,
+            ),
+          );
+        }).toList();
+        results.add(
+          FoodCombinationModel(
+            id: 'custom_${tpl.templateId}',
+            comboNumber: results.length + 1,
+            category: MealCategories.toTrackingKey(tpl.category),
+            title: tpl.name,
+            portion: tpl.summaryPortion,
+            calories: tpl.totalCalories,
+            proteinGrams: tpl.totalProtein,
+            carbsGrams: tpl.totalCarbs,
+            fatsGrams: tpl.totalFats,
+            fibreGrams: 0.0,
+            itemDetails: items,
+            clinicalTip: tpl.description.isNotEmpty
+                ? tpl.description
+                : 'Custom meal created specifically for you by your Dietitian.',
+            imageAsset: items.isNotEmpty && items.first.imageUrl != null
+                ? items.first.imageUrl!
+                : (FoodImageCatalog.resolve(
+                        foodId: meal.mealId,
+                        explicitImageUrl: meal.imageUrl,
+                        foodName: tpl.name) ??
+                    FoodImageCatalog.idli),
+            tags: ['CUSTOM PRESCRIPTION', meal.time],
+          ),
+        );
+      }
+    }
+
+    return results;
   }
 
   String _normalizeToTrackingCategory(String raw) {
     final s = raw.trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
-    if (s.contains('breakfast') ||
-        s.contains('early_morning') ||
-        s.contains('morning_booster')) {
+    if (s.startsWith('custom_slot_')) return s;
+    if (s.contains('early_morning')) return 'early_morning';
+    if (s.contains('breakfast') || s.contains('morning_booster')) {
       return 'breakfast';
     }
     if (s.contains('lunch')) return 'lunch';
@@ -147,6 +332,7 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
       return 'bed_time';
     }
     if (s.contains('others') ||
+        s.contains('custom') ||
         s.contains('midday') ||
         s.contains('refresh') ||
         s.contains('snack') ||
@@ -154,8 +340,10 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
         s.contains('coffee')) {
       return 'others';
     }
-    return 'lunch';
+    return s.isNotEmpty ? s : 'breakfast';
   }
+
+  int _activeCombosCount = 5;
 
   @override
   void initState() {
@@ -186,7 +374,7 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
       // 05:00 AM - 10:59 AM
       category = 'breakfast';
     } else if (totalMinutes >= 660 && totalMinutes < 930) {
-      // 11:00 AM - 03:29 PM (covers 1:56 PM cleanly)
+      // 11:00 AM - 03:29 PM
       category = 'lunch';
     } else if (totalMinutes >= 930 && totalMinutes < 1035) {
       // 03:30 PM - 05:14 PM
@@ -210,13 +398,10 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
     _autoSwipeTimer?.cancel();
     _autoSwipeTimer = Timer.periodic(const Duration(milliseconds: 4000), (_) {
       if (!_isUserInteracting && mounted && _pageController.hasClients) {
-        final currentActiveCategory =
-            ref.read(foodTrackingCarouselProvider).activeCategory;
-        final combos =
-            FoodCombinationsData.getByCategory(currentActiveCategory);
-        if (combos.isEmpty) return;
+        final activeCombosCount = _activeCombosCount;
+        if (activeCombosCount <= 1) return;
 
-        final nextPage = (_currentPageIndex + 1) % combos.length;
+        final nextPage = (_currentPageIndex + 1) % activeCombosCount;
         _pageController.animateToPage(
           nextPage,
           duration: const Duration(milliseconds: 700),
@@ -297,15 +482,30 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
           _normalizeToTrackingCategory(log.mealId): true,
     };
     final patientSchedule = ref.watch(patientScheduleProvider);
-    final activeCategory = _normalizeToTrackingCategory(trackingState.activeCategory);
-    final assignedCombos = _assignedCombosForCategory(plan, activeCategory);
-    final defaultCombos = FoodCombinationsData.getByCategory(activeCategory);
-    final combinations = [
-      ...assignedCombos,
-      ...(defaultCombos.isNotEmpty
-          ? defaultCombos
-          : FoodCombinationsData.getByCategory('lunch')),
-    ];
+    final clinicalIntake = ref.watch(clinicalIntakeProvider);
+    final customCombos = user != null
+        ? (ref.watch(patientCustomCombosProvider(user.uid)).value ??
+            const <MealComboTemplateModel>[])
+        : const <MealComboTemplateModel>[];
+    final hasPublishedPlan =
+        plan != null && !plan.isArchived && plan.meals.isNotEmpty;
+    final visibleTabs = _resolveCategoryTabs(
+      activePlan: plan,
+      customSlotName: clinicalIntake.customScheduleSlotName,
+    );
+    final rawActiveCategory =
+        _normalizeToTrackingCategory(trackingState.activeCategory);
+    final activeCategory = visibleTabs.isEmpty
+        ? rawActiveCategory
+        : (visibleTabs.any((t) => t['id'] == rawActiveCategory)
+            ? rawActiveCategory
+            : visibleTabs.first['id'] as String);
+    final combinations = _assignedCombosForCategory(
+      plan,
+      activeCategory,
+      customTemplates: customCombos,
+    );
+    _activeCombosCount = combinations.length;
 
     final trackedCount =
         effectiveTrackedMap.values.where((v) => v).length;
@@ -664,11 +864,14 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
               ),
               const SizedBox(height: 10),
 
-              // 1. MEAL CATEGORY SELECTOR TABS (From Handwritten Notes: Breakfast, Lunch, Dinner, Pre-work, Bedtime, Others)
+              // 1. MEAL CATEGORY SELECTOR TABS (Circadian slots + 5 Food Combinations)
               _buildCategoryTabs(
+                categories: visibleTabs,
                 activeCategory: activeCategory,
                 trackedMap: effectiveTrackedMap,
                 patientSchedule: patientSchedule,
+                activePlan: plan,
+                intake: clinicalIntake,
                 primaryColor: primaryColor,
                 surfaceColor: surfaceColor,
                 borderColor: borderColor,
@@ -758,6 +961,69 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                   secondaryTextColor: secondaryTextColor,
                   isDark: isDark,
                 ),
+              ] else ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: surfaceColor,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: primaryColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.restaurant_menu_rounded,
+                                color: primaryColor,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'No meals assigned for this slot yet',
+                                style: AppTypography.serifHeading(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  color: textColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          hasPublishedPlan
+                              ? 'Your prescribed meals for this time slot will appear here once updated by your Nutritionist.'
+                              : 'Your prescribed meals will appear here once your Nutritionist publishes your food plan. Use Self Food Log for any extra foods you eat.',
+                          style: AppTypography.caption(
+                            fontSize: 13,
+                            color: secondaryTextColor,
+                            height: 1.4,
+                          ),
+                        ),
+                        if (!hasPublishedPlan) ...[
+                          const SizedBox(height: 14),
+                          OutlinedButton.icon(
+                            onPressed: () => context.push('/self-food-log'),
+                            icon: const Icon(Icons.edit_note_rounded, size: 18),
+                            label: const Text('Open Self Food Log'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ],
           ),
@@ -768,34 +1034,62 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
 );
   }
 
+  List<Map<String, dynamic>> _resolveCategoryTabs({
+    DietPlanModel? activePlan,
+    String? customSlotName,
+  }) {
+    if (activePlan == null || activePlan.isArchived || activePlan.meals.isEmpty) {
+      return const [];
+    }
+
+    final slotByKey = <String, Map<String, dynamic>>{};
+    for (final m in activePlan.meals) {
+      final slotKey = _slotKeyForMeal(m);
+      final cleanLabel = m.customSlotName?.trim();
+      final label = (cleanLabel != null && cleanLabel.isNotEmpty)
+          ? cleanLabel
+          : _defaultLabelForSlotKey(slotKey);
+      final rawTime = m.time.trim().isNotEmpty
+          ? m.time.trim()
+          : MealCategories.defaultTime(m.mealType);
+      final mins = _minutesOfDay(rawTime);
+
+      final existing = slotByKey[slotKey];
+      if (existing == null || mins < (existing['minutes'] as int)) {
+        slotByKey[slotKey] = {
+          'id': slotKey,
+          'label': label,
+          'icon': _iconForSlotKey(slotKey, label),
+          'time': rawTime,
+          'minutes': mins,
+        };
+      }
+    }
+
+    final tabs = slotByKey.values.toList()
+      ..sort((a, b) => (a['minutes'] as int).compareTo(b['minutes'] as int));
+    return tabs;
+  }
+
   // -------------------------------------------------------------
   // 1. MEAL CATEGORY SELECTOR TABS
   // -------------------------------------------------------------
   Widget _buildCategoryTabs({
+    required List<Map<String, dynamic>> categories,
     required String activeCategory,
     required Map<String, bool> trackedMap,
     required PatientScheduleState patientSchedule,
+    DietPlanModel? activePlan,
+    ClinicalIntakeProfile? intake,
     required Color primaryColor,
     required Color surfaceColor,
     required Color borderColor,
     required Color textColor,
     required bool isDark,
   }) {
-    // Categories strictly reflecting the handwritten notes:
-    // Breakfast -> Lunch -> Dinner -> Pre-work -> Bedtime -> Others
-    final categories = [
-      {'id': 'breakfast', 'label': 'Breakfast', 'icon': Icons.wb_sunny_rounded},
-      {'id': 'lunch', 'label': 'Lunch', 'icon': Icons.lunch_dining_rounded},
-      {'id': 'dinner', 'label': 'Dinner', 'icon': Icons.nights_stay_rounded},
-      {
-        'id': 'pre_workout',
-        'label': 'Pre-Workout',
-        'icon': Icons.fitness_center_rounded
-      },
-      {'id': 'bed_time', 'label': 'Bedtime', 'icon': Icons.bedtime_rounded},
-      {'id': 'others', 'label': 'Others', 'icon': Icons.local_cafe_rounded},
-    ];
-
+    if (categories.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Container(
       height: 52,
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -809,10 +1103,18 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
           final catId = cat['id'] as String;
           final label = cat['label'] as String;
           final icon = cat['icon'] as IconData;
+          final explicitTime = (cat['time'] as String?)?.trim();
           final isSelected = activeCategory == catId;
           final isTracked = trackedMap[catId] == true;
-          final slot = patientSchedule.getSlot(catId);
-          final slotTime = slot?.targetTime;
+          final resolved = (explicitTime != null && explicitTime.isNotEmpty)
+              ? explicitTime
+              : MealTimingSyncPolicy.resolveDisplayScheduledTime(
+                  category: catId,
+                  activePlan: activePlan,
+                  intake: intake,
+                  scheduleState: patientSchedule,
+                );
+          final slotTime = resolved == 'Scheduled' ? null : resolved;
 
           return Material(
             color: Colors.transparent,
@@ -945,12 +1247,21 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
   }) {
     final slot = scheduleState.getSlot(activeCategory);
     final intake = ref.watch(clinicalIntakeProvider);
-    final targetTime = MealTimingSyncPolicy.resolveDisplayScheduledTime(
-      category: activeCategory,
-      activePlan: activePlan,
-      intake: intake,
-      scheduleState: scheduleState,
-    );
+    final activePlanMeal = activePlan?.meals
+        .where((m) => _slotKeyForMeal(m) == activeCategory)
+        .firstOrNull;
+    final customLabel = activePlanMeal?.customSlotName?.trim();
+    final slotHeading = (customLabel != null && customLabel.isNotEmpty)
+        ? customLabel.toUpperCase()
+        : (slot?.label ?? _defaultLabelForSlotKey(activeCategory)).toUpperCase();
+    final targetTime = (activePlanMeal?.time.trim().isNotEmpty == true)
+        ? activePlanMeal!.time.trim()
+        : MealTimingSyncPolicy.resolveDisplayScheduledTime(
+            category: activeCategory,
+            activePlan: activePlan,
+            intake: intake,
+            scheduleState: scheduleState,
+          );
     final intakePref = MealTimingSyncPolicy.patientPreferredTime(
       activeCategory,
       intake: intake,
@@ -1009,7 +1320,7 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                   runSpacing: 2,
                   children: [
                     Text(
-                      '${slot?.label ?? activeCategory.toUpperCase()} SCHEDULE',
+                      '$slotHeading SCHEDULE',
                       style: AppTypography.caption(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -1248,7 +1559,7 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
       onPointerDown: (_) => _pauseAutoSwipeTemporarily(),
       onPointerUp: (_) => _startAutoSwipe(),
       child: SizedBox(
-        height: 580,
+        height: 640,
         child: Stack(
           alignment: Alignment.center,
           children: [
@@ -1263,12 +1574,17 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
               },
               itemBuilder: (context, index) {
                 final combo = combinations[index];
-                final hasFirestoreLog =
-                    dateLogs.values.any((l) => l.mealId == combo.category && (l.completed || l.isPartial || l.isSkipped));
-                final isSelectedAndTracked = hasFirestoreLog ||
-                    ((trackingState.selectedComboIds[activeCategory] ==
-                            combo.id) &&
-                        (effectiveTrackedMap[activeCategory] == true));
+                final hasCompletedLog = dateLogs.values.any(
+                  (l) =>
+                      _normalizeToTrackingCategory(l.mealId) == combo.category &&
+                      l.completed,
+                );
+                final selectedId = trackingState.selectedComboIds[activeCategory];
+                final isSelectedAndTracked =
+                    (selectedId == combo.id &&
+                        (effectiveTrackedMap[activeCategory] == true ||
+                            hasCompletedLog)) ||
+                    (hasCompletedLog && selectedId == null && index == 0);
 
                 return AnimatedBuilder(
                   animation: _pageController,
@@ -2085,14 +2401,24 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                     isItemChecked
                         ? Icons.check_box_rounded
                         : Icons.check_box_outline_blank_rounded,
-                    size: 19,
+                    size: 18,
                     color: isItemChecked
                         ? const Color(0xFF10B981)
                         : Colors.grey[500],
                   ),
                   InkWell(
                     onTap: () {
-                      final results = ClinicalRecipesData.search(item.name);
+                      final customRecipes =
+                          ref.read(cloudCustomRecipesProvider).value ??
+                              const <ClinicalRecipeModel>[];
+                      final q = item.name.trim().toLowerCase();
+                      final results = customRecipes
+                          .where(
+                            (r) =>
+                                r.name.toLowerCase().contains(q) ||
+                                q.contains(r.name.toLowerCase()),
+                          )
+                          .toList();
                       if (results.isNotEmpty) {
                         ClinicalRecipeDetailsSheet.show(
                           context,
@@ -2117,22 +2443,26 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                       ),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 5, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: isItemChecked
-                          ? primaryColor.withValues(alpha: 0.14)
-                          : Colors.grey.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '$itemKcal kcal',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
-                        color:
-                            isItemChecked ? primaryColor : secondaryTextColor,
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: isItemChecked
+                            ? primaryColor.withValues(alpha: 0.14)
+                            : Colors.grey.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '$itemKcal kcal',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          color:
+                              isItemChecked ? primaryColor : secondaryTextColor,
+                        ),
                       ),
                     ),
                   ),
@@ -2785,20 +3115,28 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    '${nutrients.selectedCount} of ${nutrients.totalCount} items chosen',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: textColor,
+                                  Flexible(
+                                    child: Text(
+                                      '${nutrients.selectedCount} of ${nutrients.totalCount} items chosen',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: textColor,
+                                      ),
                                     ),
                                   ),
-                                  Text(
-                                    '${nutrients.totalCalories} kcal • ${nutrients.totalProtein.toStringAsFixed(1)}g Protein',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: primaryColor,
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      '${nutrients.totalCalories} kcal • ${nutrients.totalProtein.toStringAsFixed(1)}g Protein',
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: primaryColor,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -2860,6 +3198,9 @@ class _TrackMyFoodScreenState extends ConsumerState<TrackMyFoodScreen> {
       case 'bedtime':
       case 'bed_time':
         meal = 'Bedtime Meal';
+        break;
+      case 'others':
+        meal = 'Custom Meal';
         break;
       default:
         meal = 'Meal';

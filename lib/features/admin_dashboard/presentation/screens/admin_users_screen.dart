@@ -122,7 +122,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
             );
           }
         }
-        setState(() {});
+        if (mounted) {
+          setState(() {});
+        }
       },
     );
   }
@@ -559,7 +561,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                                   behavior: SnackBarBehavior.floating,
                                 ),
                               );
-                              setState(() {});
+                              if (mounted) {
+          setState(() {});
+        }
                             }
                           },
                           icon: const Icon(Icons.person_add_alt_1_rounded,
@@ -1158,20 +1162,22 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                 ),
               ),
-              const SizedBox(width: 6),
-              IconButton(
-                icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                tooltip: 'Delete User & All Data',
-                style: IconButton.styleFrom(
-                  backgroundColor: AdminColors.errorLight,
-                  foregroundColor: const Color(0xFFB42318),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+              if (ref.watch(currentUserModelProvider).value?.isSuperAdmin == true) ...[
+                const SizedBox(width: 6),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                  tooltip: 'Delete User & All Data',
+                  style: IconButton.styleFrom(
+                    backgroundColor: AdminColors.errorLight,
+                    foregroundColor: const Color(0xFFB42318),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    padding: const EdgeInsets.all(8),
                   ),
-                  padding: const EdgeInsets.all(8),
+                  onPressed: () => _confirmDeletePatient(p),
                 ),
-                onPressed: () => _confirmDeletePatient(p),
-              ),
+              ],
             ],
           ),
 
@@ -1185,12 +1191,18 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
             lunchStatus: lunchStatus,
             snackStatus: snackStatus,
             dinnerStatus: dinnerStatus,
-            breakfastTime: '11:00 AM',
-            lunchTime: '03:00 PM',
-            snackTime: '05:00 PM',
-            dinnerTime: '08:30 PM',
+            breakfastTime:
+                (p.clinicalIntake?['breakfastTime'] as String?) ?? '08:30 AM',
+            lunchTime:
+                (p.clinicalIntake?['lunchTime'] as String?) ?? '01:00 PM',
+            snackTime:
+                (p.clinicalIntake?['customScheduleSlotTime'] as String?) ??
+                    '05:00 PM',
+            dinnerTime:
+                (p.clinicalIntake?['dinnerTime'] as String?) ?? '08:00 PM',
             waterLiters: water,
-            targetWaterLiters: 3.0,
+            targetWaterLiters:
+                (waterAsync.value?.targetGlasses ?? 8) * 0.25,
             streakDays: streak,
           ),
 
@@ -1287,7 +1299,9 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
-                      setState(() {});
+                      if (mounted) {
+          setState(() {});
+        }
                     }
                   },
                   icon: const Icon(Icons.check_circle_rounded, size: 15),
@@ -1482,7 +1496,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Age ${p.age ?? 35} • ${p.email}',
+                            'Age ${p.age ?? "--"} • ${p.email}',
                             style: const TextStyle(
                               fontSize: 11,
                               color: Color(0xFF64748B),
@@ -1695,24 +1709,26 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                       ),
                       onPressed: () => AdminPatientQuickDrawer.show(context, patient: p),
                     ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                      tooltip: 'Delete User & All Data',
-                      constraints: const BoxConstraints(
-                        minWidth: 30,
-                        minHeight: 30,
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: AdminColors.errorLight,
-                        foregroundColor: const Color(0xFFB42318),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                    if (ref.watch(currentUserModelProvider).value?.isSuperAdmin == true) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                        tooltip: 'Delete User & All Data',
+                        constraints: const BoxConstraints(
+                          minWidth: 30,
+                          minHeight: 30,
                         ),
-                        padding: const EdgeInsets.all(6),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AdminColors.errorLight,
+                          foregroundColor: const Color(0xFFB42318),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          padding: const EdgeInsets.all(6),
+                        ),
+                        onPressed: () => _confirmDeletePatient(p),
                       ),
-                      onPressed: () => _confirmDeletePatient(p),
-                    ),
+                    ],
                   ],
                 ),
               ],
@@ -1755,6 +1771,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
       await ref.read(adminPortalRepositoryProvider).deletePatientAndAllData(
             patientId: p.uid,
             performedByUid: adminUid,
+            patientEmail: p.email,
           );
       ref.invalidate(allPatientsProvider);
       if (!mounted) return;

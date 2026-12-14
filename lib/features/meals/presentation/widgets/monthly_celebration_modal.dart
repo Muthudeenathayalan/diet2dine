@@ -14,6 +14,7 @@ class MonthlyCelebrationModal extends StatefulWidget {
   final double adherenceRate;
   final double avgDailyWaterLiters;
   final int streakDays;
+  final bool showBadges;
 
   const MonthlyCelebrationModal({
     super.key,
@@ -23,6 +24,7 @@ class MonthlyCelebrationModal extends StatefulWidget {
     this.adherenceRate = 0.967,
     this.avgDailyWaterLiters = 2.8,
     this.streakDays = 30,
+    this.showBadges = true,
   });
 
   static Future<void> show(
@@ -33,6 +35,7 @@ class MonthlyCelebrationModal extends StatefulWidget {
     double adherenceRate = 0.967,
     double avgDailyWaterLiters = 2.8,
     int streakDays = 30,
+    bool showBadges = true,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -45,6 +48,7 @@ class MonthlyCelebrationModal extends StatefulWidget {
         adherenceRate: adherenceRate,
         avgDailyWaterLiters: avgDailyWaterLiters,
         streakDays: streakDays,
+        showBadges: showBadges,
       ),
     );
   }
@@ -162,8 +166,10 @@ Status: Month 1 Clinical Transformation Accomplished!
                         _buildTabButton(0, '🎉 Overview', isDark, primaryColor),
                         const SizedBox(width: 8),
                         _buildTabButton(1, '📊 Data Analysis', isDark, primaryColor),
-                        const SizedBox(width: 8),
-                        _buildTabButton(2, '🏅 Badges Earned', isDark, primaryColor),
+                        if (widget.showBadges) ...[
+                          const SizedBox(width: 8),
+                          _buildTabButton(2, '🏅 Badges Earned', isDark, primaryColor),
+                        ],
                         const SizedBox(width: 8),
                         _buildTabButton(3, '📜 Clinical Certificate', isDark, primaryColor),
                       ],
@@ -352,7 +358,10 @@ Status: Month 1 Clinical Transformation Accomplished!
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -370,7 +379,6 @@ Status: Month 1 Clinical Transformation Accomplished!
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     const Text('🌟 Platinum Tier', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   ],
                 ),
@@ -740,13 +748,17 @@ Status: Month 1 Clinical Transformation Accomplished!
                 children: [
                   const Icon(Icons.stars_rounded, color: Color(0xFFD97706), size: 28),
                   const SizedBox(width: 8),
-                  Text(
-                    'DIET2DINE CLINICAL CARE',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                      color: const Color(0xFFD97706),
-                      letterSpacing: 2.0,
+                  Flexible(
+                    child: Text(
+                      'DIET2DINE CLINICAL CARE',
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        color: const Color(0xFFD97706),
+                        letterSpacing: 1.5,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),

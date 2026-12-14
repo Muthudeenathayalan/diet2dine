@@ -4,8 +4,8 @@ import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/food_image_avatar.dart';
 import '../../../auth/controllers/auth_controller.dart';
-import '../../data/clinical_recipes_data.dart';
 import '../../data/food_image_catalog.dart';
+import '../../data/micronutrients_reference_data.dart';
 import '../../models/clinical_recipe_model.dart';
 import '../../models/meal_combo_models.dart';
 import '../../repositories/recipe_repository.dart';
@@ -28,12 +28,182 @@ class _AdminFoodLibraryScreenState
 
   final List<String> _categories = [
     'All',
+    'Food Combinations',
+    'Juices & Infusions',
     'Infused-Detox water- Smoothies',
     'Chutneys',
     'Idli Dosa Batters',
     'South Indian',
     'Snacks & Sides',
     'Custom Clinical Formulations',
+  ];
+
+  static const List<
+      ({
+        String name,
+        String category,
+        String dietType,
+        double refQty,
+        String refUnit,
+        String portion,
+        int calories,
+        double protein,
+        double carbs,
+        double fat,
+        double fiber,
+        Map<String, double> conversions,
+        String ingredients,
+      })> _libraryQuickPresets = [
+    (
+      name: 'ABC Beet-Carrot Juice',
+      category: 'Juices & Infusions',
+      dietType: 'Veg',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      portion: '1 glass (250 ml)',
+      calories: 92,
+      protein: 1.8,
+      carbs: 21.0,
+      fat: 0.3,
+      fiber: 2.8,
+      conversions: {'glass': 250, 'cups': 240, 'bowl': 250, 'katori': 150},
+      ingredients: 'Apple (80g), Beetroot (70g), Carrot (80g), Ginger (5g)',
+    ),
+    (
+      name: 'Ash Gourd / White Pumpkin Juice',
+      category: 'Juices & Infusions',
+      dietType: 'Veg',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      portion: '1 glass (250 ml)',
+      calories: 32,
+      protein: 0.9,
+      carbs: 6.8,
+      fat: 0.2,
+      fiber: 1.6,
+      conversions: {'glass': 250, 'cups': 240, 'bowl': 250, 'katori': 150},
+      ingredients: 'Fresh Ash Gourd (220g), Mint Leaves, Lemon Drops, Black Pepper',
+    ),
+    (
+      name: 'Amla Mint Immunity Juice',
+      category: 'Juices & Infusions',
+      dietType: 'Veg',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      portion: '1 glass (250 ml)',
+      calories: 44,
+      protein: 0.8,
+      carbs: 9.8,
+      fat: 0.2,
+      fiber: 2.2,
+      conversions: {'glass': 250, 'cups': 240, 'katori': 150, 'tablespoons': 15},
+      ingredients: 'Indian Gooseberry (60g), Fresh Mint, Ginger, Rock Salt, Water',
+    ),
+    (
+      name: 'Spinach Cucumber Green Juice',
+      category: 'Juices & Infusions',
+      dietType: 'Veg',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      portion: '1 glass (250 ml)',
+      calories: 48,
+      protein: 2.4,
+      carbs: 8.6,
+      fat: 0.4,
+      fiber: 2.6,
+      conversions: {'glass': 250, 'cups': 240, 'bowl': 250, 'katori': 150},
+      ingredients: 'Spinach (60g), Cucumber (120g), Lemon, Mint, Chia (1 tsp)',
+    ),
+    (
+      name: 'Spiced Buttermilk (Chaas)',
+      category: 'Juices & Infusions',
+      dietType: 'Veg',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      portion: '1 glass (250 ml)',
+      calories: 65,
+      protein: 3.4,
+      carbs: 5.2,
+      fat: 3.1,
+      fiber: 0.2,
+      conversions: {'glass': 250, 'cups': 240, 'katori': 150},
+      ingredients: 'Low-fat Curd (80g), Water (170ml), Roasted Jeera, Curry Leaves',
+    ),
+    (
+      name: 'Tender Coconut Water',
+      category: 'Juices & Infusions',
+      dietType: 'Veg',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.ml,
+      portion: '1 glass (250 ml)',
+      calories: 48,
+      protein: 1.7,
+      carbs: 9.6,
+      fat: 0.5,
+      fiber: 2.5,
+      conversions: {'glass': 250, 'cups': 240},
+      ingredients: 'Fresh Tender Coconut Water (250 ml)',
+    ),
+    (
+      name: 'Idli & Sambar Combination',
+      category: 'Food Combinations',
+      dietType: 'Veg',
+      refQty: 1,
+      refUnit: FoodMeasurementUnits.servings,
+      portion: '2 Steamed Idli + 1 Katori Sambar',
+      calories: 211,
+      protein: 8.5,
+      carbs: 37.6,
+      fat: 2.8,
+      fiber: 4.4,
+      conversions: {'g': 0.004, 'pieces': 0.5, 'katori': 0.5},
+      ingredients: 'Steamed Idli (2 pcs), Toor Dal Sambar (150 ml)',
+    ),
+    (
+      name: 'Moong Khichdi & Curd Combination',
+      category: 'Food Combinations',
+      dietType: 'Veg',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.g,
+      portion: '1 bowl (250 g) + 100g Curd',
+      calories: 295,
+      protein: 11.4,
+      carbs: 48.0,
+      fat: 5.8,
+      fiber: 5.6,
+      conversions: {'bowl': 250, 'cups': 240, 'katori': 150},
+      ingredients: 'Yellow Moong Dal (40g), Hand-Pounded Rice (50g), Ghee (1 tsp), Curd',
+    ),
+    (
+      name: 'Whole Wheat Chapati & Dal Combination',
+      category: 'Food Combinations',
+      dietType: 'Veg',
+      refQty: 1,
+      refUnit: FoodMeasurementUnits.servings,
+      portion: '2 Phulka + 1 Katori Dal',
+      calories: 270,
+      protein: 11.2,
+      carbs: 45.0,
+      fat: 4.5,
+      fiber: 6.8,
+      conversions: {'g': 0.0045, 'bowl': 1.0, 'katori': 0.6},
+      ingredients: 'Whole Wheat Phulka (2 pcs), Cooked Moong/Toor Dal (150 ml)',
+    ),
+    (
+      name: 'Ragi Vegetable Pongal Combination',
+      category: 'Food Combinations',
+      dietType: 'Veg',
+      refQty: 250,
+      refUnit: FoodMeasurementUnits.g,
+      portion: '1 bowl (250 g)',
+      calories: 268,
+      protein: 9.2,
+      carbs: 44.5,
+      fat: 5.2,
+      fiber: 6.4,
+      conversions: {'bowl': 250, 'cups': 240, 'katori': 150},
+      ingredients: 'Finger Millet Ragi (45g), Moong Dal (30g), Black Pepper, Ghee, Curry Leaves',
+    ),
   ];
 
   @override
@@ -101,7 +271,14 @@ class _AdminFoodLibraryScreenState
         : 'Veg';
     String category = existing?.category.isNotEmpty == true
         ? existing!.category
-        : 'Custom Clinical Formulations';
+        : 'Food Combinations';
+    double testQty = existing?.effectiveReferenceQuantity ?? 1;
+    String testUnit = existing?.effectiveReferenceUnit ?? FoodMeasurementUnits.g;
+    final testQtyCtrl = TextEditingController(
+      text: testQty == testQty.roundToDouble()
+          ? testQty.toInt().toString()
+          : testQty.toString(),
+    );
     String? selectedImageUrl = existing?.imageUrl ??
         FoodImageCatalog.resolve(
           foodId: existing?.id,
@@ -137,12 +314,89 @@ class _AdminFoodLibraryScreenState
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (existing == null) ...[
+                    const Text(
+                      'Quick-Fill Presets (Food Combinations & Juices)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AdminColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _libraryQuickPresets.map((preset) {
+                        return ActionChip(
+                          label: Text(
+                            preset.name,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: () {
+                            setDialogState(() {
+                              nameCtrl.text = preset.name;
+                              category = preset.category;
+                              dietType = preset.dietType;
+                              refUnit = preset.refUnit;
+                              refQtyCtrl.text =
+                                  preset.refQty == preset.refQty.roundToDouble()
+                                      ? preset.refQty.toInt().toString()
+                                      : preset.refQty.toString();
+                              portionCtrl.text = preset.portion;
+                              calCtrl.text = '${preset.calories}';
+                              proCtrl.text = '${preset.protein}';
+                              carbCtrl.text = '${preset.carbs}';
+                              fatCtrl.text = '${preset.fat}';
+                              fiberCtrl.text = '${preset.fiber}';
+                              ingCtrl.text = preset.ingredients;
+                              conversions
+                                ..clear()
+                                ..addAll(preset.conversions);
+                              isVerified = true;
+                              testUnit = FoodMeasurementUnits.all.firstWhere(
+                                (u) =>
+                                    preset.conversions.containsKey(u) ||
+                                    u == preset.refUnit,
+                                orElse: () => preset.refUnit,
+                              );
+                              testQty = 1;
+                              testQtyCtrl.text = '1';
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextField(
                     controller: nameCtrl,
+                    onChanged: (_) => setDialogState(() {}),
                     decoration: const InputDecoration(
-                      labelText: 'Food / Dish Name',
-                      hintText: 'e.g. Sprouted Moong Dal Salad',
+                      labelText: 'Food Combination / Juice Name',
+                      hintText: 'e.g. ABC Beet-Carrot Juice or Idli & Sambar',
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: _categories
+                            .where((c) => c != 'All')
+                            .contains(category)
+                        ? category
+                        : 'Custom Clinical Formulations',
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: _categories
+                        .where((c) => c != 'All')
+                        .map(
+                          (c) => DropdownMenuItem(value: c, child: Text(c)),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => category = v);
+                    },
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -232,6 +486,7 @@ class _AdminFoodLibraryScreenState
                           controller: calCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
                           decoration: const InputDecoration(
                               labelText: 'Calories (kcal)'),
                         ),
@@ -242,6 +497,7 @@ class _AdminFoodLibraryScreenState
                           controller: proCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
                           decoration:
                               const InputDecoration(labelText: 'Protein (g)'),
                         ),
@@ -256,6 +512,7 @@ class _AdminFoodLibraryScreenState
                           controller: carbCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
                           decoration:
                               const InputDecoration(labelText: 'Carbs (g)'),
                         ),
@@ -266,6 +523,7 @@ class _AdminFoodLibraryScreenState
                           controller: fatCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
                           decoration:
                               const InputDecoration(labelText: 'Fat (g)'),
                         ),
@@ -276,11 +534,159 @@ class _AdminFoodLibraryScreenState
                           controller: fiberCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
                           decoration:
                               const InputDecoration(labelText: 'Fiber (g)'),
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  Builder(
+                    builder: (_) {
+                      final refQtyVal =
+                          double.tryParse(refQtyCtrl.text.trim()) ?? 100.0;
+                      final calsVal =
+                          double.tryParse(calCtrl.text.trim()) ?? 0.0;
+                      final proVal = double.tryParse(proCtrl.text.trim()) ?? 0.0;
+                      final carbVal =
+                          double.tryParse(carbCtrl.text.trim()) ?? 0.0;
+                      final fatVal = double.tryParse(fatCtrl.text.trim()) ?? 0.0;
+                      final fiberVal =
+                          double.tryParse(fiberCtrl.text.trim()) ?? 0.0;
+                      final availableUnits =
+                          FoodNutritionCalculator.availableUnitsFor(
+                        referenceUnit: refUnit,
+                        unitConversions: conversions,
+                      );
+                      final effectiveTestUnit = availableUnits.contains(testUnit)
+                          ? testUnit
+                          : availableUnits.first;
+                      final testQtyVal =
+                          double.tryParse(testQtyCtrl.text.trim()) ?? 1.0;
+                      final preview = FoodNutritionCalculator.calculate(
+                        selectedQuantity: testQtyVal,
+                        selectedUnit: effectiveTestUnit,
+                        referenceQuantity: refQtyVal,
+                        referenceUnit: refUnit,
+                        caloriesPerRef: calsVal,
+                        proteinPerRef: proVal,
+                        carbsPerRef: carbVal,
+                        fatsPerRef: fatVal,
+                        fiberPerRef: fiberVal,
+                        hasVerifiedNutrition: isVerified,
+                        unitConversions: conversions,
+                      );
+                      final baseMacroScale = calsVal > 0 && preview.isVerified
+                          ? preview.calories / calsVal
+                          : 1.0;
+                      final microProfile =
+                          MicronutrientsReferenceData.resolveForFoodName(
+                        nameCtrl.text,
+                      )?.scaled(baseMacroScale);
+
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AdminColors.primary.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AdminColors.primary.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Live Measurement Nutrient Preview',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AdminColors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: testQtyCtrl,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                            decimal: true),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Test Qty',
+                                      isDense: true,
+                                    ),
+                                    onChanged: (_) => setDialogState(() {}),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 2,
+                                  child: DropdownButtonFormField<String>(
+                                    initialValue: effectiveTestUnit,
+                                    isExpanded: true,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Test Unit',
+                                      isDense: true,
+                                    ),
+                                    items: availableUnits
+                                        .map(
+                                          (u) => DropdownMenuItem(
+                                            value: u,
+                                            child: Text(
+                                              FoodMeasurementUnits.displayLabel(
+                                                  u),
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setDialogState(() => testUnit = v);
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              preview.isVerified
+                                  ? '${preview.calories} kcal • P ${preview.proteinGrams}g • C ${preview.carbsGrams}g • F ${preview.fatsGrams}g • Fiber ${preview.fiberGrams}g'
+                                  : (preview.missingReason ??
+                                      'Add a unit conversion to preview this unit.'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (microProfile != null &&
+                                microProfile.nonEmptyBadges.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: microProfile.nonEmptyBadges
+                                    .map(
+                                      (b) => Chip(
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(
+                                          '${b.label}: ${b.value}',
+                                          style: const TextStyle(fontSize: 10.5),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 12),
                   SwitchListTile(
@@ -544,7 +950,7 @@ class _AdminFoodLibraryScreenState
                         final savedRecipe = ClinicalRecipeModel(
                           id: base.id,
                           name: recipeName,
-                          category: base.category,
+                          category: category,
                           subCategory: base.subCategory,
                           dietType: dietType,
                           calories: cals,
@@ -611,13 +1017,15 @@ class _AdminFoodLibraryScreenState
       ingCtrl.dispose();
       customImageCtrl.dispose();
       newConvValueCtrl.dispose();
+      testQtyCtrl.dispose();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final allRecipes =
-        ref.watch(clinicalRecipesProvider).value ?? ClinicalRecipesData.recipes;
+        ref.watch(cloudCustomRecipesProvider).value ??
+            const <ClinicalRecipeModel>[];
     final filteredRecipes = _filterRecipes(allRecipes);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor = isDark ? AdminColors.surfaceDark : AdminColors.surfaceLight;
@@ -869,12 +1277,17 @@ class _AdminFoodLibraryScreenState
                               size: 48, color: secondaryTextColor),
                           const SizedBox(height: 12),
                           Text(
-                            'No clinical recipes matched your criteria.',
+                            allRecipes.isEmpty
+                                ? 'No custom foods created yet.'
+                                : 'No clinical recipes matched your criteria.',
                             style: AppTypography.title(fontSize: 16),
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Try clearing the filters or adding a custom formulation.',
+                            allRecipes.isEmpty
+                                ? 'Create Food Combinations, Juices & Infusions, or your own formulations with measurement unit auto-calculation.'
+                                : 'Try clearing the filters or adding a custom formulation.',
+                            textAlign: TextAlign.center,
                             style: AppTypography.caption(fontSize: 13),
                           ),
                         ],
@@ -1065,14 +1478,13 @@ class _AdminFoodLibraryScreenState
                                     onPressed: () =>
                                         _showFoodNutritionDialog(existing: recipe),
                                   ),
-                                  if (recipe.id.startsWith('custom_'))
-                                    IconButton(
-                                      tooltip: 'Delete custom recipe',
-                                      icon: const Icon(
-                                        Icons.delete_outline_rounded,
-                                        color: AdminColors.error,
-                                        size: 20,
-                                      ),
+                                  IconButton(
+                                    tooltip: 'Delete recipe',
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      color: AdminColors.error,
+                                      size: 20,
+                                    ),
                                       onPressed: () async {
                                         final messenger =
                                             ScaffoldMessenger.of(context);
