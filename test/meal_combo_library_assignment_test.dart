@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/diet_plans/models/clinical_recipe_model.dart';
-import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
-import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
-import 'package:nourish/features/diet_plans/models/meal_combo_template_model.dart';
-import 'package:nourish/features/diet_plans/presentation/widgets/combo_library_table_editor.dart';
-import 'package:nourish/features/diet_plans/presentation/widgets/patient_combo_assignment_builder.dart';
-import 'package:nourish/features/diet_plans/repositories/meal_combo_template_repository.dart';
-import 'package:nourish/features/meals/models/food_combination_model.dart';
-import 'package:nourish/features/meals/models/meal_log_model.dart';
-import 'package:nourish/features/meals/presentation/widgets/meal_confirmation_modal.dart';
+import 'package:diet2dine/features/diet_plans/models/clinical_recipe_model.dart';
+import 'package:diet2dine/features/diet_plans/models/diet_plan_model.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_combo_models.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_combo_template_model.dart';
+import 'package:diet2dine/features/diet_plans/presentation/widgets/combo_library_table_editor.dart';
+import 'package:diet2dine/features/diet_plans/presentation/widgets/patient_combo_assignment_builder.dart';
+import 'package:diet2dine/features/diet_plans/repositories/meal_combo_template_repository.dart';
+import 'package:diet2dine/features/meals/models/food_combination_model.dart';
+import 'package:diet2dine/features/meals/models/meal_log_model.dart';
+import 'package:diet2dine/features/meals/presentation/widgets/meal_confirmation_modal.dart';
 
 void main() {
   final sampleFoods = <ClinicalRecipeModel>[

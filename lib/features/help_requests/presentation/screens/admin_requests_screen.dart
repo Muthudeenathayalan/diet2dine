@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:nourish/core/theme/admin_colors.dart';
-import 'package:nourish/core/theme/app_typography.dart';
-import 'package:nourish/core/widgets/nourish_button.dart';
-import 'package:nourish/core/widgets/nourish_card.dart';
-import 'package:nourish/core/widgets/nourish_text_field.dart';
-import 'package:nourish/features/auth/controllers/auth_controller.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
-import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
-import 'package:nourish/features/help_requests/controllers/help_request_controller.dart';
-import 'package:nourish/features/help_requests/models/help_request_model.dart';
-import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
-import 'package:nourish/features/questionnaires/controllers/questionnaire_controller.dart';
-import 'package:nourish/features/questionnaires/models/submission_model.dart';
-import 'package:nourish/features/admin_dashboard/repositories/admin_portal_repository.dart';
+import 'package:diet2dine/core/theme/admin_colors.dart';
+import 'package:diet2dine/core/theme/app_typography.dart';
+import 'package:diet2dine/core/widgets/nourish_button.dart';
+import 'package:diet2dine/core/widgets/nourish_card.dart';
+import 'package:diet2dine/core/widgets/nourish_text_field.dart';
+import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/health_trackers/models/health_tracker_models.dart';
+import 'package:diet2dine/features/health_trackers/repositories/health_tracker_repository.dart';
+import 'package:diet2dine/features/help_requests/controllers/help_request_controller.dart';
+import 'package:diet2dine/features/help_requests/models/help_request_model.dart';
+import 'package:diet2dine/features/questionnaires/controllers/clinical_intake_controller.dart';
+import 'package:diet2dine/features/questionnaires/controllers/questionnaire_controller.dart';
+import 'package:diet2dine/features/questionnaires/models/submission_model.dart';
+import 'package:diet2dine/features/admin_dashboard/repositories/admin_portal_repository.dart';
 
 class AdminRequestsScreen extends ConsumerStatefulWidget {
   const AdminRequestsScreen({super.key});

@@ -85,6 +85,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             rawErr.contains('popup_blocked')) {
           friendly =
               'Popup was blocked by your browser. Please allow popups for diet2dine and try again.';
+        } else if (rawErr.contains('sign_in_failed') ||
+            rawErr.contains('ApiException: 10') ||
+            rawErr.contains('api.d: 10')) {
+          friendly =
+              'Google Sign-In configuration error (SHA-1 fingerprint missing in Firebase). Please sign in with email & password or update google-services.json.';
         } else {
           friendly = rawErr.replaceAll('Exception: ', '');
         }
@@ -178,7 +183,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Sign in with your email to access your daily nourishment plan.',
+                            'Sign in with your email to access your daily diet plan.',
                             style: AppTypography.caption(fontSize: 15),
                           ),
                           const SizedBox(height: 24),

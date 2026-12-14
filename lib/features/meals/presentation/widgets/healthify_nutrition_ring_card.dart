@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:nourish/core/theme/app_colors.dart';
-import 'package:nourish/core/theme/app_typography.dart';
-import 'package:nourish/core/widgets/nourish_card.dart';
+import 'package:diet2dine/core/theme/app_colors.dart';
+import 'package:diet2dine/core/theme/app_typography.dart';
+import 'package:diet2dine/core/widgets/nourish_card.dart';
 
 class HealthifyNutritionRingCard extends StatelessWidget {
   final int completedMeals;

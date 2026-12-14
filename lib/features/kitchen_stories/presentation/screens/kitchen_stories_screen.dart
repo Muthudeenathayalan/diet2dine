@@ -2,18 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:nourish/core/theme/app_colors.dart';
-import 'package:nourish/core/theme/app_typography.dart';
-import 'package:nourish/core/widgets/celebration_panel.dart';
-import 'package:nourish/core/widgets/dietitian_care_card.dart';
-import 'package:nourish/features/auth/controllers/auth_controller.dart';
-import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dart';
-import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/help_requests/presentation/screens/user_get_help_screen.dart';
-import 'package:nourish/features/meals/controllers/meal_controller.dart';
-import 'package:nourish/features/meals/models/meal_log_model.dart';
-import 'package:nourish/features/meals/presentation/screens/meal_details_screen.dart';
-import 'package:nourish/features/meals/presentation/screens/track_my_food_screen.dart';
+import 'package:diet2dine/core/theme/app_colors.dart';
+import 'package:diet2dine/core/theme/app_typography.dart';
+import 'package:diet2dine/core/widgets/celebration_panel.dart';
+import 'package:diet2dine/core/widgets/dietitian_care_card.dart';
+import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
+import 'package:diet2dine/features/diet_plans/controllers/diet_plan_controller.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
+import 'package:diet2dine/features/help_requests/presentation/screens/user_get_help_screen.dart';
+import 'package:diet2dine/features/meals/controllers/meal_controller.dart';
+import 'package:diet2dine/features/meals/models/meal_log_model.dart';
+import 'package:diet2dine/features/meals/presentation/screens/meal_details_screen.dart';
+import 'package:diet2dine/features/meals/presentation/screens/track_my_food_screen.dart';
 
 /// Kitchen Stories Journey
 /// Inspired by the 5th journey design:

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/admin_dashboard/models/dietitian_model.dart';
-import 'package:nourish/features/admin_dashboard/presentation/widgets/patient_analytics_insights_card.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
-import 'package:nourish/features/meals/models/meal_log_model.dart';
+import 'package:diet2dine/features/admin_dashboard/models/dietitian_model.dart';
+import 'package:diet2dine/features/admin_dashboard/presentation/widgets/patient_analytics_insights_card.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/health_trackers/models/health_tracker_models.dart';
+import 'package:diet2dine/features/meals/models/meal_log_model.dart';
 
 void main() {
   group('PatientAnalyticsInsightsCard Graphical & Next-Step Tests', () {

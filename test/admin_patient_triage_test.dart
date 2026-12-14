@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/admin_dashboard/presentation/widgets/admin_circadian_live_board.dart';
-import 'package:nourish/features/admin_dashboard/presentation/widgets/admin_patient_datewise_logs_dialog.dart';
-import 'package:nourish/features/admin_dashboard/presentation/widgets/admin_patient_quick_drawer.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/admin_dashboard/presentation/widgets/admin_circadian_live_board.dart';
+import 'package:diet2dine/features/admin_dashboard/presentation/widgets/admin_patient_datewise_logs_dialog.dart';
+import 'package:diet2dine/features/admin_dashboard/presentation/widgets/admin_patient_quick_drawer.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
 
 void main() {
   group('Admin Patient Triage & Live Control Tests (Phase 1)', () {

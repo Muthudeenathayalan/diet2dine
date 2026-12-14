@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/diet_plans/services/clinical_document_parser_service.dart';
+import 'package:diet2dine/features/diet_plans/services/clinical_document_parser_service.dart';
 
 void main() {
   group('ClinicalDocumentParserService Tests', () {

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:nourish/core/theme/app_colors.dart';
-import 'package:nourish/core/theme/app_typography.dart';
-import 'package:nourish/core/widgets/google_sign_in_button.dart';
-import 'package:nourish/core/widgets/nourish_button.dart';
-import 'package:nourish/core/widgets/nourish_card.dart';
-import 'package:nourish/core/widgets/nourish_text_field.dart';
-import 'package:nourish/features/auth/controllers/auth_controller.dart';
+import 'package:diet2dine/core/theme/app_colors.dart';
+import 'package:diet2dine/core/theme/app_typography.dart';
+import 'package:diet2dine/core/widgets/google_sign_in_button.dart';
+import 'package:diet2dine/core/widgets/nourish_button.dart';
+import 'package:diet2dine/core/widgets/nourish_card.dart';
+import 'package:diet2dine/core/widgets/nourish_text_field.dart';
+import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nourish/features/meals/models/food_combination_model.dart';
-import 'package:nourish/features/meals/repositories/food_combinations_data.dart';
-import 'package:nourish/features/meals/controllers/food_tracking_carousel_controller.dart';
+import 'package:diet2dine/features/meals/models/food_combination_model.dart';
+import 'package:diet2dine/features/meals/repositories/food_combinations_data.dart';
+import 'package:diet2dine/features/meals/controllers/food_tracking_carousel_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

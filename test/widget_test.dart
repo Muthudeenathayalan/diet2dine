@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:nourish/core/theme/app_colors.dart';
-import 'package:nourish/core/theme/app_theme.dart';
-import 'package:nourish/core/widgets/celebration_panel.dart';
-import 'package:nourish/core/widgets/daily_streak_card.dart';
-import 'package:nourish/core/widgets/dietitian_care_card.dart';
-import 'package:nourish/core/widgets/focus_plate_hero.dart';
-import 'package:nourish/core/widgets/meal_completion_button.dart';
-import 'package:nourish/core/widgets/meal_plan_editor.dart';
-import 'package:nourish/core/widgets/meal_selector.dart';
-import 'package:nourish/core/widgets/nourish_button.dart';
+import 'package:diet2dine/core/theme/app_colors.dart';
+import 'package:diet2dine/core/theme/app_theme.dart';
+import 'package:diet2dine/core/widgets/celebration_panel.dart';
+import 'package:diet2dine/core/widgets/daily_streak_card.dart';
+import 'package:diet2dine/core/widgets/dietitian_care_card.dart';
+import 'package:diet2dine/core/widgets/focus_plate_hero.dart';
+import 'package:diet2dine/core/widgets/meal_completion_button.dart';
+import 'package:diet2dine/core/widgets/meal_plan_editor.dart';
+import 'package:diet2dine/core/widgets/meal_selector.dart';
+import 'package:diet2dine/core/widgets/nourish_button.dart';
 
 void main() {
   setUpAll(() {

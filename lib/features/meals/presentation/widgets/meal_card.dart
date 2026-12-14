@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:nourish/core/theme/app_colors.dart';
-import 'package:nourish/core/theme/app_typography.dart';
-import 'package:nourish/core/widgets/nourish_button.dart';
-import 'package:nourish/core/widgets/nourish_card.dart';
-import 'package:nourish/features/diet_plans/models/meal_model.dart';
+import 'package:diet2dine/core/theme/app_colors.dart';
+import 'package:diet2dine/core/theme/app_typography.dart';
+import 'package:diet2dine/core/widgets/nourish_button.dart';
+import 'package:diet2dine/core/widgets/nourish_card.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
 
 class MealCard extends StatelessWidget {
   final MealModel meal;
@@ -39,7 +39,7 @@ class MealCard extends StatelessWidget {
       case 'dinner':
         return 'I\'ve had my dinner';
       case 'snack':
-        return 'I\'ve had my nourishment';
+        return 'I\'ve had my snack';
       default:
         return 'I\'ve had my ${meal.name.toLowerCase()}';
     }

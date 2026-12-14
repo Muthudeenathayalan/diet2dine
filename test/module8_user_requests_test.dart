@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/auth/controllers/auth_controller.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
-import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/user_dashboard/presentation/screens/user_follow_up_sks_screen.dart';
+import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/diet_plans/models/diet_plan_model.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
+import 'package:diet2dine/features/user_dashboard/presentation/screens/user_follow_up_sks_screen.dart';
 
 void main() {
   group('Program Types, Multi-Combo Meals, Call Booking & Admin SKS/Follow-Up', () {

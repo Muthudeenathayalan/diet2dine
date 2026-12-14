@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import 'package:nourish/core/utils/firestore_stream_helpers.dart';
+import 'package:diet2dine/core/utils/firestore_stream_helpers.dart';
 import '../../../../core/firebase/firebase_config.dart';
 import '../models/questionnaire_model.dart';
 import '../models/submission_model.dart';

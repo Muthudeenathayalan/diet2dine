@@ -31,7 +31,7 @@ class NourishProgressBar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Today\'s Nourishment',
+                'Today\'s Diet Plan',
                 style: AppTypography.title(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,

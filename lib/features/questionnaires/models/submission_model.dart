@@ -1,4 +1,4 @@
-import 'package:nourish/core/utils/firestore_stream_helpers.dart';
+import 'package:diet2dine/core/utils/firestore_stream_helpers.dart';
 
 class QuestionResponse {
   final String label;

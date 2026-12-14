@@ -2,19 +2,19 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/admin_dashboard/presentation/widgets/clinical_intake_summary_panel.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
-import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
-import 'package:nourish/features/diet_plans/models/meal_combo_template_model.dart';
-import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/diet_plans/models/meal_timing_sync_policy.dart';
-import 'package:nourish/features/diet_plans/presentation/widgets/patient_combo_assignment_builder.dart';
-import 'package:nourish/features/diet_plans/repositories/meal_combo_template_repository.dart';
-import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
-import 'package:nourish/features/health_trackers/presentation/screens/recipes_screen.dart';
-import 'package:nourish/features/help_requests/models/help_request_model.dart';
-import 'package:nourish/features/questionnaires/models/clinical_intake_profile.dart';
+import 'package:diet2dine/features/admin_dashboard/presentation/widgets/clinical_intake_summary_panel.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/diet_plans/models/diet_plan_model.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_combo_models.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_combo_template_model.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_timing_sync_policy.dart';
+import 'package:diet2dine/features/diet_plans/presentation/widgets/patient_combo_assignment_builder.dart';
+import 'package:diet2dine/features/diet_plans/repositories/meal_combo_template_repository.dart';
+import 'package:diet2dine/features/health_trackers/models/health_tracker_models.dart';
+import 'package:diet2dine/features/health_trackers/presentation/screens/recipes_screen.dart';
+import 'package:diet2dine/features/help_requests/models/help_request_model.dart';
+import 'package:diet2dine/features/questionnaires/models/clinical_intake_profile.dart';
 
 void main() {
   group('1 & 2. Custom Primary Goal & Exact 10-Section Admin Intake Display', () {

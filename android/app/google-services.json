@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "948573777227-9jo4sdlq82srcufjtptsuk5p53uoi3kg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.diet2dine.app",
+            "certificate_hash": "f39ca0b2c9cd589b643c72d201287695f901fd95"
+          }
+        },
+        {
+          "client_id": "948573777227-p1cck6a35ost3ebqbg7qoejm1i863uhm.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.diet2dine.app",
+            "certificate_hash": "8eb0338332c803788f73c3c235a9c0de6cd1f3c3"
+          }
+        },
+        {
           "client_id": "948573777227-lmpaleg2ldsgcsg9ienq6jpct75qb0m2.apps.googleusercontent.com",
           "client_type": 3
         }

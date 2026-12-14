@@ -1,9 +1,9 @@
-import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
-import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/help_requests/models/help_request_model.dart';
-import 'package:nourish/features/questionnaires/models/questionnaire_model.dart';
-import 'package:nourish/features/questionnaires/models/submission_model.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/diet_plans/models/diet_plan_model.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
+import 'package:diet2dine/features/help_requests/models/help_request_model.dart';
+import 'package:diet2dine/features/questionnaires/models/questionnaire_model.dart';
+import 'package:diet2dine/features/questionnaires/models/submission_model.dart';
 
 /// Centralized Clinical Demo Data for Customer Demonstrations
 /// Guarantees that both Patient App and Dietitian Admin Portal look

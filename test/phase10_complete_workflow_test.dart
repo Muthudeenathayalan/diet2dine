@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/admin_dashboard/presentation/screens/admin_users_screen.dart';
-import 'package:nourish/features/auth/controllers/auth_controller.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/diet_plans/data/food_image_catalog.dart';
-import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
-import 'package:nourish/features/diet_plans/models/meal_combo_template_model.dart';
-import 'package:nourish/features/diet_plans/presentation/widgets/patient_combo_assignment_builder.dart';
-import 'package:nourish/features/meals/models/food_combination_model.dart';
-import 'package:nourish/features/meals/models/meal_tracking_date_policy.dart';
-import 'package:nourish/features/meals/presentation/widgets/meal_confirmation_modal.dart';
-import 'package:nourish/features/questionnaires/controllers/clinical_intake_controller.dart';
-import 'package:nourish/features/questionnaires/models/clinical_intake_profile.dart';
-import 'package:nourish/features/questionnaires/presentation/screens/mandatory_intake_screen.dart';
-import 'package:nourish/features/user_dashboard/presentation/screens/user_details_screen.dart';
-import 'package:nourish/features/user_dashboard/presentation/screens/user_profile_settings_screen.dart';
+import 'package:diet2dine/features/admin_dashboard/presentation/screens/admin_users_screen.dart';
+import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/diet_plans/data/food_image_catalog.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_combo_models.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_combo_template_model.dart';
+import 'package:diet2dine/features/diet_plans/presentation/widgets/patient_combo_assignment_builder.dart';
+import 'package:diet2dine/features/meals/models/food_combination_model.dart';
+import 'package:diet2dine/features/meals/models/meal_tracking_date_policy.dart';
+import 'package:diet2dine/features/meals/presentation/widgets/meal_confirmation_modal.dart';
+import 'package:diet2dine/features/questionnaires/controllers/clinical_intake_controller.dart';
+import 'package:diet2dine/features/questionnaires/models/clinical_intake_profile.dart';
+import 'package:diet2dine/features/questionnaires/presentation/screens/mandatory_intake_screen.dart';
+import 'package:diet2dine/features/user_dashboard/presentation/screens/user_details_screen.dart';
+import 'package:diet2dine/features/user_dashboard/presentation/screens/user_profile_settings_screen.dart';
 
 void main() {
   final samplePatient = UserModel(

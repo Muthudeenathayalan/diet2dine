@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/diet_plans/presentation/widgets/smart_grocery_list_modal.dart';
-import 'package:nourish/features/diet_plans/presentation/widgets/printable_diet_sheet_modal.dart';
-import 'package:nourish/features/meals/presentation/widgets/adherence_streak_card.dart';
-import 'package:nourish/features/health_trackers/presentation/widgets/bedtime_reminder_card.dart';
-import 'package:nourish/features/meals/presentation/widgets/monthly_celebration_modal.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
+import 'package:diet2dine/features/diet_plans/presentation/widgets/smart_grocery_list_modal.dart';
+import 'package:diet2dine/features/diet_plans/presentation/widgets/printable_diet_sheet_modal.dart';
+import 'package:diet2dine/features/meals/presentation/widgets/adherence_streak_card.dart';
+import 'package:diet2dine/features/health_trackers/presentation/widgets/bedtime_reminder_card.dart';
+import 'package:diet2dine/features/meals/presentation/widgets/monthly_celebration_modal.dart';
 
 void main() {
   group('Feature 1: Smart Weekly Grocery & Shopping List Generator', () {

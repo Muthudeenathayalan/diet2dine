@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/auth/controllers/auth_controller.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/diet_plans/controllers/diet_plan_controller.dart';
-import 'package:nourish/features/diet_plans/models/clinical_recipe_model.dart';
-import 'package:nourish/features/diet_plans/models/diet_plan_model.dart';
-import 'package:nourish/features/diet_plans/models/meal_combo_models.dart';
-import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/diet_plans/presentation/screens/user_diet_plan_screen.dart';
-import 'package:nourish/features/diet_plans/presentation/widgets/custom_meal_combo_builder.dart';
-import 'package:nourish/features/meals/controllers/meal_controller.dart';
-import 'package:nourish/features/meals/controllers/meal_swap_controller.dart';
-import 'package:nourish/features/meals/models/clinical_meal_swap_model.dart';
-import 'package:nourish/features/meals/models/meal_log_model.dart';
-import 'package:nourish/features/meals/presentation/screens/meal_details_screen.dart';
-import 'package:nourish/features/meals/presentation/screens/track_my_food_screen.dart';
+import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/diet_plans/controllers/diet_plan_controller.dart';
+import 'package:diet2dine/features/diet_plans/models/clinical_recipe_model.dart';
+import 'package:diet2dine/features/diet_plans/models/diet_plan_model.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_combo_models.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
+import 'package:diet2dine/features/diet_plans/presentation/screens/user_diet_plan_screen.dart';
+import 'package:diet2dine/features/diet_plans/presentation/widgets/custom_meal_combo_builder.dart';
+import 'package:diet2dine/features/meals/controllers/meal_controller.dart';
+import 'package:diet2dine/features/meals/controllers/meal_swap_controller.dart';
+import 'package:diet2dine/features/meals/models/clinical_meal_swap_model.dart';
+import 'package:diet2dine/features/meals/models/meal_log_model.dart';
+import 'package:diet2dine/features/meals/presentation/screens/meal_details_screen.dart';
+import 'package:diet2dine/features/meals/presentation/screens/track_my_food_screen.dart';
 
 void main() {
   final sampleFoods = <ClinicalRecipeModel>[

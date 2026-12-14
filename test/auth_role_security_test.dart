@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/core/constants/app_constants.dart';
-import 'package:nourish/features/auth/models/user_model.dart';
-import 'package:nourish/features/auth/repositories/auth_repository.dart';
+import 'package:diet2dine/core/constants/app_constants.dart';
+import 'package:diet2dine/features/auth/models/user_model.dart';
+import 'package:diet2dine/features/auth/repositories/auth_repository.dart';
 
 void main() {
   group('Auth & Role Security Tests (Module 1)', () {

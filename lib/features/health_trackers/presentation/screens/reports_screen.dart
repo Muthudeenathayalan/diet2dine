@@ -6,15 +6,15 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:nourish/core/firebase/firebase_config.dart';
-import 'package:nourish/core/theme/app_colors.dart';
-import 'package:nourish/core/theme/app_typography.dart';
-import 'package:nourish/core/widgets/nourish_button.dart';
-import 'package:nourish/core/widgets/nourish_card.dart';
-import 'package:nourish/core/widgets/nourish_text_field.dart';
-import 'package:nourish/features/auth/controllers/auth_controller.dart';
-import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
-import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
+import 'package:diet2dine/core/firebase/firebase_config.dart';
+import 'package:diet2dine/core/theme/app_colors.dart';
+import 'package:diet2dine/core/theme/app_typography.dart';
+import 'package:diet2dine/core/widgets/nourish_button.dart';
+import 'package:diet2dine/core/widgets/nourish_card.dart';
+import 'package:diet2dine/core/widgets/nourish_text_field.dart';
+import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
+import 'package:diet2dine/features/health_trackers/models/health_tracker_models.dart';
+import 'package:diet2dine/features/health_trackers/repositories/health_tracker_repository.dart';
 
 class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});

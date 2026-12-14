@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/questionnaires/models/clinical_intake_profile.dart';
-import 'package:nourish/features/questionnaires/presentation/screens/mandatory_intake_screen.dart';
+import 'package:diet2dine/features/questionnaires/models/clinical_intake_profile.dart';
+import 'package:diet2dine/features/questionnaires/presentation/screens/mandatory_intake_screen.dart';
 
 void main() {
   group('Clinical Intake Profile Engine Tests (Phase 2)', () {

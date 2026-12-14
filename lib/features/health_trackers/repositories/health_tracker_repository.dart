@@ -2,9 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nourish/core/firebase/firebase_config.dart';
-import 'package:nourish/core/utils/firestore_stream_helpers.dart';
-import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
+import 'package:diet2dine/core/firebase/firebase_config.dart';
+import 'package:diet2dine/core/utils/firestore_stream_helpers.dart';
+import 'package:diet2dine/features/health_trackers/models/health_tracker_models.dart';
 
 final healthTrackerRepositoryProvider = Provider<HealthTrackerRepository>((
   ref,

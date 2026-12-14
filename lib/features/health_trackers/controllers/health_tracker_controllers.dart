@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:nourish/core/firebase/firebase_config.dart';
-import 'package:nourish/features/auth/controllers/auth_controller.dart';
-import 'package:nourish/features/health_trackers/models/health_tracker_models.dart';
-import 'package:nourish/features/health_trackers/repositories/health_tracker_repository.dart';
+import 'package:diet2dine/core/firebase/firebase_config.dart';
+import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
+import 'package:diet2dine/features/health_trackers/models/health_tracker_models.dart';
+import 'package:diet2dine/features/health_trackers/repositories/health_tracker_repository.dart';
 
 String get _todayDateString {
   final now = DateTime.now();

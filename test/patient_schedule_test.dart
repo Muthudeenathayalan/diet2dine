@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nourish/features/diet_plans/models/meal_schedule_slot.dart';
-import 'package:nourish/features/diet_plans/controllers/patient_schedule_controller.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_schedule_slot.dart';
+import 'package:diet2dine/features/diet_plans/controllers/patient_schedule_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

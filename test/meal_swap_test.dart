@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:nourish/features/diet_plans/models/meal_model.dart';
-import 'package:nourish/features/meals/controllers/meal_swap_controller.dart';
-import 'package:nourish/features/meals/repositories/clinical_meal_swaps_data.dart';
-import 'package:nourish/features/meals/presentation/widgets/swap_my_plate_sheet.dart';
-import 'package:nourish/features/questionnaires/models/clinical_intake_profile.dart';
+import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
+import 'package:diet2dine/features/meals/controllers/meal_swap_controller.dart';
+import 'package:diet2dine/features/meals/repositories/clinical_meal_swaps_data.dart';
+import 'package:diet2dine/features/meals/presentation/widgets/swap_my_plate_sheet.dart';
+import 'package:diet2dine/features/questionnaires/models/clinical_intake_profile.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
