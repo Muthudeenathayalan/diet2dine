@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../data/micronutrients_reference_data.dart';
 import '../../models/clinical_recipe_model.dart';
 
 /// Interactive modal sheet displaying authentic clinical recipe details,
@@ -324,10 +323,8 @@ class ClinicalRecipeDetailsSheet extends StatelessWidget {
 
                   Builder(
                     builder: (_) {
-                      final micro = MicronutrientsReferenceData.resolveForFoodName(
-                        '${recipe.name} ${recipe.ingredients.join(' ')}',
-                      );
-                      if (micro == null || micro.nonEmptyBadges.isEmpty) {
+                      final badges = recipe.visibleMicronutrientBadges;
+                      if (badges.isEmpty) {
                         return const SizedBox.shrink();
                       }
                       return Padding(
@@ -344,9 +341,9 @@ class ClinicalRecipeDetailsSheet extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Key Micronutrients (${micro.sourceLabel})',
-                                style: const TextStyle(
+                              const Text(
+                                'Key Micronutrients',
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
                                   color: Color(0xFF047857),
@@ -356,7 +353,7 @@ class ClinicalRecipeDetailsSheet extends StatelessWidget {
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 6,
-                                children: micro.nonEmptyBadges
+                                children: badges
                                     .map(
                                       (b) => Container(
                                         padding: const EdgeInsets.symmetric(

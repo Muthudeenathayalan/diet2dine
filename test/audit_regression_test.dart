@@ -9,6 +9,7 @@ import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
 import 'package:diet2dine/features/auth/models/user_model.dart';
 import 'package:diet2dine/features/auth/services/account_deletion_service.dart';
 import 'package:diet2dine/features/diet_plans/controllers/diet_plan_controller.dart';
+import 'package:diet2dine/features/diet_plans/models/clinical_recipe_model.dart';
 import 'package:diet2dine/features/diet_plans/models/diet_plan_model.dart';
 import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
 import 'package:diet2dine/features/diet_plans/models/meal_combo_models.dart';
@@ -626,6 +627,39 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Delete Account & All Data'), findsNothing);
+    });
+
+    test('ClinicalRecipeModel shows micronutrients only when admin sets them visible', () {
+      const hidden = ClinicalRecipeModel(
+        id: 'r_hidden',
+        name: 'Spinach Soup',
+        category: 'Soups',
+        subCategory: '',
+        dietType: 'Veg',
+        calories: 90,
+        protein: 4,
+        fat: 2,
+        carbs: 14,
+        fiber: 3,
+        portion: '1 bowl',
+        mealSlots: ['dinner'],
+        ingredients: ['Spinach'],
+        preparationSteps: [],
+        tags: [],
+        micronutrients: {'Iron (mg)': 3.2},
+        showMicronutrients: false,
+      );
+      expect(hidden.visibleMicronutrientBadges, isEmpty);
+
+      final visible = ClinicalRecipeModel.fromMap({
+        'id': 'r_vis',
+        'name': 'Spinach Soup',
+        'micronutrients': {'Iron (mg)': 3.2, 'Calcium (mg)': 120},
+        'showMicronutrients': true,
+      }, 'r_vis');
+      expect(visible.visibleMicronutrientBadges.length, 2);
+      expect(visible.visibleMicronutrientBadges.first.label, 'Iron');
+      expect(visible.visibleMicronutrientBadges.first.value, '3.2 mg');
     });
   });
 }

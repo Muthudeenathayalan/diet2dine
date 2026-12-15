@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
@@ -20,7 +21,7 @@ class FoodImageAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final trimmed = imageUrl?.trim() ?? '';
-    final Widget child;
+    Widget child;
     final cachePx = (size * 2).round().clamp(48, 400);
 
     if (trimmed.isEmpty) {
@@ -34,6 +35,20 @@ class FoodImageAvatar extends StatelessWidget {
         cacheWidth: cachePx,
         errorBuilder: (_, _, _) => _placeholder(),
       );
+    } else if (trimmed.startsWith('data:image/') && trimmed.contains('base64,')) {
+      try {
+        final bytes = base64Decode(trimmed.split('base64,').last);
+        child = Image.memory(
+          bytes,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          cacheWidth: cachePx,
+          errorBuilder: (_, _, _) => _placeholder(),
+        );
+      } catch (_) {
+        child = _placeholder();
+      }
     } else {
       child = Image.network(
         trimmed,

@@ -23,6 +23,8 @@ class ClinicalRecipeModel {
   final String? referenceUnit;
   final Map<String, double> unitConversions;
   final bool isNutritionVerified;
+  final Map<String, double> micronutrients;
+  final bool showMicronutrients;
 
   const ClinicalRecipeModel({
     required this.id,
@@ -45,6 +47,8 @@ class ClinicalRecipeModel {
     this.referenceUnit,
     this.unitConversions = const {},
     this.isNutritionVerified = true,
+    this.micronutrients = const {},
+    this.showMicronutrients = false,
   });
 
   double get effectiveReferenceQuantity =>
@@ -73,6 +77,14 @@ class ClinicalRecipeModel {
       rawConv.forEach((k, v) {
         final d = (v as num?)?.toDouble();
         if (d != null && d > 0) parsedConv[k.toString()] = d;
+      });
+    }
+    final rawMicro = map['micronutrients'];
+    final parsedMicro = <String, double>{};
+    if (rawMicro is Map) {
+      rawMicro.forEach((k, v) {
+        final d = (v as num?)?.toDouble();
+        if (d != null && d > 0) parsedMicro[k.toString()] = d;
       });
     }
     return ClinicalRecipeModel(
@@ -104,6 +116,8 @@ class ClinicalRecipeModel {
       referenceUnit: map['referenceUnit'] as String?,
       unitConversions: parsedConv,
       isNutritionVerified: map['isNutritionVerified'] as bool? ?? true,
+      micronutrients: parsedMicro,
+      showMicronutrients: map['showMicronutrients'] as bool? ?? false,
     );
   }
 
@@ -129,7 +143,30 @@ class ClinicalRecipeModel {
       'referenceUnit': effectiveReferenceUnit,
       if (unitConversions.isNotEmpty) 'unitConversions': unitConversions,
       'isNutritionVerified': hasVerifiedNutrition,
+      if (micronutrients.isNotEmpty) 'micronutrients': micronutrients,
+      'showMicronutrients': showMicronutrients && micronutrients.isNotEmpty,
     };
+  }
+
+  List<({String label, String value})> get visibleMicronutrientBadges {
+    if (!showMicronutrients || micronutrients.isEmpty) return const [];
+    final badges = <({String label, String value})>[];
+    micronutrients.forEach((key, val) {
+      if (val <= 0) return;
+      final formatted = val == val.roundToDouble()
+          ? val.toInt().toString()
+          : val.toStringAsFixed(1);
+      final match = RegExp(r'^(.+?)\s*\(([^)]+)\)$').firstMatch(key.trim());
+      if (match != null) {
+        badges.add((
+          label: match.group(1)!.trim(),
+          value: '$formatted ${match.group(2)!.trim()}',
+        ));
+      } else {
+        badges.add((label: key.trim(), value: formatted));
+      }
+    });
+    return badges;
   }
 
   bool get isVeg => dietType == 'Veg';

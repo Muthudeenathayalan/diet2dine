@@ -1,5 +1,10 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/firebase/firebase_config.dart';
 import '../../../../core/theme/admin_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/food_image_avatar.dart';
@@ -293,6 +298,27 @@ class _AdminFoodLibraryScreenState
       orElse: () => FoodMeasurementUnits.pieces,
     );
     final newConvValueCtrl = TextEditingController();
+    const microKeys = [
+      'Iron (mg)',
+      'Calcium (mg)',
+      'Vitamin C (mg)',
+      'Potassium (mg)',
+      'Folate (mcg)',
+      'Vitamin D (IU)',
+      'Zinc (mg)',
+      'Sodium (mg)',
+    ];
+    final microCtrls = <String, TextEditingController>{
+      for (final k in microKeys)
+        k: TextEditingController(
+          text: existing?.micronutrients[k] != null &&
+                  existing!.micronutrients[k]! > 0
+              ? existing.micronutrients[k]!.toString()
+              : '',
+        ),
+    };
+    bool showMicronutrients = existing?.showMicronutrients ?? false;
+    bool isUploadingImage = false;
     bool isSaving = false;
     String? errorMsg;
 
@@ -857,15 +883,205 @@ class _AdminFoodLibraryScreenState
                     ),
                   ),
                   const SizedBox(height: 8),
-                  TextField(
-                    controller: customImageCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Image Asset Path / Valid HTTPS URL (Optional)',
-                      hintText: 'assets/images/idli.jpg',
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      FoodImageAvatar(
+                        imageUrl: selectedImageUrl,
+                        foodName: nameCtrl.text.isEmpty ? 'Food' : nameCtrl.text,
+                        size: 48,
+                        borderRadius: 10,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: customImageCtrl,
+                          decoration: const InputDecoration(
+                            labelText:
+                                'Image Asset Path / Valid HTTPS URL (Optional)',
+                            hintText: 'assets/images/idli.jpg or https://...',
+                          ),
+                          onChanged: (v) => setDialogState(() {
+                            selectedImageUrl =
+                                v.trim().isEmpty ? null : v.trim();
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: isUploadingImage
+                            ? null
+                            : () async {
+                                final file = await FilePicker.pickFile(
+                                  type: FileType.image,
+                                );
+                                if (file == null) {
+                                  return;
+                                }
+                                final Uint8List bytes =
+                                    await file.readAsBytes();
+                                if (bytes.isEmpty) {
+                                  setDialogState(() {
+                                    errorMsg =
+                                        'Could not read image bytes from device.';
+                                  });
+                                  return;
+                                }
+                                if (bytes.length >= 10 * 1024 * 1024) {
+                                  setDialogState(() {
+                                    errorMsg =
+                                        'Image must be smaller than 10 MB.';
+                                  });
+                                  return;
+                                }
+                                setDialogState(() {
+                                  isUploadingImage = true;
+                                  errorMsg = null;
+                                });
+                                try {
+                                  final lower = file.name.toLowerCase();
+                                  final mime = lower.endsWith('.png')
+                                      ? 'image/png'
+                                      : (lower.endsWith('.webp')
+                                          ? 'image/webp'
+                                          : 'image/jpeg');
+                                  final safeName = file.name.replaceAll(
+                                    RegExp(r'[^a-zA-Z0-9._-]'),
+                                    '_',
+                                  );
+                                  String url;
+                                  if (FirebaseConfig.canUseCloudStorage) {
+                                    try {
+                                      final storageRef = FirebaseStorage
+                                          .instance
+                                          .ref()
+                                          .child(
+                                            'recipes/${DateTime.now().millisecondsSinceEpoch}_$safeName',
+                                          );
+                                      await storageRef.putData(
+                                        bytes,
+                                        SettableMetadata(contentType: mime),
+                                      );
+                                      url = await storageRef.getDownloadURL();
+                                    } catch (_) {
+                                      if (bytes.length <= 500 * 1024) {
+                                        url =
+                                            'data:$mime;base64,${base64Encode(bytes)}';
+                                      } else {
+                                        rethrow;
+                                      }
+                                    }
+                                  } else if (bytes.length <= 500 * 1024) {
+                                    url =
+                                        'data:$mime;base64,${base64Encode(bytes)}';
+                                  } else {
+                                    throw Exception(
+                                      'Image exceeds 500 KB inline limit while Storage is disabled.',
+                                    );
+                                  }
+                                  if (!ctx.mounted) return;
+                                  setDialogState(() {
+                                    selectedImageUrl = url;
+                                    customImageCtrl.text = url;
+                                    isUploadingImage = false;
+                                  });
+                                } catch (e) {
+                                  if (!ctx.mounted) return;
+                                  setDialogState(() {
+                                    isUploadingImage = false;
+                                    errorMsg = 'Image upload failed: $e';
+                                  });
+                                }
+                              },
+                        icon: isUploadingImage
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.upload_file_rounded, size: 16),
+                        label: Text(
+                          isUploadingImage ? 'Uploading...' : 'Upload Image',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AdminColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AdminColors.border),
                     ),
-                    onChanged: (v) {
-                      selectedImageUrl = v.trim().isEmpty ? null : v.trim();
-                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Micronutrients (Optional)',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Visible to users only when enabled and values are set.',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AdminColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: showMicronutrients,
+                              activeThumbColor: AdminColors.primary,
+                              onChanged: (v) => setDialogState(
+                                () => showMicronutrients = v,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: microKeys.map((k) {
+                            return SizedBox(
+                              width: 116,
+                              child: TextField(
+                                controller: microCtrls[k],
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: k,
+                                  isDense: true,
+                                ),
+                                onChanged: (v) {
+                                  final parsed = double.tryParse(v.trim());
+                                  if (parsed != null &&
+                                      parsed > 0 &&
+                                      !showMicronutrients) {
+                                    setDialogState(
+                                      () => showMicronutrients = true,
+                                    );
+                                  }
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
                   ),
                   if (errorMsg != null) ...[
                     const SizedBox(height: 10),
@@ -947,6 +1163,13 @@ class _AdminFoodLibraryScreenState
                               ],
                               tags: [dietType, 'Clinical Recipe'],
                             );
+                        final parsedMicronutrients = <String, double>{};
+                        microCtrls.forEach((k, ctrl) {
+                          final v = double.tryParse(ctrl.text.trim());
+                          if (v != null && v > 0) {
+                            parsedMicronutrients[k] = v;
+                          }
+                        });
                         final savedRecipe = ClinicalRecipeModel(
                           id: base.id,
                           name: recipeName,
@@ -974,6 +1197,9 @@ class _AdminFoodLibraryScreenState
                           referenceUnit: refUnit,
                           unitConversions: conversions,
                           isNutritionVerified: isVerified,
+                          micronutrients: parsedMicronutrients,
+                          showMicronutrients:
+                              showMicronutrients && parsedMicronutrients.isNotEmpty,
                         );
 
                         final uid = ref.read(authStateProvider).value?.uid;
@@ -1018,6 +1244,9 @@ class _AdminFoodLibraryScreenState
       customImageCtrl.dispose();
       newConvValueCtrl.dispose();
       testQtyCtrl.dispose();
+      for (final c in microCtrls.values) {
+        c.dispose();
+      }
     }
   }
 
