@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "948573777227-h6j5mlrcksdacpjfkmj039pmapqf7gsc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.diet2dine.app",
+            "certificate_hash": "71295494f88c1d5779cd7fb6034216456f28949f"
+          }
+        },
+        {
           "client_id": "948573777227-p1cck6a35ost3ebqbg7qoejm1i863uhm.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
