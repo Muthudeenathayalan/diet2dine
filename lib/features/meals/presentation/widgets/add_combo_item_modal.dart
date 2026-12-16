@@ -5,6 +5,9 @@ import '../../../../core/firebase/firebase_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
+import '../../../diet_plans/data/clinical_recipes_data.dart';
+import '../../../diet_plans/data/indian_food_composition_data.dart';
+import '../../../diet_plans/data/indian_home_hotel_nutrition_data.dart';
 import '../../../diet_plans/data/micronutrients_reference_data.dart';
 import '../../../diet_plans/models/clinical_recipe_model.dart';
 import '../../../diet_plans/models/meal_combo_models.dart';
@@ -64,14 +67,17 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
   double _carbsGrams = 0.0;
   double _fatsGrams = 0.0;
   double _fibreGrams = 0.0;
-  double _microScaleFactor = 1.0;
   double _ironMg = 0.0;
   double _calciumMg = 0.0;
   double _vitaminCMg = 0.0;
   double _potassiumMg = 0.0;
   double _folateMcg = 0.0;
   bool _manualNutritionOverride = false;
+  bool _isHotelMode = false;
+  bool _userToggledContext = false;
   ClinicalRecipeModel? _matchedRecipe;
+  IndianHomeHotelEntry? _matchedHomeHotelEntry;
+  String? _lastAutoUnitDishKey;
   String? _calcStatusNote;
 
   static const List<_QuickPreset> _quickPresets = [
@@ -429,7 +435,10 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       _qtyController.text =
           initial.quantity.isNotEmpty ? initial.quantity : '1';
       if (initial.unit.isNotEmpty) {
-        _selectedUnit = FoodMeasurementUnits.normalize(initial.unit);
+        final norm = FoodMeasurementUnits.normalize(initial.unit);
+        _selectedUnit = FoodMeasurementUnits.all.contains(norm)
+            ? norm
+            : FoodMeasurementUnits.servings;
       }
       if (initial.size != null && initial.size!.isNotEmpty) {
         _selectedSize = initial.size!;
@@ -467,21 +476,48 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
     String name,
     List<ClinicalRecipeModel> library,
   ) {
-    final q = name.trim().toLowerCase();
+    final q = name.trim().toLowerCase().replaceAll('briyani', 'biryani');
     if (q.length < 2) return null;
     for (final r in library) {
-      if (r.name.toLowerCase() == q) return r;
+      if (r.name.trim().toLowerCase() == q) return r;
     }
+
+    ClinicalRecipeModel? best;
+    int bestScore = 0;
+    final tokens = q
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((t) => t.length >= 2)
+        .toList();
+
     for (final r in library) {
-      if (r.name.toLowerCase().contains(q) || q.contains(r.name.toLowerCase())) {
-        return r;
+      final lower = r.name.trim().toLowerCase();
+      int score = 0;
+      if (lower.startsWith(q)) {
+        score = 90;
+      } else if (tokens.isNotEmpty) {
+        final rTokens = lower
+            .split(RegExp(r'[^a-z0-9]+'))
+            .where((t) => t.length >= 2)
+            .toSet();
+        final exactTokenHits = tokens.where(rTokens.contains).length;
+        if (exactTokenHits == tokens.length) {
+          score = 80;
+        } else if (lower.contains(q) && q.length >= 4) {
+          score = 65;
+        } else if (exactTokenHits > 0 && tokens.length == 1) {
+          score = 50;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = r;
       }
     }
-    return null;
+    return bestScore >= 50 ? best : null;
   }
 
   _QuickPreset? _findPreset(String name) {
-    final q = name.trim().toLowerCase();
+    final q = name.trim().toLowerCase().replaceAll('briyani', 'biryani');
     if (q.length < 2) return null;
     for (final p in _quickPresets) {
       if (p.label.toLowerCase() == q) return p;
@@ -499,7 +535,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
     String name,
     List<ClinicalRecipeModel> library,
   ) {
-    final q = name.trim().toLowerCase();
+    final q = name.trim().toLowerCase().replaceAll('briyani', 'biryani');
     if (q.length < 2) return const [];
     return library
         .where((r) =>
@@ -510,7 +546,6 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
   }
 
   void _syncMicros(String lookupName, double scaleFactor) {
-    _microScaleFactor = scaleFactor;
     final profile = MicronutrientsReferenceData.resolveForFoodName(lookupName)
         ?.scaled(scaleFactor);
     _ironMg = profile?.ironMg ?? 0.0;
@@ -520,21 +555,60 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
     _folateMcg = profile?.folateMcg ?? 0.0;
   }
 
+  void _syncMicrosForRecipe(ClinicalRecipeModel recipe, double scaleFactor) {
+    if (recipe.micronutrients.isNotEmpty) {
+      double round1(double v) => ((v * scaleFactor) * 10).round() / 10.0;
+      final iron = round1(recipe.micronutrients['Iron (mg)'] ?? 0.0);
+      final calcium = round1(recipe.micronutrients['Calcium (mg)'] ?? 0.0);
+      final vitC = round1(recipe.micronutrients['Vitamin C (mg)'] ?? 0.0);
+      final potassium = round1(recipe.micronutrients['Potassium (mg)'] ?? 0.0);
+      final folate = round1(recipe.micronutrients['Folate (mcg)'] ?? 0.0);
+      if (iron > 0 || calcium > 0 || vitC > 0 || potassium > 0 || folate > 0) {
+        _ironMg = iron;
+        _calciumMg = calcium;
+        _vitaminCMg = vitC;
+        _potassiumMg = potassium;
+        _folateMcg = folate;
+        return;
+      }
+    }
+    _syncMicros(recipe.name, scaleFactor);
+  }
+
   void _recalculateNutrients() {
     if (_manualNutritionOverride) return;
 
     final rawName = _nameController.text.trim();
     final qty = double.tryParse(_qtyController.text.trim()) ?? 0;
     final recipes =
+        ref.read(clinicalRecipesProvider).value ??
+            ClinicalRecipesData.recipes;
+
+    final normUnit = FoodMeasurementUnits.normalize(_selectedUnit);
+    final isExactMassOrVol = normUnit == FoodMeasurementUnits.g ||
+        normUnit == FoodMeasurementUnits.kg ||
+        normUnit == FoodMeasurementUnits.ml ||
+        normUnit == FoodMeasurementUnits.l;
+    final sizeFactor = isExactMassOrVol
+        ? 1.0
+        : IndianHomeHotelNutritionData.sizeMultiplier(_selectedSize);
+
+    final lowerName = rawName.toLowerCase().replaceAll('briyani', 'biryani');
+    final customCloudRecipes =
         ref.read(cloudCustomRecipesProvider).value ??
             const <ClinicalRecipeModel>[];
+    final exactCloudRecipe = customCloudRecipes
+        .where((r) => r.name.trim().toLowerCase() == lowerName)
+        .firstOrNull;
+    final exactCompEntry = IndianFoodCompositionData.entries
+        .where((e) => e.dishName.toLowerCase() == lowerName)
+        .firstOrNull;
+    final exactPreset = _quickPresets
+        .where((p) => p.label.toLowerCase() == lowerName)
+        .firstOrNull;
 
-    final exactRecipe = recipes.where(
-      (r) => r.name.trim().toLowerCase() == rawName.toLowerCase(),
-    ).firstOrNull;
-    final preset = exactRecipe == null ? _findPreset(rawName) : null;
-    final recipe = exactRecipe ?? _findMatchingFood(rawName, recipes);
-    _matchedRecipe = recipe;
+    _matchedHomeHotelEntry = null;
+    _matchedRecipe = null;
 
     if (qty <= 0) {
       _caloriesController.text = '0';
@@ -547,18 +621,21 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
       return;
     }
 
-    if (preset != null) {
+    // 1. Custom clinic-authored Firestore override (exact match)
+    if (exactCloudRecipe != null) {
+      _matchedRecipe = exactCloudRecipe;
       final calc = FoodNutritionCalculator.calculate(
-        selectedQuantity: qty,
+        selectedQuantity: qty * sizeFactor,
         selectedUnit: _selectedUnit,
-        referenceQuantity: preset.refQty,
-        referenceUnit: preset.refUnit,
-        caloriesPerRef: preset.caloriesPerRef,
-        proteinPerRef: preset.proteinPerRef,
-        carbsPerRef: preset.carbsPerRef,
-        fatsPerRef: preset.fatsPerRef,
-        fiberPerRef: preset.fiberPerRef,
-        unitConversions: preset.conversions,
+        referenceQuantity: exactCloudRecipe.effectiveReferenceQuantity,
+        referenceUnit: exactCloudRecipe.effectiveReferenceUnit,
+        caloriesPerRef: exactCloudRecipe.calories.toDouble(),
+        proteinPerRef: exactCloudRecipe.protein,
+        carbsPerRef: exactCloudRecipe.carbs,
+        fatsPerRef: exactCloudRecipe.fat,
+        fiberPerRef: exactCloudRecipe.fiber,
+        hasVerifiedNutrition: exactCloudRecipe.hasVerifiedNutrition,
+        unitConversions: exactCloudRecipe.unitConversions,
       );
       if (calc.isVerified) {
         _caloriesController.text = '${calc.calories}';
@@ -566,19 +643,78 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
         _carbsGrams = calc.carbsGrams;
         _fatsGrams = calc.fatsGrams;
         _fibreGrams = calc.fiberGrams;
-        final factor = preset.caloriesPerRef > 0
-            ? calc.calories / preset.caloriesPerRef
-            : 1.0;
-        _syncMicros(preset.label, factor);
+        final factor = calc.multiplier ??
+            (exactCloudRecipe.calories > 0
+                ? calc.calories / exactCloudRecipe.calories
+                : 1.0);
+        _syncMicrosForRecipe(exactCloudRecipe, factor);
         _calcStatusNote =
-            'Auto-calculated all nutrients from "${preset.label}"';
+            'Auto-calculated from clinic library: ${exactCloudRecipe.name} ($_selectedSize)';
         return;
       }
+      _matchedRecipe = null;
     }
 
+    // 2. 125-item Daily Indian Food Nutrition Reference Database (Home & Hotel PDF)
+    final hhEntry = exactPreset == null
+        ? IndianHomeHotelNutritionData.resolve(
+            rawName,
+            preferHotel: _isHotelMode,
+          )
+        : null;
+    if (hhEntry != null) {
+      _matchedHomeHotelEntry = hhEntry;
+      if (!_userToggledContext) {
+        _isHotelMode = hhEntry.context == FoodSourceContext.hotel;
+      }
+      final dishKey = IndianHomeHotelNutritionData.normalizeQuery(hhEntry.name);
+      if (_lastAutoUnitDishKey != dishKey) {
+        _lastAutoUnitDishKey = dishKey;
+        if (!hhEntry.allowedUnits.contains(normUnit)) {
+          _selectedUnit = hhEntry.defaultUnit;
+        }
+      } else if (!hhEntry.allowedUnits.contains(normUnit)) {
+        _selectedUnit = hhEntry.defaultUnit;
+      }
+
+      final res = IndianHomeHotelNutritionData.calculate(
+        entry: hhEntry,
+        quantity: qty,
+        unit: _selectedUnit,
+        size: _selectedSize,
+        isHotelMode: _isHotelMode,
+      );
+      _caloriesController.text = '${res.calories}';
+      _proteinController.text = res.protein.toStringAsFixed(1);
+      _carbsGrams = res.carbs;
+      _fatsGrams = res.fats;
+      _fibreGrams = res.fiber;
+      _syncMicros(hhEntry.name, res.scaleFactor);
+      final ctxLabel = res.effectiveContext == FoodSourceContext.hotel
+          ? (res.usedRestaurantFallback
+              ? 'Hotel/Restaurant (+30% kcal, +50% fat)'
+              : 'Hotel')
+          : 'Home';
+      _calcStatusNote =
+          'Auto-calculated ($ctxLabel): ${hhEntry.name} ($_selectedSize)';
+      return;
+    }
+    _lastAutoUnitDishKey = null;
+
+    // 3. Curated Clinical Recipes
+    final exactRecipe = recipes
+        .where((r) => r.name.trim().toLowerCase() == lowerName)
+        .firstOrNull;
+    final recipe = exactRecipe ??
+        (exactCompEntry == null && exactPreset == null
+            ? _findMatchingFood(rawName, recipes)
+            : null);
+    _matchedRecipe = recipe;
+
+    ClinicalRecipeModel? recipeMissingUnitConv;
     if (recipe != null) {
       final calc = FoodNutritionCalculator.calculate(
-        selectedQuantity: qty,
+        selectedQuantity: qty * sizeFactor,
         selectedUnit: _selectedUnit,
         referenceQuantity: recipe.effectiveReferenceQuantity,
         referenceUnit: recipe.effectiveReferenceUnit,
@@ -596,21 +732,82 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
         _carbsGrams = calc.carbsGrams;
         _fatsGrams = calc.fatsGrams;
         _fibreGrams = calc.fiberGrams;
-        final factor =
-            recipe.calories > 0 ? calc.calories / recipe.calories : 1.0;
-        _syncMicros(recipe.name, factor);
-        _calcStatusNote = 'Auto-calculated all nutrients from library: ${recipe.name}';
+        final factor = calc.multiplier ??
+            (recipe.calories > 0 ? calc.calories / recipe.calories : 1.0);
+        _syncMicrosForRecipe(recipe, factor);
+        _calcStatusNote =
+            'Auto-calculated from library: ${recipe.name} ($_selectedSize)';
+        return;
+      }
+      recipeMissingUnitConv = recipe;
+      _matchedRecipe = null;
+    }
+
+    final compEntry =
+        exactCompEntry ?? IndianFoodCompositionData.resolve(rawName);
+    if (compEntry != null && exactPreset == null) {
+      final res = compEntry.calculateFor(
+        quantity: qty,
+        unit: _selectedUnit,
+        sizeFactor: sizeFactor,
+      );
+      final grams = compEntry.gramsFor(
+        quantity: qty,
+        unit: _selectedUnit,
+        sizeFactor: sizeFactor,
+      );
+      final refMicros =
+          MicronutrientsReferenceData.resolveForFoodName(compEntry.dishName)
+              ?.scaled(grams / 100.0);
+      _caloriesController.text = '${res.calories}';
+      _proteinController.text = res.protein.toStringAsFixed(1);
+      _carbsGrams = res.carbs;
+      _fatsGrams = res.fats;
+      _fibreGrams = res.fiber;
+      _ironMg = res.ironMg;
+      _calciumMg = res.calciumMg;
+      _vitaminCMg = res.vitaminCMg ?? refMicros?.vitaminCMg ?? 0.0;
+      _potassiumMg = refMicros?.potassiumMg ?? 0.0;
+      _folateMcg = res.folateMcg ?? refMicros?.folateMcg ?? 0.0;
+      _calcStatusNote =
+          'Auto-calculated from Indian Food Table: ${compEntry.dishName} ($_selectedSize)';
+      return;
+    }
+
+    final preset = exactPreset ?? _findPreset(rawName);
+    if (preset != null) {
+      final calc = FoodNutritionCalculator.calculate(
+        selectedQuantity: qty * sizeFactor,
+        selectedUnit: _selectedUnit,
+        referenceQuantity: preset.refQty,
+        referenceUnit: preset.refUnit,
+        caloriesPerRef: preset.caloriesPerRef,
+        proteinPerRef: preset.proteinPerRef,
+        carbsPerRef: preset.carbsPerRef,
+        fatsPerRef: preset.fatsPerRef,
+        fiberPerRef: preset.fiberPerRef,
+        unitConversions: preset.conversions,
+      );
+      if (calc.isVerified) {
+        _caloriesController.text = '${calc.calories}';
+        _proteinController.text = calc.proteinGrams.toStringAsFixed(1);
+        _carbsGrams = calc.carbsGrams;
+        _fatsGrams = calc.fatsGrams;
+        _fibreGrams = calc.fiberGrams;
+        final factor = calc.multiplier ??
+            (preset.caloriesPerRef > 0
+                ? calc.calories / preset.caloriesPerRef
+                : 1.0);
+        _syncMicros(preset.label, factor);
+        _calcStatusNote =
+            'Auto-calculated all nutrients from "${preset.label}" ($_selectedSize)';
         return;
       }
     }
 
     // Standard per-unit portion scaling for free-text custom foods
-    final normUnit = FoodMeasurementUnits.normalize(_selectedUnit);
     final def = _unitNutritionDefaults[normUnit] ??
         _unitNutritionDefaults[FoodMeasurementUnits.servings]!;
-    final sizeFactor = _selectedSize == 'Small'
-        ? 0.8
-        : (_selectedSize == 'Large' ? 1.25 : 1.0);
     final mult = (qty / def['ref']!) * sizeFactor;
     final cal = (def['kcal']! * mult).round();
     final pro = ((def['p']! * mult) * 10).round() / 10.0;
@@ -626,7 +823,9 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
     _syncMicros(rawName, mult);
     _calcStatusNote = rawName.isEmpty
         ? 'Enter food name, quantity & measuring unit to auto-calculate nutrients.'
-        : 'Estimated for $qty ${FoodMeasurementUnits.shortLabel(normUnit)} (editable below)';
+        : recipeMissingUnitConv != null
+            ? 'Estimated for $qty ${FoodMeasurementUnits.shortLabel(normUnit)} (no ${FoodMeasurementUnits.shortLabel(normUnit)} conversion for ${recipeMissingUnitConv.name}; editable below)'
+            : 'Estimated for $qty ${FoodMeasurementUnits.shortLabel(normUnit)} (editable below)';
   }
 
   void _applyQuickPreset(_QuickPreset preset) {
@@ -1011,6 +1210,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                           controller: _nameController,
                           onChanged: (_) => setState(() {
                             _manualNutritionOverride = false;
+                            _userToggledContext = false;
                             _recalculateNutrients();
                           }),
                           decoration: InputDecoration(
@@ -1025,6 +1225,8 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                                       _nameController.clear();
                                       setState(() {
                                         _manualNutritionOverride = false;
+                                        _userToggledContext = false;
+                                        _isHotelMode = false;
                                         _recalculateNutrients();
                                       });
                                     },
@@ -1046,63 +1248,137 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                         ),
                         Builder(
                           builder: (_) {
+                            final hhMatches = IndianHomeHotelNutritionData.search(
+                              _nameController.text,
+                              limit: 5,
+                            );
                             final recipes =
-                                ref.watch(cloudCustomRecipesProvider).value ??
-                                    const <ClinicalRecipeModel>[];
+                                ref.watch(clinicalRecipesProvider).value ??
+                                    ClinicalRecipesData.recipes;
                             final matches = _matchingLibrarySuggestions(
                               _nameController.text,
                               recipes,
                             );
-                            if (matches.isEmpty ||
-                                _nameController.text.trim().toLowerCase() ==
-                                    matches.first.name.toLowerCase()) {
+                            if (hhMatches.isEmpty && matches.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            final typedLower =
+                                _nameController.text.trim().toLowerCase();
+                            if (hhMatches.isNotEmpty &&
+                                typedLower == hhMatches.first.name.toLowerCase()) {
+                              return const SizedBox.shrink();
+                            }
+                            if (hhMatches.isEmpty &&
+                                matches.isNotEmpty &&
+                                typedLower == matches.first.name.toLowerCase()) {
                               return const SizedBox.shrink();
                             }
                             return Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: SizedBox(
                                 height: 34,
-                                child: ListView.separated(
+                                child: ListView(
                                   scrollDirection: Axis.horizontal,
-                                  itemCount: matches.length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(width: 6),
-                                  itemBuilder: (_, idx) {
-                                    final r = matches[idx];
-                                    return ActionChip(
-                                      label: Text(
-                                        '${r.name} • ${r.calories} kcal',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: textColor,
-                                        ),
-                                      ),
-                                      backgroundColor:
-                                          primaryColor.withValues(alpha: 0.08),
-                                      side: BorderSide(
-                                        color: primaryColor.withValues(alpha: 0.25),
-                                      ),
-                                      onPressed: () {
-                                        HapticFeedback.selectionClick();
-                                        setState(() {
-                                          _manualNutritionOverride = false;
-                                          _nameController.text = r.name;
-                                          _qtyController.text = r
-                                                      .effectiveReferenceQuantity ==
-                                                  r.effectiveReferenceQuantity
-                                                      .roundToDouble()
-                                              ? r.effectiveReferenceQuantity
-                                                  .toInt()
-                                                  .toString()
-                                              : r.effectiveReferenceQuantity
-                                                  .toString();
-                                          _selectedUnit = r.effectiveReferenceUnit;
-                                          _recalculateNutrients();
-                                        });
-                                      },
-                                    );
-                                  },
+                                  children: [
+                                    ...hhMatches.map((hh) => Padding(
+                                          padding:
+                                              const EdgeInsets.only(right: 6),
+                                          child: ActionChip(
+                                            label: Text(
+                                              '${hh.name} • ${hh.kcal} kcal (${hh.standardPortionLabel})',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: textColor,
+                                              ),
+                                            ),
+                                            backgroundColor: primaryColor
+                                                .withValues(alpha: 0.08),
+                                            side: BorderSide(
+                                              color: primaryColor
+                                                  .withValues(alpha: 0.25),
+                                            ),
+                                            onPressed: () {
+                                              HapticFeedback.selectionClick();
+                                              setState(() {
+                                                _manualNutritionOverride =
+                                                    false;
+                                                _userToggledContext = false;
+                                                _nameController.text = hh.name;
+                                                _qtyController.text = hh
+                                                            .defaultUnitQty ==
+                                                        hh.defaultUnitQty
+                                                            .roundToDouble()
+                                                    ? hh.defaultUnitQty
+                                                        .toInt()
+                                                        .toString()
+                                                    : hh.defaultUnitQty
+                                                        .toString();
+                                                _selectedUnit = hh.defaultUnit;
+                                                _isHotelMode = hh.context ==
+                                                    FoodSourceContext.hotel;
+                                                _recalculateNutrients();
+                                              });
+                                            },
+                                          ),
+                                        )),
+                                    ...matches
+                                        .where((r) => !hhMatches.any((hh) =>
+                                            hh.name.toLowerCase() ==
+                                            r.name.toLowerCase()))
+                                        .map((r) => Padding(
+                                              padding: const EdgeInsets.only(
+                                                  right: 6),
+                                              child: ActionChip(
+                                                label: Text(
+                                                  '${r.name} • ${r.calories} kcal',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: textColor,
+                                                  ),
+                                                ),
+                                                backgroundColor: primaryColor
+                                                    .withValues(alpha: 0.08),
+                                                side: BorderSide(
+                                                  color: primaryColor
+                                                      .withValues(alpha: 0.25),
+                                                ),
+                                                onPressed: () {
+                                                  HapticFeedback
+                                                      .selectionClick();
+                                                  setState(() {
+                                                    _manualNutritionOverride =
+                                                        false;
+                                                    _userToggledContext = false;
+                                                    _nameController.text =
+                                                        r.name;
+                                                    _qtyController.text = r
+                                                                .effectiveReferenceQuantity ==
+                                                            r.effectiveReferenceQuantity
+                                                                .roundToDouble()
+                                                        ? r
+                                                            .effectiveReferenceQuantity
+                                                            .toInt()
+                                                            .toString()
+                                                        : r
+                                                            .effectiveReferenceQuantity
+                                                            .toString();
+                                                    final refUnit = r
+                                                        .effectiveReferenceUnit;
+                                                    _selectedUnit =
+                                                        FoodMeasurementUnits.all
+                                                                .contains(
+                                                                    refUnit)
+                                                            ? refUnit
+                                                            : FoodMeasurementUnits
+                                                                .servings;
+                                                    _recalculateNutrients();
+                                                  });
+                                                },
+                                              ),
+                                            )),
+                                  ],
                                 ),
                               ),
                             );
@@ -1145,44 +1421,56 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                             const SizedBox(width: 8),
                             Expanded(
                               flex: 3,
-                              child: DropdownButtonFormField<String>(
-                                initialValue: _selectedUnit,
-                                isExpanded: true,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: textColor,
-                                ),
-                                decoration: InputDecoration(
-                                  labelText: 'Unit',
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 14),
-                                  filled: true,
-                                  fillColor: isDark
-                                      ? Colors.grey.withValues(alpha: 0.08)
-                                      : const Color(0xFFFAFAFA),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: BorderSide(color: borderColor),
-                                  ),
-                                ),
-                                items: FoodMeasurementUnits.all.map((u) {
-                                  return DropdownMenuItem(
-                                    value: u,
-                                    child: Text(
-                                      FoodMeasurementUnits.displayLabel(u),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                              child: Builder(
+                                builder: (_) {
+                                  final allowedUnits =
+                                      _matchedHomeHotelEntry?.allowedUnits ??
+                                          FoodMeasurementUnits.all;
+                                  final dropdownUnit =
+                                      allowedUnits.contains(_selectedUnit)
+                                          ? _selectedUnit
+                                          : allowedUnits.first;
+                                  return DropdownButtonFormField<String>(
+                                    key: ValueKey('$dropdownUnit-${allowedUnits.length}'),
+                                    initialValue: dropdownUnit,
+                                    isExpanded: true,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: textColor,
                                     ),
+                                    decoration: InputDecoration(
+                                      labelText: 'Unit',
+                                      contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 14),
+                                      filled: true,
+                                      fillColor: isDark
+                                          ? Colors.grey.withValues(alpha: 0.08)
+                                          : const Color(0xFFFAFAFA),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                        borderSide: BorderSide(color: borderColor),
+                                      ),
+                                    ),
+                                    items: allowedUnits.map((u) {
+                                      return DropdownMenuItem(
+                                        value: u,
+                                        child: Text(
+                                          FoodMeasurementUnits.displayLabel(u),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      );
+                                    }).toList(),
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        setState(() {
+                                          _selectedUnit = val;
+                                          _manualNutritionOverride = false;
+                                          _recalculateNutrients();
+                                        });
+                                      }
+                                    },
                                   );
-                                }).toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() {
-                                      _selectedUnit = val;
-                                      _manualNutritionOverride = false;
-                                      _recalculateNutrients();
-                                    });
-                                  }
                                 },
                               ),
                             ),
@@ -1283,6 +1571,69 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                                       fontSize: 11.5,
                                       fontWeight:
                                           isSel ? FontWeight.bold : FontWeight.w500,
+                                      color: isSel ? Colors.white : textColor,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Source Context Toggle: Home vs. Hotel / Restaurant
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Text(
+                                'Source:',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: textColor,
+                                ),
+                              ),
+                            ),
+                            ...[
+                              (label: 'Home', isHotel: false),
+                              (label: 'Hotel / Restaurant', isHotel: true),
+                            ].map((opt) {
+                              final isSel = _isHotelMode == opt.isHotel;
+                              return InkWell(
+                                onTap: () => setState(() {
+                                  _isHotelMode = opt.isHotel;
+                                  _userToggledContext = true;
+                                  _manualNutritionOverride = false;
+                                  _recalculateNutrients();
+                                }),
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: isSel
+                                        ? primaryColor
+                                        : (isDark
+                                            ? Colors.grey.withValues(alpha: 0.12)
+                                            : const Color(0xFFF3F4F6)),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isSel
+                                          ? primaryColor
+                                          : borderColor.withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    opt.label,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: isSel
+                                          ? FontWeight.bold
+                                          : FontWeight.w500,
                                       color: isSel ? Colors.white : textColor,
                                     ),
                                   ),
@@ -1396,13 +1747,14 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                               ),
                               Builder(
                                 builder: (_) {
-                                  final micro = MicronutrientsReferenceData
-                                      .resolveForFoodName(
-                                    _matchedRecipe?.name ?? _nameController.text,
-                                  )?.scaled(_microScaleFactor);
-                                  if (micro == null || micro.nonEmptyBadges.isEmpty) {
+                                  final matched = _matchedRecipe;
+                                  if (matched == null ||
+                                      !matched.showMicronutrients ||
+                                      matched.visibleMicronutrientBadges.isEmpty) {
                                     return const SizedBox.shrink();
                                   }
+                                  final badges =
+                                      matched.visibleMicronutrientBadges;
                                   return Padding(
                                     padding: const EdgeInsets.only(top: 10),
                                     child: Container(
@@ -1419,7 +1771,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Reliable Micronutrients (${micro.matchedFoodLabel})',
+                                            'Key Micronutrients (${matched.name})',
                                             style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w700,
@@ -1430,7 +1782,7 @@ class _AddComboItemModalState extends ConsumerState<AddComboItemModal> {
                                           Wrap(
                                             spacing: 6,
                                             runSpacing: 6,
-                                            children: micro.nonEmptyBadges
+                                            children: badges
                                                 .map(
                                                   (b) => Container(
                                                     padding:

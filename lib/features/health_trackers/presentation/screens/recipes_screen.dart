@@ -398,6 +398,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                             ? Image.network(
                                 recipe.resolvedImage,
                                 fit: BoxFit.cover,
+                                cacheWidth: 420,
                                 errorBuilder: (context, error, stackTrace) =>
                                     Center(
                                   child: Icon(
@@ -410,6 +411,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                             : Image.asset(
                                 recipe.resolvedImage,
                                 fit: BoxFit.cover,
+                                cacheWidth: 420,
                                 errorBuilder: (context, error, stackTrace) =>
                                     Center(
                                   child: Icon(

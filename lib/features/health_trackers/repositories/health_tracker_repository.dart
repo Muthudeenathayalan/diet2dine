@@ -18,11 +18,11 @@ class HealthTrackerRepository {
   HealthTrackerRepository(this._firestore);
 
   // Weight
-  Stream<List<WeightLog>> streamWeightLogs(String userId) {
+  Stream<List<WeightLog>> streamWeightLogs(String userId, {int limit = 365}) {
     return _firestore
         .collection('weight_logs')
         .where('userId', isEqualTo: userId)
-        .limit(60)
+        .limit(limit)
         .snapshots()
         .map((snap) {
           final list =
@@ -59,6 +59,19 @@ class HealthTrackerRepository {
     });
   }
 
+  Future<void> deleteWeightLog(String logId, {String? userId}) async {
+    await _firestore.collection('weight_logs').doc(logId).delete();
+    if (userId != null && userId.isNotEmpty) {
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('weight_logs')
+          .doc(logId)
+          .delete()
+          .catchError((_) {});
+    }
+  }
+
   // Water (index-free userId query + local date match so missing day docs return null cleanly)
   Stream<WaterLog?> streamTodayWater(String userId, String date) {
     return _firestore
@@ -74,7 +87,7 @@ class HealthTrackerRepository {
         });
   }
 
-  Stream<List<WaterLog>> streamWaterHistory(String userId, {int limit = 30}) {
+  Stream<List<WaterLog>> streamWaterHistory(String userId, {int limit = 365}) {
     return _firestore
         .collection('water_logs')
         .where('userId', isEqualTo: userId)
@@ -159,7 +172,7 @@ class HealthTrackerRepository {
         });
   }
 
-  Stream<List<StepLog>> streamStepHistory(String userId, {int limit = 30}) {
+  Stream<List<StepLog>> streamStepHistory(String userId, {int limit = 365}) {
     return _firestore
         .collection('step_logs')
         .where('userId', isEqualTo: userId)
@@ -224,7 +237,7 @@ class HealthTrackerRepository {
         });
   }
 
-  Stream<List<SleepLog>> streamSleepHistory(String userId, {int limit = 30}) {
+  Stream<List<SleepLog>> streamSleepHistory(String userId, {int limit = 365}) {
     return _firestore
         .collection('sleep_logs')
         .where('userId', isEqualTo: userId)
@@ -246,12 +259,21 @@ class HealthTrackerRepository {
         .set(log.toMap(), SetOptions(merge: true));
   }
 
+  Future<void> deleteSleepLog({
+    required String logId,
+    required String userId,
+    required String date,
+  }) async {
+    final docId = logId.isNotEmpty ? logId : '${userId}_$date';
+    await _firestore.collection('sleep_logs').doc(docId).delete();
+  }
+
   // BGL (Blood Glucose Level)
-  Stream<List<BglLog>> streamBglLogs(String userId) {
+  Stream<List<BglLog>> streamBglLogs(String userId, {int limit = 365}) {
     return _firestore
         .collection('bgl_logs')
         .where('userId', isEqualTo: userId)
-        .limit(60)
+        .limit(limit)
         .snapshots()
         .map((snap) {
           final list =
@@ -663,7 +685,7 @@ class HealthTrackerRepository {
   }
 
   // Workout Activity Logs
-  Stream<List<WorkoutLogEntry>> streamWorkoutLogs(String userId, {int limit = 60}) {
+  Stream<List<WorkoutLogEntry>> streamWorkoutLogs(String userId, {int limit = 365}) {
     return _firestore
         .collection('workout_logs')
         .where('userId', isEqualTo: userId)

@@ -20,6 +20,7 @@ class HelpRequestRepository {
     return _firestore
         .collection('help_requests')
         .where('userId', isEqualTo: userId)
+        .limit(100)
         .snapshots()
         .map((snapshot) {
           final list = snapshot.docs
@@ -47,6 +48,7 @@ class HelpRequestRepository {
         streamForPatient: (pid) => _firestore
             .collection('help_requests')
             .where('userId', isEqualTo: pid)
+            .limit(50)
             .snapshots()
             .map(
               (snapshot) => snapshot.docs
@@ -56,7 +58,11 @@ class HelpRequestRepository {
         sortBy: sortRequests,
       );
     }
-    return _firestore.collection('help_requests').snapshots().map((snapshot) {
+    return _firestore
+        .collection('help_requests')
+        .limit(150)
+        .snapshots()
+        .map((snapshot) {
       final list = snapshot.docs
           .map((doc) => HelpRequestModel.fromMap(doc.data(), doc.id))
           .toList();

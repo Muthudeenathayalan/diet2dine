@@ -10,6 +10,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/food_image_avatar.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../data/food_image_catalog.dart';
+import '../../data/indian_food_composition_data.dart';
 import '../../data/micronutrients_reference_data.dart';
 import '../../models/clinical_recipe_model.dart';
 import '../../models/meal_combo_models.dart';
@@ -406,6 +407,67 @@ class _AdminFoodLibraryScreenState
                       hintText: 'e.g. ABC Beet-Carrot Juice or Idli & Sambar',
                     ),
                   ),
+                  Builder(
+                    builder: (_) {
+                      final q = nameCtrl.text.trim();
+                      if (q.length < 2) return const SizedBox.shrink();
+                      final matches =
+                          IndianFoodCompositionData.search(q, limit: 5);
+                      if (matches.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: matches.map((entry) {
+                            return ActionChip(
+                              label: Text(
+                                'Auto-fill (100g): ${entry.dishName} (${entry.caloriesPer100g.round()} kcal)',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              onPressed: () {
+                                setDialogState(() {
+                                  nameCtrl.text = entry.dishName;
+                                  refUnit = FoodMeasurementUnits.g;
+                                  refQtyCtrl.text = '100';
+                                  portionCtrl.text = '100 g';
+                                  calCtrl.text =
+                                      '${entry.caloriesPer100g.round()}';
+                                  proCtrl.text =
+                                      entry.proteinPer100g.toStringAsFixed(1);
+                                  carbCtrl.text =
+                                      entry.carbsPer100g.toStringAsFixed(1);
+                                  fatCtrl.text =
+                                      entry.fatsPer100g.toStringAsFixed(1);
+                                  fiberCtrl.text =
+                                      entry.fibrePer100g.toStringAsFixed(1);
+                                  microCtrls['Iron (mg)']?.text =
+                                      entry.ironMgPer100g.toStringAsFixed(1);
+                                  microCtrls['Calcium (mg)']?.text =
+                                      entry.calciumMgPer100g.toStringAsFixed(1);
+                                  microCtrls['Sodium (mg)']?.text =
+                                      entry.sodiumMgPer100g.toStringAsFixed(1);
+                                  if (entry.vitaminCMgPer100g != null) {
+                                    microCtrls['Vitamin C (mg)']?.text = entry
+                                        .vitaminCMgPer100g!
+                                        .toStringAsFixed(1);
+                                  }
+                                  if (entry.folateMcgPer100g != null) {
+                                    microCtrls['Folate (mcg)']?.text = entry
+                                        .folateMcgPer100g!
+                                        .toStringAsFixed(1);
+                                  }
+                                  testUnit = FoodMeasurementUnits.g;
+                                  testQty = 100;
+                                  testQtyCtrl.text = '100';
+                                });
+                              },
+                            );
+                          }).toList(),
+                        ),
+                      );
+                    },
+                  ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: _categories
@@ -603,13 +665,31 @@ class _AdminFoodLibraryScreenState
                         hasVerifiedNutrition: isVerified,
                         unitConversions: conversions,
                       );
-                      final baseMacroScale = calsVal > 0 && preview.isVerified
-                          ? preview.calories / calsVal
+                      final baseMacroScale = preview.isVerified
+                          ? (preview.multiplier ??
+                              (calsVal > 0 ? preview.calories / calsVal : 1.0))
                           : 1.0;
-                      final microProfile =
-                          MicronutrientsReferenceData.resolveForFoodName(
-                        nameCtrl.text,
-                      )?.scaled(baseMacroScale);
+                      final enteredMicroBadges = <({String label, String value})>[];
+                      microCtrls.forEach((k, ctrl) {
+                        final raw = double.tryParse(ctrl.text.trim());
+                        if (raw != null && raw > 0) {
+                          final scaled = ((raw * baseMacroScale) * 10).round() / 10.0;
+                          final parts = k.split(' (');
+                          final label = parts.first;
+                          final unit = parts.length > 1
+                              ? parts[1].replaceAll(')', '')
+                              : '';
+                          enteredMicroBadges.add((
+                            label: label,
+                            value: unit.isEmpty ? '$scaled' : '$scaled $unit',
+                          ));
+                        }
+                      });
+                      final microProfile = enteredMicroBadges.isEmpty
+                          ? MicronutrientsReferenceData.resolveForFoodName(
+                              nameCtrl.text,
+                            )?.scaled(baseMacroScale)
+                          : null;
 
                       return Container(
                         padding: const EdgeInsets.all(12),
@@ -688,7 +768,26 @@ class _AdminFoodLibraryScreenState
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            if (microProfile != null &&
+                            if (enteredMicroBadges.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: enteredMicroBadges
+                                    .map(
+                                      (b) => Chip(
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(
+                                          '${b.label}: ${b.value}',
+                                          style: const TextStyle(fontSize: 10.5),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ] else if (microProfile != null &&
                                 microProfile.nonEmptyBadges.isNotEmpty) ...[
                               const SizedBox(height: 6),
                               Wrap(
@@ -1578,6 +1677,7 @@ class _AdminFoodLibraryScreenState
                                               recipe.resolvedImage,
                                               width: 64,
                                               height: 64,
+                                              cacheWidth: 160,
                                               fit: BoxFit.cover,
                                               errorBuilder: (context, error, stackTrace) => Center(
                                                 child: Icon(
@@ -1591,6 +1691,7 @@ class _AdminFoodLibraryScreenState
                                               recipe.resolvedImage,
                                               width: 64,
                                               height: 64,
+                                              cacheWidth: 160,
                                               fit: BoxFit.cover,
                                               errorBuilder: (context, error, stackTrace) => Center(
                                                 child: Icon(

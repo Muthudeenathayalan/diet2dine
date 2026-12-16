@@ -142,6 +142,7 @@ class MealCard extends StatelessWidget {
                             ? Image.network(
                                 meal.imageUrl!,
                                 fit: BoxFit.cover,
+                                cacheWidth: 720,
                                 errorBuilder: (context, error, stackTrace) =>
                                     Container(
                                   color: AppColors.peachSurface,
@@ -157,6 +158,7 @@ class MealCard extends StatelessWidget {
                             : Image.asset(
                                 meal.imageUrl!,
                                 fit: BoxFit.cover,
+                                cacheWidth: 720,
                                 errorBuilder: (context, error, stackTrace) =>
                                     Container(
                                   color: AppColors.peachSurface,
@@ -488,6 +490,7 @@ class MealCard extends StatelessWidget {
                                   ? Image.network(
                                       meal.imageUrl!,
                                       fit: BoxFit.cover,
+                                      cacheWidth: 200,
                                       errorBuilder: (context, error, stackTrace) =>
                                           Container(
                                         color: AppColors.peachSurface,
@@ -501,6 +504,7 @@ class MealCard extends StatelessWidget {
                                   : Image.asset(
                                       meal.imageUrl!,
                                       fit: BoxFit.cover,
+                                      cacheWidth: 200,
                                       errorBuilder: (context, error, stackTrace) =>
                                           Container(
                                         color: AppColors.peachSurface,

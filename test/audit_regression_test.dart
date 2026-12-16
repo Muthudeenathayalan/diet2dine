@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:diet2dine/core/firebase/firebase_config.dart';
 import 'package:diet2dine/core/widgets/dietitian_care_card.dart';
 import 'package:diet2dine/features/admin_dashboard/presentation/screens/admin_reports_billing_screen.dart';
+import 'package:diet2dine/features/admin_dashboard/presentation/widgets/patient_analytics_insights_card.dart';
 import 'package:diet2dine/features/admin_dashboard/repositories/admin_portal_repository.dart';
 import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
 import 'package:diet2dine/features/auth/models/user_model.dart';
 import 'package:diet2dine/features/auth/services/account_deletion_service.dart';
 import 'package:diet2dine/features/diet_plans/controllers/diet_plan_controller.dart';
+import 'package:diet2dine/features/diet_plans/data/indian_food_composition_data.dart';
 import 'package:diet2dine/features/diet_plans/models/clinical_recipe_model.dart';
 import 'package:diet2dine/features/diet_plans/models/diet_plan_model.dart';
 import 'package:diet2dine/features/diet_plans/models/meal_model.dart';
@@ -660,6 +662,80 @@ void main() {
       expect(visible.visibleMicronutrientBadges.length, 2);
       expect(visible.visibleMicronutrientBadges.first.label, 'Iron');
       expect(visible.visibleMicronutrientBadges.first.value, '3.2 mg');
+    });
+
+    test('IndianFoodCompositionData scales Chapati 3 pieces differently by Small/Medium/Large size', () {
+      final chapati = IndianFoodCompositionData.resolve('Chapati');
+      expect(chapati, isNotNull);
+      final small = chapati!.calculateFor(
+        quantity: 3,
+        unit: 'pieces',
+        sizeFactor: 0.8,
+      );
+      final medium = chapati.calculateFor(
+        quantity: 3,
+        unit: 'pieces',
+        sizeFactor: 1.0,
+      );
+      final large = chapati.calculateFor(
+        quantity: 3,
+        unit: 'pieces',
+        sizeFactor: 1.25,
+      );
+
+      expect(small.calories, lessThan(medium.calories));
+      expect(medium.calories, lessThan(large.calories));
+      expect(small.protein, lessThan(medium.protein));
+      expect(medium.protein, lessThan(large.protein));
+    });
+
+    testWidgets('PatientAnalyticsInsightsCard ignores Self Food Log diary_ entries and shows No Plan when activePlan is null', (tester) async {
+      const patient = UserModel(
+        uid: 'p_no_plan',
+        displayName: 'Test Patient',
+        email: 'patient@example.com',
+        role: 'patient',
+      );
+      final diaryLog = MealLogModel(
+        id: '2026-12-15_diary_breakfast',
+        userId: 'p_no_plan',
+        planId: 'self_food_diary',
+        planVersion: 1,
+        mealId: 'diary_breakfast',
+        mealName: 'Breakfast',
+        localDate: '2026-12-15',
+        completed: true,
+        completedAt: DateTime(2026, 12, 15, 9, 0),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PatientAnalyticsInsightsCard(
+                patient: patient,
+                activePlan: null,
+                todayMealLogs: {'diary_breakfast': diaryLog},
+                recentDailyLogs: const [],
+                todayWater: null,
+                todaySteps: null,
+                todaySleep: null,
+                weightLogs: const [],
+                targetWeightKg: 0,
+                bglLogs: const [],
+                onOpenPatientLogs: () {},
+                onOpenDietEditor: () {},
+                onLogVitalsOrData: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No Plan'), findsOneWidget);
+      expect(find.text('Awaiting admin plan'), findsOneWidget);
+      expect(find.text('1/4 meals'), findsNothing);
     });
   });
 }

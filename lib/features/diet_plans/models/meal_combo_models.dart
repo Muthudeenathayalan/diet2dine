@@ -288,6 +288,7 @@ class NutritionCalculationResult {
   final bool isVerified;
   final bool needsReferenceConversion;
   final String? missingReason;
+  final double? multiplier;
 
   const NutritionCalculationResult({
     required this.calories,
@@ -298,6 +299,7 @@ class NutritionCalculationResult {
     required this.isVerified,
     this.needsReferenceConversion = false,
     this.missingReason,
+    this.multiplier,
   });
 }
 
@@ -480,6 +482,7 @@ class FoodNutritionCalculator {
       fatsGrams: _round1(max(0.0, fatsPerRef * multiplier)),
       fiberGrams: _round1(max(0.0, fiberPerRef * multiplier)),
       isVerified: true,
+      multiplier: multiplier,
     );
   }
 }

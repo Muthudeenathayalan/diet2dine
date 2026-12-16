@@ -270,13 +270,17 @@ class PrintableDietSheetModal extends StatelessWidget {
                                         Icon(Icons.local_hospital_rounded,
                                             color: primaryColor, size: 20),
                                         const SizedBox(width: 6),
-                                        Text(
-                                          'DIET2DINE CLINICAL CARE',
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w900,
-                                            color: primaryColor,
-                                            letterSpacing: 1.2,
+                                        Flexible(
+                                          child: Text(
+                                            'DIET2DINE CLINICAL CARE',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: primaryColor,
+                                              letterSpacing: 1.0,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -292,6 +296,7 @@ class PrintableDietSheetModal extends StatelessWidget {
                                   ],
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 4),

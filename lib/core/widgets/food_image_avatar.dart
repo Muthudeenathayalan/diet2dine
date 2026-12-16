@@ -1,10 +1,29 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
 /// Cached food item thumbnail widget supporting bundled `assets/...` images,
 /// network URLs with `cacheWidth` memory efficiency, and a clean placeholder fallback.
 class FoodImageAvatar extends StatelessWidget {
+  static final Map<String, Uint8List> _base64Cache = <String, Uint8List>{};
+
+  static Uint8List? _decodeCachedBase64(String dataUri) {
+    final key = '${dataUri.length}_${dataUri.hashCode}';
+    final cached = _base64Cache[key];
+    if (cached != null) return cached;
+    try {
+      final bytes = base64Decode(dataUri.split('base64,').last);
+      if (_base64Cache.length >= 64) {
+        _base64Cache.remove(_base64Cache.keys.first);
+      }
+      _base64Cache[key] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
   final String? imageUrl;
   final String foodName;
   final double size;
@@ -36,8 +55,8 @@ class FoodImageAvatar extends StatelessWidget {
         errorBuilder: (_, _, _) => _placeholder(),
       );
     } else if (trimmed.startsWith('data:image/') && trimmed.contains('base64,')) {
-      try {
-        final bytes = base64Decode(trimmed.split('base64,').last);
+      final bytes = _decodeCachedBase64(trimmed);
+      if (bytes != null) {
         child = Image.memory(
           bytes,
           width: size,
@@ -46,7 +65,7 @@ class FoodImageAvatar extends StatelessWidget {
           cacheWidth: cachePx,
           errorBuilder: (_, _, _) => _placeholder(),
         );
-      } catch (_) {
+      } else {
         child = _placeholder();
       }
     } else {

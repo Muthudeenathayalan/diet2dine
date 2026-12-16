@@ -8,6 +8,7 @@ import 'package:diet2dine/core/widgets/nourish_card.dart';
 import 'package:diet2dine/core/widgets/nourish_text_field.dart';
 import 'package:diet2dine/features/auth/controllers/auth_controller.dart';
 import 'package:diet2dine/features/health_trackers/controllers/health_tracker_controllers.dart';
+import 'package:diet2dine/features/health_trackers/models/health_tracker_models.dart';
 import 'package:diet2dine/features/health_trackers/repositories/health_tracker_repository.dart';
 
 class WeightTrackerScreen extends ConsumerWidget {
@@ -392,7 +393,7 @@ class WeightTrackerScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  if (log.userId != 'demo_martha_72')
+                                  if (log.userId != 'demo_martha_72') ...[
                                     IconButton(
                                       icon: const Icon(
                                         Icons.edit_outlined,
@@ -407,6 +408,20 @@ class WeightTrackerScreen extends ConsumerWidget {
                                         log.weightKg,
                                       ),
                                     ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18,
+                                        color: Colors.redAccent,
+                                      ),
+                                      tooltip: 'Delete weight entry',
+                                      onPressed: () => _confirmDeleteWeight(
+                                        context,
+                                        ref,
+                                        log,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ],
@@ -423,5 +438,51 @@ class WeightTrackerScreen extends ConsumerWidget {
     ),
   ),
 );
+  }
+
+  Future<void> _confirmDeleteWeight(
+    BuildContext context,
+    WidgetRef ref,
+    WeightLog log,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Weight Log'),
+        content: Text(
+          'Delete ${log.weightKg.toStringAsFixed(1)} kg logged on ${DateFormat('MMM d, yyyy').format(log.timestamp)}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(healthTrackerRepositoryProvider).deleteWeightLog(
+            log.id,
+            userId: log.userId,
+          );
+      ref.invalidate(weightLogsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Weight entry deleted.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete weight entry: $e')),
+        );
+      }
+    }
   }
 }

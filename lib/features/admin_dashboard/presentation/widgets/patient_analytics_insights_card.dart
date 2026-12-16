@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/admin_colors.dart';
@@ -153,7 +154,7 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'At-a-glance adherence gauges, 7-day compliance trend, and prioritized next steps for ${patient.displayName}.',
+                      'As of ${DateFormat('d MMM yyyy').format(DateTime.now())} • Adherence gauges, 7-day compliance trend, and next steps for ${patient.displayName}.',
                       style: AppTypography.caption(
                         fontSize: 13.5,
                         color: AdminColors.textSecondary,
@@ -554,10 +555,13 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
       final dt = now.subtract(Duration(days: offset));
       final dateStr = DateFormat('yyyy-MM-dd').format(dt);
       final dayLabel = DateFormat('E').format(dt);
+      final dateLabel = DateFormat('d MMM').format(dt);
       if (dateStr == todayStr) {
         final pct =
             todayTotal > 0 ? (todayCompleted / todayTotal).clamp(0.0, 1.0) : 0.0;
-        points.add(_DayBarPoint(dayLabel, pct, '$todayCompleted/$todayTotal'));
+        points.add(
+          _DayBarPoint(dayLabel, dateLabel, pct, '$todayCompleted/$todayTotal'),
+        );
       } else {
         final match = byDate[dateStr];
         if (match != null && match.totalMealCount > 0) {
@@ -566,12 +570,13 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
           points.add(
             _DayBarPoint(
               dayLabel,
+              dateLabel,
               pct,
               '${match.completedMealCount}/${match.totalMealCount}',
             ),
           );
         } else {
-          points.add(_DayBarPoint(dayLabel, 0.0, '0'));
+          points.add(_DayBarPoint(dayLabel, dateLabel, 0.0, '0'));
         }
       }
     }
@@ -636,9 +641,19 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${(pt.ratio * 100).round()}%',
+                        pt.dateLabel,
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 10,
+                          color: AdminColors.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        pt.countLabel == '0'
+                            ? '0%'
+                            : '${(pt.ratio * 100).round()}% (${pt.countLabel})',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
                           color: AdminColors.textSecondary,
                         ),
                       ),
@@ -653,106 +668,9 @@ class PatientAnalyticsInsightsCard extends StatelessWidget {
   }
 
   Widget _buildWeightTrendBox() {
-    final sorted = List<WeightLog>.from(weightLogs)
-      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-    final recent = sorted.length > 7 ? sorted.sublist(sorted.length - 7) : sorted;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AdminColors.background,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AdminColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Weight Trajectory',
-                  style: AppTypography.title(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Target: ${targetWeightKg.toStringAsFixed(1)} kg',
-                style: AppTypography.caption(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: AdminColors.primary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          if (recent.length >= 2) ...[
-            SizedBox(
-              height: 150,
-              child: CustomPaint(
-                painter: _WeightSparklinePainter(
-                  weights: recent.map((w) => w.weightKg).toList(),
-                  targetWeight: targetWeightKg,
-                ),
-                child: const SizedBox.expand(),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Start: ${recent.first.weightKg.toStringAsFixed(1)} kg',
-                  style: AppTypography.caption(fontSize: 12),
-                ),
-                Text(
-                  'Latest: ${recent.last.weightKg.toStringAsFixed(1)} kg',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.bold,
-                    color: AdminColors.primary,
-                  ),
-                ),
-              ],
-            ),
-          ] else
-            SizedBox(
-              height: 170,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.show_chart_rounded,
-                      size: 36,
-                      color: AdminColors.textSecondary,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      recent.length == 1
-                          ? 'Latest weight: ${recent.first.weightKg.toStringAsFixed(1)} kg'
-                          : 'No weight logs recorded yet',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Log at least 2 entries to view trend curve.',
-                      style: AppTypography.caption(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
+    return _WeightTrajectoryBox(
+      weightLogs: weightLogs,
+      targetWeightKg: targetWeightKg,
     );
   }
 
@@ -996,10 +914,11 @@ class _RingGaugePainter extends CustomPainter {
 
 class _DayBarPoint {
   final String dayLabel;
+  final String dateLabel;
   final double ratio;
   final String countLabel;
 
-  _DayBarPoint(this.dayLabel, this.ratio, this.countLabel);
+  _DayBarPoint(this.dayLabel, this.dateLabel, this.ratio, this.countLabel);
 }
 
 class _AdherenceBarChartPainter extends CustomPainter {
@@ -1143,12 +1062,230 @@ class _WeightSparklinePainter extends CustomPainter {
       ..color = AdminColors.primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
-    for (final pt in points) {
+    for (int i = 0; i < points.length; i++) {
+      final pt = points[i];
       canvas.drawCircle(pt, 4.5, dotFill);
       canvas.drawCircle(pt, 4.5, dotStroke);
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: weights[i].toStringAsFixed(1),
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: AdminColors.textMain,
+          ),
+        ),
+        textDirection: ui.TextDirection.ltr,
+      )..layout();
+      final labelY =
+          (pt.dy - tp.height - 6) < 0 ? pt.dy + 7 : pt.dy - tp.height - 6;
+      final labelX = (pt.dx - tp.width / 2).clamp(0.0, size.width - tp.width);
+      tp.paint(canvas, Offset(labelX, labelY));
     }
   }
 
   @override
   bool shouldRepaint(covariant _WeightSparklinePainter oldDelegate) => true;
+}
+
+class _WeightTrajectoryBox extends StatefulWidget {
+  final List<WeightLog> weightLogs;
+  final double targetWeightKg;
+
+  const _WeightTrajectoryBox({
+    required this.weightLogs,
+    required this.targetWeightKg,
+  });
+
+  @override
+  State<_WeightTrajectoryBox> createState() => _WeightTrajectoryBoxState();
+}
+
+class _WeightTrajectoryBoxState extends State<_WeightTrajectoryBox> {
+  int _entryLimit = 7;
+
+  @override
+  Widget build(BuildContext context) {
+    final sorted = List<WeightLog>.from(widget.weightLogs)
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    final recent = (_entryLimit > 0 && sorted.length > _entryLimit)
+        ? sorted.sublist(sorted.length - _entryLimit)
+        : sorted;
+    final delta = recent.length >= 2
+        ? ((recent.last.weightKg - recent.first.weightKg) * 10).round() / 10.0
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AdminColors.background,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AdminColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Weight Trajectory',
+                  style: AppTypography.title(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              ...const [7, 14, 30, 0].map((lim) {
+                final sel = _entryLimit == lim;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: InkWell(
+                    onTap: () => setState(() => _entryLimit = lim),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: sel ? AdminColors.primary : AdminColors.card,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: sel ? AdminColors.primary : AdminColors.border,
+                        ),
+                      ),
+                      child: Text(
+                        lim == 0 ? 'All' : '$lim',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: sel ? Colors.white : AdminColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(width: 4),
+              Text(
+                'Target: ${widget.targetWeightKg.toStringAsFixed(1)} kg',
+                style: AppTypography.caption(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: AdminColors.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (recent.length >= 2) ...[
+            SizedBox(
+              height: 150,
+              child: CustomPaint(
+                painter: _WeightSparklinePainter(
+                  weights: recent.map((w) => w.weightKg).toList(),
+                  targetWeight: widget.targetWeightKg,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: (recent.length <= 7
+                      ? recent
+                      : [
+                          recent.first,
+                          recent[recent.length ~/ 2],
+                          recent.last,
+                        ])
+                  .map(
+                    (w) => Column(
+                      children: [
+                        Text(
+                          DateFormat('d MMM').format(w.timestamp),
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: AdminColors.textMain,
+                          ),
+                        ),
+                        Text(
+                          '${w.weightKg.toStringAsFixed(1)} kg',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AdminColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Start (${DateFormat('d MMM').format(recent.first.timestamp)}): ${recent.first.weightKg.toStringAsFixed(1)} kg',
+                  style: AppTypography.caption(fontSize: 11.5),
+                ),
+                if (delta != null)
+                  Text(
+                    'Δ ${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1)} kg',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: delta <= 0
+                          ? const Color(0xFF15803D)
+                          : const Color(0xFFD97706),
+                    ),
+                  ),
+                Text(
+                  'Latest (${DateFormat('d MMM').format(recent.last.timestamp)}): ${recent.last.weightKg.toStringAsFixed(1)} kg',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AdminColors.primary,
+                  ),
+                ),
+              ],
+            ),
+          ] else
+            SizedBox(
+              height: 170,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.show_chart_rounded,
+                      size: 36,
+                      color: AdminColors.textSecondary,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      recent.length == 1
+                          ? 'Latest (${DateFormat('d MMM').format(recent.first.timestamp)}): ${recent.first.weightKg.toStringAsFixed(1)} kg'
+                          : 'No weight logs recorded yet',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Log at least 2 entries to view trend curve.',
+                      style: AppTypography.caption(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

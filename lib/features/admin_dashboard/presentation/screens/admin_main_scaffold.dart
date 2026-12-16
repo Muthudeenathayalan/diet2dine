@@ -251,7 +251,9 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(currentUserModelProvider).value;
+    final user = ref.watch(
+      currentUserModelProvider.select((a) => a.value),
+    );
     final isSuperAdmin = user?.isSuperAdmin == true;
     final pages = _pagesForRole(isSuperAdmin);
     final navItems = _navItemsForRole(isSuperAdmin);
@@ -265,14 +267,18 @@ class _AdminMainScaffoldState extends ConsumerState<AdminMainScaffold> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 860;
     final isWideHeader = screenWidth >= 1040;
-    final motionEnabled = ref.watch(accessibilityProvider).motionEnabled;
+    final motionEnabled =
+        ref.watch(accessibilityProvider.select((s) => s.motionEnabled));
 
-    final pendingSubmissionsAsync = ref.watch(pendingSubmissionsProvider);
-    final pendingCount = pendingSubmissionsAsync.value?.length ?? 0;
+    final pendingCount = ref.watch(
+      pendingSubmissionsProvider.select((a) => a.value?.length ?? 0),
+    );
 
-    final allRequestsAsync = ref.watch(allRequestsProvider);
-    final openRequestsCount =
-        allRequestsAsync.value?.where((r) => r.status == 'open').length ?? 0;
+    final openRequestsCount = ref.watch(
+      allRequestsProvider.select(
+        (a) => a.value?.where((r) => r.status == 'open').length ?? 0,
+      ),
+    );
 
     const primaryColor = AdminColors.primaryLight;
     const surfaceColor = AdminColors.surfaceLight;

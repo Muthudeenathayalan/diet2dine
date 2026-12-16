@@ -47,6 +47,10 @@ class _AdminPatientDatewiseLogsDialogState
     extends ConsumerState<AdminPatientDatewiseLogsDialog> {
   late DateTime _selectedDate;
   bool _isLoading = false;
+  bool _showMonitorTable = false;
+  bool _isLoadingMonitor = false;
+  int _monitorDays = 14;
+  List<_DayMonitorRow> _monitorRows = const [];
 
   DietPlanModel? _activePlan;
   final Map<String, MealLogModel> _mealLogs = {};
@@ -78,6 +82,405 @@ class _AdminPatientDatewiseLogsDialogState
     final selectedMidnight = DateTime(date.year, date.month, date.day);
     final diff = selectedMidnight.difference(startMidnight).inDays;
     return diff >= 0 ? diff + 1 : 1;
+  }
+
+  String? _extractDateKey(Map<String, dynamic> data, {String? docId}) {
+    final rawDate = (data['date'] ?? data['localDate']) as String?;
+    if (rawDate != null && rawDate.trim().isNotEmpty) {
+      return rawDate.trim();
+    }
+    final ts = data['timestamp'] ?? data['loggedAt'];
+    if (ts != null) {
+      try {
+        final dt = (ts as dynamic).toDate() as DateTime;
+        return DateFormat('yyyy-MM-dd').format(dt);
+      } catch (_) {}
+    }
+    if (docId != null && docId.contains('_')) {
+      final suffix = docId.split('_').last;
+      if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(suffix)) {
+        return suffix;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _fetchMonitorRange(int days) async {
+    if (!mounted) return;
+    setState(() {
+      _isLoadingMonitor = true;
+      _monitorDays = days;
+    });
+
+    final uid = widget.patient.uid;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final effectiveDays = days > 0 ? days : 365;
+    final fetchLimit = days > 0 ? days * 2 + 10 : 500;
+    final dateKeys = List.generate(
+      effectiveDays,
+      (i) => DateFormat('yyyy-MM-dd').format(today.subtract(Duration(days: i))),
+    );
+    final dateSet = days > 0 ? dateKeys.toSet() : null;
+
+    final weightsByDate = <String, double>{};
+    final waterByDate = <String, int>{};
+    final stepsByDate = <String, int>{};
+    final sleepByDate = <String, double>{};
+    final bglByDate = <String, double>{};
+    final mealsByDate = <String, int>{};
+    final workoutMinsByDate = <String, int>{};
+
+    try {
+      if (FirebaseConfig.isFirebaseInitialized) {
+        final db = FirebaseConfig.firestore;
+        await Future.wait([
+          db
+              .collection('weight_logs')
+              .where('userId', isEqualTo: uid)
+              .limit(fetchLimit)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final w = ((data['weightKg'] ?? data['weight']) as num?)?.toDouble();
+              final key = _extractDateKey(data, docId: d.id);
+              if (w != null && key != null && (dateSet == null || dateSet.contains(key))) {
+                weightsByDate[key] ??= w;
+              }
+            }
+          }).catchError((_) {}),
+          db
+              .collection('users')
+              .doc(uid)
+              .collection('weight_logs')
+              .limit(fetchLimit)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final w = ((data['weightKg'] ?? data['weight']) as num?)?.toDouble();
+              final key = _extractDateKey(data, docId: d.id);
+              if (w != null && key != null && (dateSet == null || dateSet.contains(key))) {
+                weightsByDate[key] ??= w;
+              }
+            }
+          }).catchError((_) {}),
+          db
+              .collection('water_logs')
+              .where('userId', isEqualTo: uid)
+              .limit(fetchLimit)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final key = _extractDateKey(data, docId: d.id);
+              final g = (data['glasses'] as num?)?.toInt();
+              if (key != null && g != null && (dateSet == null || dateSet.contains(key))) {
+                waterByDate[key] = g;
+              }
+            }
+          }).catchError((_) {}),
+          db
+              .collection('step_logs')
+              .where('userId', isEqualTo: uid)
+              .limit(fetchLimit)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final key = _extractDateKey(data, docId: d.id);
+              final s = (data['steps'] as num?)?.toInt();
+              if (key != null && s != null && (dateSet == null || dateSet.contains(key))) {
+                stepsByDate[key] = s;
+              }
+            }
+          }).catchError((_) {}),
+          db
+              .collection('sleep_logs')
+              .where('userId', isEqualTo: uid)
+              .limit(fetchLimit)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final key = _extractDateKey(data, docId: d.id);
+              final h = (data['hours'] as num?)?.toDouble();
+              if (key != null && h != null && (dateSet == null || dateSet.contains(key))) {
+                sleepByDate[key] = h;
+              }
+            }
+          }).catchError((_) {}),
+          db
+              .collection('bgl_logs')
+              .where('userId', isEqualTo: uid)
+              .limit(fetchLimit)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final mg = (data['glucoseMgDl'] as num?)?.toDouble();
+              final key = _extractDateKey(data, docId: d.id);
+              if (mg != null && key != null && (dateSet == null || dateSet.contains(key))) {
+                bglByDate[key] ??= mg;
+              }
+            }
+          }).catchError((_) {}),
+          db
+              .collection('users')
+              .doc(uid)
+              .collection('meal_logs')
+              .limit(fetchLimit * 4)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final key = _extractDateKey(data, docId: d.id);
+              final completed = data['completed'] == true;
+              if (key != null && completed && (dateSet == null || dateSet.contains(key))) {
+                mealsByDate[key] = (mealsByDate[key] ?? 0) + 1;
+              }
+            }
+          }).catchError((_) {}),
+          db
+              .collection('daily_logs')
+              .where('userId', isEqualTo: uid)
+              .limit(fetchLimit)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final key = _extractDateKey(data, docId: d.id);
+              if (key == null || (dateSet != null && !dateSet.contains(key))) {
+                continue;
+              }
+              final mealsMap = data['meals'] as Map<String, dynamic>? ?? {};
+              int count = 0;
+              mealsMap.forEach((_, val) {
+                if (val is Map &&
+                    (val['completed'] == true || val['isCompleted'] == true)) {
+                  count++;
+                }
+              });
+              if (count > (mealsByDate[key] ?? 0)) {
+                mealsByDate[key] = count;
+              }
+            }
+          }).catchError((_) {}),
+          db
+              .collection('workout_logs')
+              .where('userId', isEqualTo: uid)
+              .limit(fetchLimit)
+              .get()
+              .then((snap) {
+            for (final d in snap.docs) {
+              final data = d.data();
+              final key = _extractDateKey(data, docId: d.id);
+              final mins = (data['durationMinutes'] as num?)?.toInt() ?? 0;
+              if (key != null && (dateSet == null || dateSet.contains(key))) {
+                workoutMinsByDate[key] =
+                    (workoutMinsByDate[key] ?? 0) + (mins > 0 ? mins : 1);
+              }
+            }
+          }).catchError((_) {}),
+        ]);
+      }
+    } catch (e) {
+      debugPrint('[LogsDialog] Monitor range fetch note: $e');
+    }
+
+    final activeKeys = days > 0
+        ? dateKeys
+        : (<String>{
+            ...weightsByDate.keys,
+            ...waterByDate.keys,
+            ...stepsByDate.keys,
+            ...sleepByDate.keys,
+            ...bglByDate.keys,
+            ...mealsByDate.keys,
+            ...workoutMinsByDate.keys,
+          }.toList()
+            ..sort((a, b) => b.compareTo(a)));
+
+    final chronological = activeKeys.reversed.toList();
+    final deltaByDate = <String, double?>{};
+    double? prevWeight;
+    for (final k in chronological) {
+      final w = weightsByDate[k];
+      if (w != null && prevWeight != null) {
+        deltaByDate[k] = ((w - prevWeight) * 10).round() / 10.0;
+      } else {
+        deltaByDate[k] = null;
+      }
+      if (w != null) prevWeight = w;
+    }
+
+    final rows = <_DayMonitorRow>[];
+    for (final key in activeKeys) {
+      final dt = DateTime.tryParse(key) ?? today;
+      rows.add(
+        _DayMonitorRow(
+          date: dt,
+          dateKey: key,
+          dayNumber: _calculateDayNumber(dt),
+          weightKg: weightsByDate[key],
+          weightDeltaKg: deltaByDate[key],
+          waterGlasses: waterByDate[key],
+          steps: stepsByDate[key],
+          sleepHours: sleepByDate[key],
+          bglMgDl: bglByDate[key],
+          completedMeals: mealsByDate[key] ?? 0,
+          workoutMinutes: workoutMinsByDate[key],
+        ),
+      );
+    }
+
+    if (mounted) {
+      setState(() {
+        _monitorRows = rows;
+        _isLoadingMonitor = false;
+      });
+    }
+  }
+
+  Widget _buildMonitorTableBody() {
+    if (_isLoadingMonitor) {
+      return const Center(
+        child: CircularProgressIndicator(color: AdminColors.primaryLight),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'Day & Date-Wise Health & Weight Monitor',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AdminColors.textLight,
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [7, 14, 30, 0].map((d) {
+                  final sel = _monitorDays == d;
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: ChoiceChip(
+                      label: Text(d == 0 ? 'All' : '${d}D',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: sel ? Colors.white : AdminColors.textLight,
+                          )),
+                      selected: sel,
+                      selectedColor: AdminColors.primaryLight,
+                      onSelected: (_) => _fetchMonitorRange(d),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AdminColors.surfaceLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AdminColors.borderLight),
+                ),
+                child: DataTable(
+                  headingRowColor: WidgetStateProperty.all(
+                    AdminColors.selectedSurfaceLight,
+                  ),
+                  columnSpacing: 22,
+                  columns: const [
+                    DataColumn(label: Text('Day')),
+                    DataColumn(label: Text('Date')),
+                    DataColumn(label: Text('Weight (kg)')),
+                    DataColumn(label: Text('Water')),
+                    DataColumn(label: Text('Steps')),
+                    DataColumn(label: Text('Sleep')),
+                    DataColumn(label: Text('BGL')),
+                    DataColumn(label: Text('Workout')),
+                    DataColumn(label: Text('Meals')),
+                    DataColumn(label: Text('Inspect')),
+                  ],
+                  rows: _monitorRows.map((r) {
+                    final delta = r.weightDeltaKg;
+                    final deltaStr = delta == null
+                        ? ''
+                        : ' (${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1)})';
+                    return DataRow(
+                      cells: [
+                        DataCell(Text(
+                          'Day ${r.dayNumber}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        )),
+                        DataCell(Text(DateFormat('EEE, d MMM').format(r.date))),
+                        DataCell(Text(
+                          r.weightKg == null
+                              ? '—'
+                              : '${r.weightKg!.toStringAsFixed(1)}$deltaStr',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: delta == null
+                                ? AdminColors.textLight
+                                : (delta <= 0
+                                    ? AdminColors.success
+                                    : AdminColors.amber),
+                          ),
+                        )),
+                        DataCell(Text(r.waterGlasses == null
+                            ? '—'
+                            : '${r.waterGlasses} gl')),
+                        DataCell(Text(r.steps == null ? '—' : '${r.steps}')),
+                        DataCell(Text(r.sleepHours == null
+                            ? '—'
+                            : '${r.sleepHours!.toStringAsFixed(1)} h')),
+                        DataCell(Text(r.bglMgDl == null
+                            ? '—'
+                            : '${r.bglMgDl!.round()} mg/dL')),
+                        DataCell(Text(r.workoutMinutes == null
+                            ? '—'
+                            : '${r.workoutMinutes} min')),
+                        DataCell(Text('${r.completedMeals}/4')),
+                        DataCell(
+                          TextButton(
+                            onPressed: () {
+                              setState(() {
+                                _showMonitorTable = false;
+                                _selectedDate = r.date;
+                              });
+                              _fetchLogsForDate(r.date);
+                            },
+                            child: const Text('Details'),
+                          ),
+                        ),
+                      ],
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _fetchLogsForDate(DateTime date) async {
@@ -551,6 +954,30 @@ class _AdminPatientDatewiseLogsDialogState
                       ],
                     ),
                   ),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment<bool>(
+                        value: false,
+                        icon: Icon(Icons.today_rounded, size: 15),
+                        label: Text('Single Day', style: TextStyle(fontSize: 11.5)),
+                      ),
+                      ButtonSegment<bool>(
+                        value: true,
+                        icon: Icon(Icons.table_chart_rounded, size: 15),
+                        label: Text('Day & Date Monitor',
+                            style: TextStyle(fontSize: 11.5)),
+                      ),
+                    ],
+                    selected: {_showMonitorTable},
+                    onSelectionChanged: (sel) {
+                      final wantTable = sel.first;
+                      setState(() => _showMonitorTable = wantTable);
+                      if (wantTable && _monitorRows.isEmpty) {
+                        _fetchMonitorRange(_monitorDays);
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.close_rounded,
                         color: AdminColors.secondaryTextLight),
@@ -561,8 +988,9 @@ class _AdminPatientDatewiseLogsDialogState
               ),
             ),
 
-            // Date & Day Navigation Strip
-            Container(
+            // Date & Day Navigation Strip (shown in Single Day detail view)
+            if (!_showMonitorTable)
+              Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               decoration: const BoxDecoration(
                 color: AdminColors.selectedSurfaceLight,
@@ -648,11 +1076,13 @@ class _AdminPatientDatewiseLogsDialogState
 
             // Content
             Expanded(
-              child: _isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                          color: AdminColors.primaryLight))
-                  : SingleChildScrollView(
+              child: _showMonitorTable
+                  ? _buildMonitorTableBody()
+                  : (_isLoading
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                              color: AdminColors.primaryLight))
+                      : SingleChildScrollView(
                       padding: const EdgeInsets.all(20),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -982,7 +1412,7 @@ class _AdminPatientDatewiseLogsDialogState
                           ),
                         ],
                       ),
-                    ),
+                    )),
             ),
           ],
         ),
@@ -1245,4 +1675,32 @@ class _AdminPatientDatewiseLogsDialogState
       ),
     );
   }
+}
+
+class _DayMonitorRow {
+  final DateTime date;
+  final String dateKey;
+  final int dayNumber;
+  final double? weightKg;
+  final double? weightDeltaKg;
+  final int? waterGlasses;
+  final int? steps;
+  final double? sleepHours;
+  final double? bglMgDl;
+  final int completedMeals;
+  final int? workoutMinutes;
+
+  const _DayMonitorRow({
+    required this.date,
+    required this.dateKey,
+    required this.dayNumber,
+    required this.weightKg,
+    required this.weightDeltaKg,
+    required this.waterGlasses,
+    required this.steps,
+    required this.sleepHours,
+    required this.bglMgDl,
+    required this.completedMeals,
+    this.workoutMinutes,
+  });
 }

@@ -9,9 +9,11 @@ import '../../../auth/controllers/auth_controller.dart';
 import '../../../meals/controllers/meal_controller.dart';
 import '../../../meals/presentation/screens/meal_details_screen.dart';
 import '../../controllers/diet_plan_controller.dart';
+import '../../data/clinical_recipes_data.dart';
 import '../../data/food_image_catalog.dart';
 import '../../models/meal_combo_models.dart';
 import '../../models/meal_model.dart';
+import '../../repositories/recipe_repository.dart';
 import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
 import '../../../meals/controllers/meal_swap_controller.dart';
 import '../../../meals/presentation/widgets/swap_my_plate_sheet.dart';
@@ -659,36 +661,48 @@ class _UserDietPlanScreenState extends ConsumerState<UserDietPlanScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Food Image Thumbnail
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isSwapped ? const Color(0xFFDFBA63) : borderColor,
-                      width: 2.0,
-                    ),
-                  ),
-                  child: ClipOval(
-                    child: displayedMeal.imageUrl != null &&
-                            displayedMeal.imageUrl!.isNotEmpty
-                        ? (displayedMeal.imageUrl!.startsWith('http')
-                              ? Image.network(displayedMeal.imageUrl!,
-                                  fit: BoxFit.cover)
-                              : Image.asset(displayedMeal.imageUrl!,
-                                  fit: BoxFit.cover))
-                        : Container(
-                            color: isDark
-                                ? AppColors.selectedSurfaceDark
-                                : AppColors.selectedSurfaceLight,
-                            child: Icon(
-                              Icons.restaurant_rounded,
-                              color: primaryColor,
-                              size: 36,
-                            ),
-                          ),
-                  ),
+                // Food Image Thumbnail (prefers live Food Library uploaded image if present)
+                Builder(
+                  builder: (_) {
+                    final recipes = ref.watch(
+                      clinicalRecipesProvider.select(
+                        (a) => a.value ?? ClinicalRecipesData.recipes,
+                      ),
+                    );
+                    final mealLower = displayedMeal.name.trim().toLowerCase();
+                    final matched = recipes.where((r) {
+                      final rLower = r.name.trim().toLowerCase();
+                      return rLower == mealLower ||
+                          mealLower.contains(rLower) ||
+                          rLower.contains(mealLower);
+                    }).firstOrNull;
+                    final libImg = matched?.imageUrl?.trim() ?? '';
+                    final effectiveImg = (libImg.startsWith('http') ||
+                            libImg.startsWith('data:image/'))
+                        ? libImg
+                        : (displayedMeal.imageUrl?.trim().isNotEmpty == true
+                            ? displayedMeal.imageUrl!.trim()
+                            : (libImg.isNotEmpty ? libImg : null));
+                    return Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isSwapped
+                              ? const Color(0xFFDFBA63)
+                              : borderColor,
+                          width: 2.0,
+                        ),
+                      ),
+                      child: FoodImageAvatar(
+                        imageUrl: effectiveImg,
+                        foodName: displayedMeal.name,
+                        size: 76,
+                        borderRadius: 38,
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(width: 16),
 

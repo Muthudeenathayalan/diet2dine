@@ -48,6 +48,8 @@ class RecipeRepository {
       preparationSteps: recipe.preparationSteps,
       tags: recipe.tags,
       imageUrl: recipe.imageUrl,
+      micronutrients: recipe.micronutrients,
+      showMicronutrients: recipe.showMicronutrients,
     );
     await _firestore.collection('master_recipes').doc(docId).set({
       ...toSave.toMap(),

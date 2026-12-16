@@ -182,7 +182,7 @@ void main() {
     expect(find.text('Clinical Recipes (46)'), findsNothing);
     expect(find.text('Food I Ate'), findsOneWidget);
 
-    // Enter Boiled Egg & Quantity 2 -> auto-calculates 156 kcal & 12.6 g protein
+    // Enter Boiled Egg & Quantity 2 -> auto-calculates from PDF reference (78 kcal x 2 = 156)
     await tester.enterText(find.byType(TextField).at(0), 'Boiled Egg');
     await tester.enterText(find.byType(TextField).at(1), '2');
     await tester.pumpAndSettle();

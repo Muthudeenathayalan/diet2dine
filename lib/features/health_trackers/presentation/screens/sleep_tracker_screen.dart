@@ -481,6 +481,22 @@ class SleepTrackerScreen extends ConsumerWidget {
                             onPressed: () =>
                                 _showLogDialog(context, ref, existing: log),
                           ),
+                          if (log != null) ...[
+                            const SizedBox(height: 10),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  _confirmDeleteSleep(context, ref, log),
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: Colors.redAccent,
+                              ),
+                              label: const Text(
+                                'Delete Today\'s Sleep Log',
+                                style: TextStyle(color: Colors.redAccent),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -559,6 +575,21 @@ class SleepTrackerScreen extends ConsumerWidget {
                                         ),
                                       ),
                                     ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18,
+                                        color: Colors.redAccent,
+                                      ),
+                                      tooltip: 'Delete sleep log',
+                                      constraints: const BoxConstraints(
+                                        minWidth: 32,
+                                        minHeight: 32,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      onPressed: () =>
+                                          _confirmDeleteSleep(context, ref, item),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -577,5 +608,53 @@ class SleepTrackerScreen extends ConsumerWidget {
     ),
   ),
 );
+  }
+
+  Future<void> _confirmDeleteSleep(
+    BuildContext context,
+    WidgetRef ref,
+    SleepLog item,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Sleep Log'),
+        content: Text(
+          'Delete sleep log (${item.hours.toStringAsFixed(1)} hrs) for ${item.date}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(healthTrackerRepositoryProvider).deleteSleepLog(
+            logId: item.id,
+            userId: item.userId,
+            date: item.date,
+          );
+      ref.invalidate(todaySleepProvider);
+      ref.invalidate(sleepHistoryProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sleep log deleted.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete sleep log: $e')),
+        );
+      }
+    }
   }
 }

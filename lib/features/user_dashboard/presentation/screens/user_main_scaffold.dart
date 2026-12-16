@@ -49,7 +49,9 @@ class _UserMainScaffoldState extends ConsumerState<UserMainScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(currentUserModelProvider).value;
+    final user = ref.watch(
+      currentUserModelProvider.select((a) => a.value),
+    );
 
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 900;

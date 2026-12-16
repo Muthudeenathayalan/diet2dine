@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -5,12 +6,13 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/food_image_avatar.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../../diet_plans/controllers/diet_plan_controller.dart';
+import '../../../diet_plans/data/clinical_recipes_data.dart';
 import '../../../diet_plans/data/food_image_catalog.dart';
-import '../../../diet_plans/data/micronutrients_reference_data.dart';
 import '../../../diet_plans/models/meal_combo_models.dart';
 import '../../../diet_plans/models/meal_model.dart';
 import '../../../diet_plans/models/recipe_library_model.dart';
 import '../../../diet_plans/presentation/widgets/serving_measurements_chart_sheet.dart';
+import '../../../diet_plans/repositories/recipe_repository.dart';
 import '../../../help_requests/presentation/screens/user_get_help_screen.dart';
 import '../../controllers/meal_controller.dart';
 import '../../controllers/meal_swap_controller.dart';
@@ -176,6 +178,25 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
         3;
 
     final ingredients = _extractIngredients();
+    final recipes = ref.watch(
+          clinicalRecipesProvider.select(
+            (a) => a.value ?? ClinicalRecipesData.recipes,
+          ),
+        );
+    final mealLower = displayedMeal.name.trim().toLowerCase();
+    final matchedRecipe = recipes.where((r) {
+          final rLower = r.name.trim().toLowerCase();
+          return rLower == mealLower ||
+              mealLower.contains(rLower) ||
+              rLower.contains(mealLower);
+        }).firstOrNull;
+    final recipeImg = matchedRecipe?.imageUrl?.trim() ?? '';
+    final effectiveImageUrl =
+        (recipeImg.startsWith('http') || recipeImg.startsWith('data:image/'))
+            ? recipeImg
+            : (displayedMeal.imageUrl?.trim().isNotEmpty == true
+                ? displayedMeal.imageUrl!.trim()
+                : (recipeImg.isNotEmpty ? recipeImg : null));
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
@@ -224,17 +245,46 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(22),
-                      child: displayedMeal.imageUrl != null &&
-                              displayedMeal.imageUrl!.isNotEmpty
-                          ? (displayedMeal.imageUrl!.startsWith('http')
+                      child: effectiveImageUrl != null &&
+                              effectiveImageUrl.isNotEmpty
+                          ? (effectiveImageUrl.startsWith('http')
                               ? Image.network(
-                                  displayedMeal.imageUrl!,
+                                  effectiveImageUrl,
                                   fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => Center(
+                                    child: Icon(
+                                      Icons.restaurant_rounded,
+                                      size: 64,
+                                      color: primaryColor,
+                                    ),
+                                  ),
                                 )
-                              : Image.asset(
-                                  displayedMeal.imageUrl!,
-                                  fit: BoxFit.cover,
-                                ))
+                              : (effectiveImageUrl.startsWith('data:image/') &&
+                                      effectiveImageUrl.contains('base64,')
+                                  ? Image.memory(
+                                      base64Decode(
+                                        effectiveImageUrl.split('base64,').last,
+                                      ),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Center(
+                                        child: Icon(
+                                          Icons.restaurant_rounded,
+                                          size: 64,
+                                          color: primaryColor,
+                                        ),
+                                      ),
+                                    )
+                                  : Image.asset(
+                                      effectiveImageUrl,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Center(
+                                        child: Icon(
+                                          Icons.restaurant_rounded,
+                                          size: 64,
+                                          color: primaryColor,
+                                        ),
+                                      ),
+                                    )))
                           : Center(
                               child: Icon(
                                 Icons.restaurant_rounded,
@@ -611,15 +661,31 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                   ),
                                   Builder(
                                     builder: (_) {
-                                      final microRaw = MicronutrientsReferenceData
-                                          .resolveForFoodName(
-                                        '${displayedMeal.name} ${displayedMeal.description}',
-                                      );
-                                      if (microRaw == null) {
+                                      if (matchedRecipe == null ||
+                                          !matchedRecipe.showMicronutrients ||
+                                          matchedRecipe
+                                              .visibleMicronutrientBadges
+                                              .isEmpty) {
                                         return const SizedBox.shrink();
                                       }
-                                      final micro = microRaw.scaled(_quantity);
-                                      if (micro.nonEmptyBadges.isEmpty) {
+                                      final scaledBadges = <({String label, String value})>[];
+                                      matchedRecipe.micronutrients.forEach((k, v) {
+                                        if (v <= 0) return;
+                                        final scaled =
+                                            ((v * _quantity) * 10).round() / 10.0;
+                                        final parts = k.split(' (');
+                                        final label = parts.first;
+                                        final unit = parts.length > 1
+                                            ? parts[1].replaceAll(')', '')
+                                            : '';
+                                        scaledBadges.add((
+                                          label: label,
+                                          value: unit.isEmpty
+                                              ? '$scaled'
+                                              : '$scaled $unit',
+                                        ));
+                                      });
+                                      if (scaledBadges.isEmpty) {
                                         return const SizedBox.shrink();
                                       }
                                       return Padding(
@@ -636,7 +702,7 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                'Micronutrients (${micro.sourceLabel})',
+                                                'Micronutrients (${matchedRecipe.name})',
                                                 style: TextStyle(
                                                   fontSize: 11,
                                                   fontWeight: FontWeight.w700,
@@ -647,7 +713,7 @@ class _MealDetailsScreenState extends ConsumerState<MealDetailsScreen> {
                                               Wrap(
                                                 spacing: 6,
                                                 runSpacing: 6,
-                                                children: micro.nonEmptyBadges
+                                                children: scaledBadges
                                                     .map(
                                                       (b) => Container(
                                                         padding:
